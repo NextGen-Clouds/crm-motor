@@ -1,0 +1,61 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block content %}
+<form class="search" action="{% url 'crm:customer_list' %}" method="get">
+  <input type="search" name="q" placeholder="جستجو: موبایل، نام، پلاک…" aria-label="جستجوی مشتری">
+  <button class="btn secondary" type="submit">جستجو</button>
+</form>
+
+<div class="stats">
+  <div class="stat"><div class="label">مراجعه امروز</div><div class="value">{{ stats.today_visits|fa }}</div></div>
+  <div class="stat"><div class="label">مراجعه ۳۰ روز اخیر</div><div class="value">{{ stats.month_visits|fa }}</div></div>
+  <div class="stat accent"><div class="label">یادآوری منتظر ارسال</div><div class="value">{{ stats.pending|fa }}</div></div>
+  <div class="stat good"><div class="label">برگشتی با پیامک (۳۰ روز)</div><div class="value">{{ stats.returned_30|fa }}</div></div>
+</div>
+
+<a class="btn block" href="{% url 'crm:visit_new' %}" style="margin-bottom:1rem">+ ثبت مراجعه جدید</a>
+
+<div class="card">
+  <div class="card-head">
+    <h2>🔔 باید یادآوری شوند</h2>
+    <a href="{% url 'crm:due_list' %}" class="muted">همه ←</a>
+  </div>
+  {% if pending %}
+  <ul class="list">
+    {% for r in pending %}
+    <li class="row">
+      <div class="grow">
+        <div class="strong">{{ r.customer }}</div>
+        <div class="muted">{{ r.visit_item.service_type }} · {{ r.motorcycle }}</div>
+      </div>
+      <a class="btn small" href="{% url 'crm:due_list' %}">ارسال</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">فعلاً یادآوری منتظری نیست.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>آخرین مراجعه‌ها</h2></div>
+  {% if recent_visits %}
+  <ul class="list">
+    {% for v in recent_visits %}
+    <li class="row">
+      <div class="grow">
+        <a class="strong" href="{% url 'crm:customer_detail' v.motorcycle.customer.pk %}">{{ v.motorcycle.customer }}</a>
+        <div class="chips">{% for i in v.items.all %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
+      </div>
+      <div style="text-align:left">
+        <div class="muted">{{ v.date|jdate }}</div>
+        {% if v.total_price %}<div>{{ v.total_price|money }} <span class="muted">ت</span></div>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">هنوز مراجعه‌ای ثبت نشده. از دکمه «ثبت مراجعه جدید» شروع کنید.</div>
+  {% endif %}
+</div>
+{% endblock %}

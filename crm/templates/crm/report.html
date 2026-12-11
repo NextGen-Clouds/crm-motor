@@ -1,0 +1,47 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}گزارش{% endblock %}
+{% block content %}
+<h1>آیا پیامک یادآوری مشتری برمی‌گرداند؟</h1>
+
+<div class="card">
+  {% if lift is not None %}
+    <div class="muted">تفاوت درصد برگشت «پیامک‌گرفته‌ها» با «گروه کنترل»</div>
+    <div class="big-number" style="color:{% if lift > 0 %}var(--ok){% else %}var(--danger){% endif %}">
+      {% if lift > 0 %}+{% endif %}{{ lift|fa }} درصد
+    </div>
+    <p class="muted" style="margin:0">با تعداد کم، این عدد هنوز قابل اعتماد نیست. حداقل چند ده یادآوری در هر گروه لازم است.</p>
+  {% else %}
+    <div class="empty">هنوز داده کافی نیست. وقتی پنجره {{ shop.return_window_days|fa }} روزه یادآوری‌ها تمام شود، نتیجه این‌جا نمایش داده می‌شود.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <table class="data">
+    <thead><tr><th>گروه</th><th>یادآوری</th><th>تکمیل‌شده</th><th>برگشتی (تکمیل‌شده)</th><th>درصد برگشت</th><th>درآمد برگشتی</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="strong">{{ r.label }}</td>
+        <td>{{ r.total|fa }}</td>
+        <td>{{ r.matured|fa }}</td>
+        <td>{{ r.matured_returned|fa }}</td>
+        <td>{% if r.rate is not None %}{{ r.rate|fa }}٪{% else %}—{% endif %}</td>
+        <td>{{ r.revenue|money }} ت</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted" style="margin:.75rem 0 0">
+    «تکمیل‌شده» یعنی {{ shop.return_window_days|fa }} روز از یادآوری گذشته. درصد برگشت فقط روی این‌ها حساب می‌شود تا مقایسه منصفانه باشد.
+    از پیامک‌گرفته‌ها، {{ rows.0.with_code|fa }} نفر کد پیامک را هم گفتند.
+  </p>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">کل مشتریان</div><div class="value">{{ stats.customers|fa }}</div></div>
+  <div class="stat"><div class="label">مراجعه ۳۰ روز اخیر</div><div class="value">{{ stats.month_visits|fa }}</div></div>
+  <div class="stat"><div class="label">درآمد ثبت‌شده ۳۰ روز</div><div class="value" style="font-size:1.1rem">{{ stats.month_revenue|money }} ت</div></div>
+  <div class="stat good"><div class="label">برگشتی با پیامک (۳۰ روز)</div><div class="value">{{ stats.returned_30|fa }}</div></div>
+</div>
+{% endblock %}

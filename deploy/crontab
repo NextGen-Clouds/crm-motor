@@ -1,0 +1,5 @@
+# با «sudo crontab -u crm -e» اضافه کنید (زمان سرور را Asia/Tehran بگذارید)
+# هر روز ساعت ۹:۳۰ صبح: ساخت یادآوری‌ها (و ارسال، اگر پنل پیامک تنظیم شده باشد)
+30 9 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py reminders >> /srv/motor-crm/reminders.log 2>&1
+# هر شب ساعت ۳: بکاپ دیتابیس
+0 3 * * * /srv/motor-crm/app/deploy/backup.sh >> /srv/motor-crm/backup.log 2>&1

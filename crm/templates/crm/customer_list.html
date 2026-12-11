@@ -1,0 +1,36 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}مشتریان{% endblock %}
+{% block content %}
+<h1>مشتریان</h1>
+<form class="search" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="موبایل، نام، پلاک یا مدل موتور" aria-label="جستجو">
+  <button class="btn secondary" type="submit">جستجو</button>
+</form>
+<div class="card">
+  {% if page.object_list %}
+  <ul class="list">
+    {% for c in page.object_list %}
+    <li>
+      <a class="row" href="{% url 'crm:customer_detail' c.pk %}" style="color:inherit">
+        <div class="grow">
+          <div class="strong">{{ c.full_name|default:"بدون نام" }}</div>
+          <div class="muted" dir="ltr" style="text-align:right">{{ c.phone|fa }}</div>
+        </div>
+        <div class="muted">{% if c.last_visit %}آخرین مراجعه: {{ c.last_visit|jdate }}{% endif %}</div>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% if q %}مشتری‌ای با «{{ q }}» پیدا نشد. <a href="{% url 'crm:visit_new' %}?phone={{ q|urlencode }}">ثبت به‌عنوان مشتری جدید ←</a>{% else %}هنوز مشتری‌ای ثبت نشده.{% endif %}</div>
+  {% endif %}
+</div>
+{% if page.has_other_pages %}
+<div class="pagination">
+  {% if page.has_previous %}<a class="btn secondary small" href="?q={{ q|urlencode }}&page={{ page.previous_page_number }}">قبلی</a>{% endif %}
+  <span class="muted">صفحه {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+  {% if page.has_next %}<a class="btn secondary small" href="?q={{ q|urlencode }}&page={{ page.next_page_number }}">بعدی</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

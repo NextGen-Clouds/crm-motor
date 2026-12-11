@@ -1,0 +1,45 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d2433">
+  <title>{% block title %}{{ shop.name|default:"پنل تعمیرگاه" }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+  <link rel="manifest" href="{% static 'crm/manifest.json' %}">
+</head>
+<body>
+{% with url=request.resolver_match.url_name %}
+  <header class="topbar">
+    <a class="brand" href="{% url 'crm:dashboard' %}"><span class="logo">🏍️</span>{{ shop.name }}</a>
+    <nav class="desktop-nav">
+      <a href="{% url 'crm:dashboard' %}" class="{% if url == 'dashboard' %}active{% endif %}">خانه</a>
+      <a href="{% url 'crm:customer_list' %}" class="{% if url == 'customer_list' or url == 'customer_detail' %}active{% endif %}">مشتریان</a>
+      <a href="{% url 'crm:due_list' %}" class="{% if url == 'due_list' %}active{% endif %}">یادآوری‌ها</a>
+      <a href="{% url 'crm:report' %}" class="{% if url == 'report' %}active{% endif %}">گزارش</a>
+      <a href="{% url 'crm:visit_new' %}" class="primary">+ ثبت مراجعه</a>
+    </nav>
+    <div class="top-links">
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}">تنظیمات</a>{% endif %}
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="linklike" type="submit">خروج</button></form>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if messages %}
+      <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <nav class="bottom-nav">
+    <a href="{% url 'crm:dashboard' %}" class="{% if url == 'dashboard' %}active{% endif %}"><span class="ico">🏠</span>خانه</a>
+    <a href="{% url 'crm:customer_list' %}" class="{% if url == 'customer_list' or url == 'customer_detail' %}active{% endif %}"><span class="ico">👥</span>مشتریان</a>
+    <a href="{% url 'crm:visit_new' %}" class="primary {% if url == 'visit_new' %}active{% endif %}"><span class="ico">+</span>ثبت</a>
+    <a href="{% url 'crm:due_list' %}" class="{% if url == 'due_list' %}active{% endif %}"><span class="ico">🔔</span>یادآوری</a>
+    <a href="{% url 'crm:report' %}" class="{% if url == 'report' %}active{% endif %}"><span class="ico">📊</span>گزارش</a>
+  </nav>
+{% endwith %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

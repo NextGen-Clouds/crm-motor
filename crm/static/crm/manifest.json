@@ -1,0 +1,13 @@
+{
+  "name": "پنل تعمیرگاه موتور",
+  "short_name": "تعمیرگاه",
+  "start_url": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "fa",
+  "background_color": "#f4f5f7",
+  "theme_color": "#1d2433",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

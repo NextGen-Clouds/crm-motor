@@ -1,0 +1,86 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}یادآوری‌ها{% endblock %}
+{% block content %}
+<div class="card-head">
+  <h1 style="margin:0">یادآوری سرویس</h1>
+  {% if auto_send and pending_count %}
+  <form method="post" action="{% url 'crm:reminders_send_all' %}">{% csrf_token %}
+    <button class="btn" type="submit">ارسال همه با پنل پیامک ({{ pending_count|fa }})</button>
+  </form>
+  {% endif %}
+</div>
+<p class="muted">
+  «پیامک از گوشی» برنامه پیامک گوشی را با متن آماده باز می‌کند. هزینه‌اش همان پیامک معمولی سیم‌کارت است.
+  {% if shop.experiment_enabled %}مشتری‌های «گروه کنترل» عمداً پیامک نمی‌گیرند تا معلوم شود پیامک واقعاً چقدر مشتری برمی‌گرداند. با آن‌ها هم تماس نگیرید.{% endif %}
+</p>
+
+<div class="card">
+  <h2>الان وقت یادآوری است</h2>
+  {% if due_now %}
+  <ul class="list">
+    {% for card in due_now %}{% with c=card.customer r=card.reminder %}
+    <li>
+      <div class="row">
+        <div class="grow">
+          <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
+          <div class="muted">{{ card.motorcycle }}</div>
+          <div class="chips">{% for i in card.items %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
+          <div class="muted">سررسید: {{ card.due_date|jdate }} <span class="tag {% if card.due_date|is_overdue %}overdue{% else %}soon{% endif %}">{{ card.due_date|days_from_today }}</span></div>
+        </div>
+        <div class="actions" style="flex-direction:column;align-items:stretch">
+          {% if not c.sms_consent %}
+            <span class="tag gray">اجازه پیامک نداده</span>
+          {% elif r.status == "holdout" %}
+            <span class="tag gray">گروه کنترل</span>
+          {% elif r.status == "sent" %}
+            <span class="tag ok">✔ ارسال شد {{ r.sent_at|jdate }}</span>
+          {% elif r %}
+            {% if r.status == "failed" %}<span class="tag overdue" title="{{ r.error }}">خطای پنل</span>{% endif %}
+            <a class="btn small js-sms" href="{% sms_link c.phone r.message %}" data-mark="{% url 'crm:reminder_mark_sent' r.pk %}">✉️ پیامک از گوشی</a>
+            <form method="post" action="{% url 'crm:reminder_mark_sent' r.pk %}">{% csrf_token %}
+              <button class="btn secondary small" type="submit" style="width:100%">فرستادم ✔</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+      {% if r.status == "pending" or r.status == "failed" %}<div class="note" style="margin-top:.4rem;white-space:pre-line">{{ r.message }}</div>{% endif %}
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% else %}<div class="empty">فعلاً کسی سررسید نشده. 👌</div>{% endif %}
+</div>
+
+<div class="card">
+  <h2>هفته آینده</h2>
+  {% if upcoming %}
+  <ul class="list">
+    {% for card in upcoming %}{% with c=card.customer %}
+    <li class="row">
+      <div class="grow">
+        <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
+        <div class="muted">{{ card.motorcycle }}</div>
+        <div class="chips">{% for i in card.items %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
+      </div>
+      <div class="muted" style="text-align:left">{{ card.due_date|jdate }}<br>{{ card.due_date|days_from_today }}</div>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% else %}<div class="empty">موردی نیست.</div>{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll(".js-sms").forEach((a) => {
+  a.addEventListener("click", () => {
+    const token = document.querySelector("[name=csrfmiddlewaretoken]").value;
+    fetch(a.dataset.mark, {
+      method: "POST", keepalive: true,
+      headers: { "X-CSRFToken": token, "X-Requested-With": "fetch" },
+    });
+    a.textContent = "✔ ثبت شد";
+  });
+});
+</script>
+{% endblock %}

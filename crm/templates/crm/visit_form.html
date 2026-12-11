@@ -1,0 +1,163 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}ثبت مراجعه{% endblock %}
+{% block content %}
+<h1>ثبت مراجعه</h1>
+<form method="post" id="visit-form" novalidate data-selected-bike="{{ form.motorcycle.value|default:'' }}">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+  <div class="card">
+    <div class="section-title">۱. مشتری</div>
+    <div class="form-grid">
+      <div class="field {% if form.phone.errors %}has-error{% endif %}">
+        <label for="id_phone">{{ form.phone.label }}</label>
+        {{ form.phone }}
+        <div class="lookup-status" id="lookup-status"></div>
+        {% for e in form.phone.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="form-grid two">
+        <div class="field"><label for="id_first_name">{{ form.first_name.label }}</label>{{ form.first_name }}</div>
+        <div class="field"><label for="id_last_name">{{ form.last_name.label }}</label>{{ form.last_name }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">۲. موتور</div>
+    <div class="field" id="bike-pick-wrap" hidden>
+      <div class="bike-pick" id="bike-pick"></div>
+    </div>
+    <input type="hidden" name="motorcycle" id="id_motorcycle" value="{{ form.motorcycle.value|default:'' }}">
+    <div class="form-grid two" style="margin-top:.6rem">
+      <div class="field"><label for="id_bike_model">{{ form.bike_model.label }}</label>{{ form.bike_model }}</div>
+      <div class="field"><label for="id_plate">{{ form.plate.label }}</label>{{ form.plate }}</div>
+      <div class="field {% if form.km.errors %}has-error{% endif %}">
+        <label for="id_km">{{ form.km.label }}</label>{{ form.km }}
+        <div class="help" id="km-help"></div>
+        {% for e in form.km.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="field {% if form.daily_km.errors %}has-error{% endif %}">
+        <label for="id_daily_km">{{ form.daily_km.label }}</label>{{ form.daily_km }}
+        <div class="help">{{ form.daily_km.help_text }}</div>
+        {% for e in form.daily_km.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+    </div>
+    <datalist id="bike-models">{% for m in bike_models %}<option value="{{ m }}">{% endfor %}</datalist>
+  </div>
+
+  <div class="card">
+    <div class="section-title">۳. چه کاری انجام شد؟</div>
+    <div class="service-grid">
+      {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
+    </div>
+    {% for e in form.services.errors %}<div class="errors" style="color:var(--danger);margin-top:.4rem">حداقل یک خدمت را انتخاب کنید.</div>{% endfor %}
+    <div class="form-grid two" style="margin-top:.9rem">
+      <div class="field {% if form.total_price.errors %}has-error{% endif %}">
+        <label for="id_total_price">{{ form.total_price.label }}</label>{{ form.total_price }}
+        {% for e in form.total_price.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="field {% if form.date.errors %}has-error{% endif %}">
+        <label for="id_date">{{ form.date.label }}</label>{{ form.date }}
+        {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+    </div>
+    <div class="field" style="margin-top:.9rem"><label for="id_notes">{{ form.notes.label }}</label>{{ form.notes }}</div>
+  </div>
+
+  <div class="card">
+    <div class="form-grid">
+      <label class="check">{{ form.sms_consent }} {{ form.sms_consent.label }}</label>
+      <div class="field"><label for="id_reminder_code">{{ form.reminder_code.label }}</label>{{ form.reminder_code }}</div>
+    </div>
+  </div>
+
+  <div class="sticky-submit"><button class="btn block" type="submit">ذخیره مراجعه</button></div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("visit-form");
+  const phone = document.getElementById("id_phone");
+  const status = document.getElementById("lookup-status");
+  const pickWrap = document.getElementById("bike-pick-wrap");
+  const pick = document.getElementById("bike-pick");
+  const bikeInput = document.getElementById("id_motorcycle");
+  const model = document.getElementById("id_bike_model");
+  const plate = document.getElementById("id_plate");
+  const kmHelp = document.getElementById("km-help");
+  const daily = document.getElementById("id_daily_km");
+  const first = document.getElementById("id_first_name");
+  const last = document.getElementById("id_last_name");
+  const consent = document.getElementById("id_sms_consent");
+  const fa = (s) => String(s).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+  let bikes = [];
+  let timer = null;
+  let lastPhone = "";
+
+  function selectBike(id) {
+    bikeInput.value = id;
+    const bike = bikes.find((b) => String(b.id) === String(id));
+    if (bike) {
+      model.value = bike.model || "";
+      plate.value = bike.plate || "";
+      kmHelp.textContent = bike.current_km != null ? "آخرین کیلومتر ثبت‌شده: " + fa(bike.current_km) : "";
+      daily.placeholder = bike.daily_km ? "قبلی: " + fa(bike.daily_km) : "";
+    } else {
+      model.value = ""; plate.value = ""; kmHelp.textContent = ""; daily.placeholder = "";
+    }
+  }
+
+  function renderBikes(selected) {
+    pick.innerHTML = "";
+    const options = bikes.map((b) => ({ id: String(b.id), label: b.label }));
+    options.push({ id: "new", label: "+ موتور جدید" });
+    options.forEach((o) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio"; input.name = "_bike"; input.value = o.id;
+      input.addEventListener("change", () => selectBike(o.id));
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(o.label));
+      pick.appendChild(label);
+    });
+    const value = options.some((o) => o.id === String(selected)) ? String(selected) : options[0].id;
+    pick.querySelector('input[value="' + value + '"]').checked = true;
+    selectBike(value);
+    pickWrap.hidden = false;
+  }
+
+  async function lookup(keepSelection) {
+    const value = phone.value.trim();
+    if (value === lastPhone) return;
+    lastPhone = value;
+    if (value.replace(/[^\d۰-۹]/g, "").length < 10) { status.textContent = ""; status.className = "lookup-status"; return; }
+    try {
+      const res = await fetch("{% url 'crm:customer_lookup' %}?phone=" + encodeURIComponent(value));
+      const data = await res.json();
+      if (!data.valid) { status.textContent = ""; return; }
+      if (data.found) {
+        const name = [data.first_name, data.last_name].filter(Boolean).join(" ") || "بدون نام";
+        status.textContent = "✔ مشتری قبلی: " + name;
+        status.className = "lookup-status found";
+        if (!first.value) first.value = data.first_name || "";
+        if (!last.value) last.value = data.last_name || "";
+        if (!keepSelection) consent.checked = data.sms_consent;
+        bikes = data.motorcycles;
+        renderBikes(keepSelection ? form.dataset.selectedBike : null);
+      } else {
+        status.textContent = "مشتری جدید";
+        status.className = "lookup-status new";
+        bikes = []; pickWrap.hidden = true; bikeInput.value = "new";
+      }
+    } catch (e) { status.textContent = ""; }
+  }
+
+  phone.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => lookup(false), 350); });
+  phone.addEventListener("blur", () => lookup(false));
+  if (phone.value) lookup(true); else phone.focus();
+})();
+</script>
+{% endblock %}

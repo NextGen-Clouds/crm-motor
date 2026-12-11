@@ -1,0 +1,79 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}{{ customer }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <div>
+      <h1 style="margin:0">{{ customer.full_name|default:"بدون نام" }}</h1>
+      <div class="muted" dir="ltr" style="text-align:right">{{ customer.phone|fa }}</div>
+    </div>
+    <div class="actions">
+      <a class="btn secondary small" href="tel:{{ customer.phone }}">📞 تماس</a>
+      <a class="btn small" href="{% url 'crm:visit_new' %}?phone={{ customer.phone }}">+ مراجعه</a>
+    </div>
+  </div>
+  <div class="chips">
+    {% if customer.sms_consent %}<span class="tag ok">اجازه پیامک دارد</span>{% else %}<span class="tag gray">پیامک نمی‌خواهد</span>{% endif %}
+    {% if customer.is_control and shop.experiment_enabled %}<span class="tag gray" title="برای اندازه‌گیری اثر پیامک، به این مشتری پیامک یادآوری نمی‌رود">گروه کنترل</span>{% endif %}
+    <span class="tag gray">جمع خرید: {{ total_spent|money }} تومان</span>
+    <span class="tag gray">{{ visits|length|fa }} مراجعه</span>
+  </div>
+  {% if customer.notes %}<p class="note" style="margin-top:.75rem">{{ customer.notes|linebreaksbr }}</p>{% endif %}
+  {% if user.is_staff %}<div style="margin-top:.5rem"><a class="muted" href="{% url 'admin:crm_customer_change' customer.pk %}">ویرایش اطلاعات ←</a></div>{% endif %}
+</div>
+
+<div class="card">
+  <h2>🏍️ موتورها</h2>
+  <ul class="list">
+    {% for b in bikes %}
+    <li class="row">
+      <div class="grow"><div class="strong">{{ b.model|default:"مدل نامشخص" }}</div><div class="muted">پلاک: {{ b.plate|default:"—"|fa }}</div></div>
+      <div class="muted" style="text-align:left">
+        {% if b.current_km %}کیلومتر: {{ b.current_km|money }}<br>{% endif %}
+        {% if b.daily_km %}روزانه: {{ b.daily_km|fa }} کیلومتر{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+
+<div class="card">
+  <h2>🔧 سرویس‌های بعدی</h2>
+  {% if open_items %}
+  <ul class="list">
+    {% for i in open_items %}
+    <li class="row">
+      <div class="grow">
+        <div class="strong">{{ i.service_type }}</div>
+        <div class="muted">{{ i.visit.motorcycle }}{% if i.next_due_km %} · در کیلومتر {{ i.next_due_km|money }}{% endif %}</div>
+      </div>
+      <div style="text-align:left">
+        <div>{{ i.next_due_date|jdate }}</div>
+        <span class="tag {% if i.next_due_date|is_overdue %}overdue{% else %}soon{% endif %}">{{ i.next_due_date|days_from_today }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">سرویس دوره‌ای ثبت نشده.</div>{% endif %}
+</div>
+
+<div class="card">
+  <h2>📋 سابقه مراجعه‌ها</h2>
+  {% if visits %}
+  <ul class="list">
+    {% for v in visits %}
+    <li>
+      <div class="row">
+        <div class="strong">{{ v.date|jdate }}</div>
+        <div>{% if v.total_price %}{{ v.total_price|money }} <span class="muted">تومان</span>{% endif %}</div>
+      </div>
+      <div class="muted">{{ v.motorcycle }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
+      <div class="chips">{% for i in v.items.all %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
+      {% if v.notes %}<div class="muted" style="margin-top:.3rem">{{ v.notes }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">مراجعه‌ای ثبت نشده.</div>{% endif %}
+</div>
+{% endblock %}
