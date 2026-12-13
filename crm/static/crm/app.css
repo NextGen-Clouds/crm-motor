@@ -477,9 +477,10 @@ table.lines tfoot tr.grand td { font-weight: 700; font-size: 1.05rem; border-top
 .status-track button .i { width: 15px; height: 15px; }
 .status-track button:hover { border-color: var(--c); color: var(--c); }
 .status-track button.current { background: var(--c); color: #fff; border-color: var(--c); font-weight: 700; box-shadow: 0 4px 12px rgba(15, 23, 42, .15); }
-.grid-2 { display: grid; gap: 1rem; }
-@media (min-width: 1024px) { .grid-2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } .grid-2.even { grid-template-columns: 1fr 1fr; } }
-.grid-3 { display: grid; gap: 1rem; }
+/* minmax(0, …): ستون نباید به‌خاطر جدول پهن از عرض گوشی بیرون بزند (جدول خودش اسکرول می‌خورد) */
+.grid-2 { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .grid-2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } .grid-2.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.grid-3 { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
 
 .line-form { display: grid; gap: .5rem; grid-template-columns: 1fr 1fr; background: #f8f9fc; border: 1px dashed var(--line-2); border-radius: 14px; padding: .75rem; }
@@ -522,8 +523,10 @@ table.lines tfoot tr.grand td { font-weight: 700; font-size: 1.05rem; border-top
 .menu-grid a .badge { position: absolute; top: .7rem; left: .7rem; }
 
 /* ---------- روزشمار نوبت ---------- */
-.day-strip { display: grid; grid-template-columns: auto repeat(7, 1fr) auto; gap: .35rem; align-items: stretch; margin-bottom: 1rem; }
+.day-strip { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)) auto; gap: .3rem; align-items: stretch; margin-bottom: 1rem; }
+@media (max-width: 420px) { .day-strip { gap: .2rem; } .day-strip a.day { font-size: .68rem; } .day-strip a.day b { font-size: 1rem; } }
 .day-strip a.day {
+  min-width: 0; white-space: nowrap;
   background: var(--card); border: 1px solid var(--line); border-radius: 13px; text-align: center; padding: .45rem .2rem;
   color: var(--ink-2); font-size: .75rem; position: relative; line-height: 1.4;
 }
