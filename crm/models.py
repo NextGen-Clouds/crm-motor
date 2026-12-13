@@ -155,6 +155,7 @@ class BikeBrand(models.Model):
 
     name = models.CharField("برند", max_length=40, unique=True)
     name_fa = models.CharField("نام فارسی", max_length=40, blank=True)
+    is_iranian = models.BooleanField("تولید/مونتاژ داخل", default=False)
     order = models.PositiveIntegerField("ترتیب", default=100)
     is_active = models.BooleanField("فعال", default=True)
 

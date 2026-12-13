@@ -564,7 +564,7 @@ def bike_catalog():
         models = [m for m in brand.models.all() if m.is_active]
         models.sort(key=lambda m: (-model_use.get((brand.name.lower(), m.name.lower()), 0), m.order, m.name))
         rows.append({
-            "name": brand.name, "fa": brand.name_fa, "models": [m.name for m in models],
+            "name": brand.name, "fa": brand.name_fa, "iranian": brand.is_iranian, "models": [m.name for m in models],
             "use": sum(n for b, n in brand_use.items() if b.lower() == brand.name.lower()), "order": brand.order,
         })
     rows.sort(key=lambda r: (-r["use"], r["order"], r["name"]))

@@ -453,3 +453,18 @@ class BikeCatalogTests(Base):
     def test_split_brand_for_appointments(self):
         self.assertEqual(services.split_brand("Honda ADV 150"), ("Honda", "ADV 150"))
         self.assertEqual(services.split_brand("موتور قدیمی"), ("", "موتور قدیمی"))
+
+
+class IranCatalogTests(Base):
+    def test_iran_market_catalog(self):
+        from .models import BikeBrand
+
+        kavir = BikeBrand.objects.get(name="Kavir")
+        self.assertTrue(kavir.is_iranian)
+        self.assertTrue(kavir.models.filter(name="S2 150", is_active=True).exists())
+        self.assertTrue(BikeBrand.objects.get(name="Honda").models.filter(name="Click 160").exists())
+        self.assertTrue(BikeBrand.objects.get(name="SYM").models.filter(name="J200", is_active=True).exists())
+        self.assertFalse(BikeBrand.objects.get(name="Kawasaki").is_active)  # در ایران رایج نیست
+        names = [b["name"] for b in services.bike_catalog()]
+        self.assertIn("رهرو", names)
+        self.assertNotIn("Kawasaki", names)
