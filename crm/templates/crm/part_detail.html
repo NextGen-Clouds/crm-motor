@@ -18,12 +18,13 @@
 </div>
 <div class="tiles">
   <div class="tile {% if part.stock <= 0 %}c-rose hl{% elif part.min_stock and part.stock <= part.min_stock %}c-amber hl{% else %}c-green{% endif %}"><span class="label">موجودی</span><span class="value">{{ part.stock|qty }} <small>{{ part.unit }}</small></span></div>
-  <div class="tile c-slate"><span class="label">قیمت خرید</span><span class="value money">{{ part.buy_price|money }}</span></div>
+  {% if user.is_staff %}<div class="tile c-slate"><span class="label">قیمت خرید</span><span class="value money">{{ part.buy_price|money }}</span></div>{% endif %}
   <div class="tile c-brand"><span class="label">قیمت فروش</span><span class="value money">{{ part.sell_price|money }}</span></div>
   <div class="tile c-blue"><span class="label">حداقل موجودی</span><span class="value">{{ part.min_stock|qty }}</span></div>
 </div>
 
 <div class="grid-2 even">
+  {% if user.is_staff %}
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-teal">{% icon "truck" %}</span>ثبت خرید (ورود به انبار)</h2></div>
     <form method="post" class="form-grid">{% csrf_token %}
@@ -40,6 +41,7 @@
       <div class="help muted">برای خرید چند قطعه با هم: <a href="{% url 'crm:purchase_new' %}?part={{ part.pk }}">فاکتور خرید</a></div>
     </form>
   </div>
+  {% endif %}
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "list" %}</span>شمارش انبار</h2></div>
     <p class="muted">اگر موجودی واقعی با عدد بالا فرق دارد، عدد شمارش‌شده را بزنید.</p>
@@ -57,14 +59,14 @@
   {% if moves %}
   <div class="table-wrap">
   <table class="data">
-    <thead><tr><th>تاریخ</th><th>نوع</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th>توضیح</th></tr></thead>
+    <thead><tr><th>تاریخ</th><th>نوع</th><th class="num">تعداد</th>{% if user.is_staff %}<th class="num">قیمت واحد</th>{% endif %}<th>توضیح</th></tr></thead>
     <tbody>
       {% for m in moves %}
       <tr>
         <td>{{ m.created_at|jdate }}</td>
         <td><span class="pill {% if m.kind == 'purchase' %}c-teal{% elif m.kind == 'job' %}c-brand{% elif m.kind == 'sale' %}c-violet{% else %}c-gray{% endif %}">{{ m.get_kind_display }}</span></td>
         <td class="num {% if m.qty < 0 %}money-out{% else %}money-in{% endif %}" dir="ltr">{{ m.qty|qty }}</td>
-        <td class="num">{{ m.unit_cost|money }}</td>
+        {% if user.is_staff %}<td class="num">{{ m.unit_cost|money }}</td>{% endif %}
         <td>{% if m.line %}<a href="{% url 'crm:job_detail' m.line.visit_id %}">{{ m.note }}</a>{% elif m.purchase_line %}<a href="{% url 'crm:purchase_detail' m.purchase_line.invoice_id %}">{{ m.note }}</a>{% elif m.sale_line %}<a href="{% url 'crm:sale_detail' m.sale_line.sale_id %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
       </tr>
       {% endfor %}
@@ -72,6 +74,6 @@
   </table>
   </div>
   {% else %}<div class="empty">گردشی ثبت نشده.</div>{% endif %}
-  <form method="post" action="{% url 'crm:part_delete' part.pk %}" style="margin-top:.8rem;text-align:left">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این قطعه حذف شود؟')">{% icon "trash" "sm" %}حذف قطعه</button></form>
+  {% if user.is_staff %}<form method="post" action="{% url 'crm:part_delete' part.pk %}" style="margin-top:.8rem;text-align:left">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این قطعه حذف شود؟')">{% icon "trash" "sm" %}حذف قطعه</button></form>{% endif %}
 </div>
 {% endblock %}

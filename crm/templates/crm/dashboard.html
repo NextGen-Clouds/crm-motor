@@ -13,7 +13,8 @@
   <a class="qa main" href="{% url 'crm:job_new' %}"><span class="bubble">{% icon "plus" %}</span><span>پذیرش موتور<small>کارت کار جدید</small></span></a>
   <a class="qa c-blue" href="{% url 'crm:visit_new' %}"><span class="bubble">{% icon "zap" %}</span><span>سرویس سریع<small>تعویض روغن و کار کوتاه</small></span></a>
   <a class="qa c-violet" href="{% url 'crm:sale_new' %}"><span class="bubble">{% icon "store" %}</span><span>فروش قطعه<small>بدون کارت کار</small></span></a>
-  <a class="qa c-rose" href="{% url 'crm:expenses' %}"><span class="bubble">{% icon "receipt" %}</span><span>ثبت هزینه<small>اجاره، قبض، حقوق…</small></span></a>
+  {% if user.is_staff %}<a class="qa c-rose" href="{% url 'crm:expenses' %}"><span class="bubble">{% icon "receipt" %}</span><span>ثبت هزینه<small>اجاره، قبض، حقوق…</small></span></a>
+  {% else %}<a class="qa c-teal" href="{% url 'crm:appointments' %}"><span class="bubble">{% icon "calendar" %}</span><span>نوبت‌ها<small>ثبت و دیدن نوبت</small></span></a>{% endif %}
 </div>
 
 <div class="tiles">
@@ -27,6 +28,7 @@
     <div class="value">{{ stats.ready_jobs|fa }}</div>
     <div class="hint">به مشتری خبر بدهید</div>
   </a>
+  {% if user.is_staff %}
   <a class="tile solid" href="{% url 'crm:money' %}">
     <div class="top"><span class="label">دریافتی امروز</span><span class="bubble">{% icon "trending" %}</span></div>
     <div class="value money">{{ today_money.in|money }} <small style="color:#ffedd5">تومان</small></div>
@@ -37,9 +39,20 @@
     <div class="value money">{{ balances.cash|money }} <small>تومان</small></div>
     <div class="hint">بانک: {{ balances.bank|money }}</div>
   </a>
+  {% else %}
+  <a class="tile c-teal" href="{% url 'crm:appointments' %}">
+    <div class="top"><span class="label">نوبت امروز</span><span class="bubble">{% icon "calendar" %}</span></div>
+    <div class="value">{{ appointments|length|fa }}</div>
+  </a>
+  <a class="tile c-amber" href="{% url 'crm:due_list' %}">
+    <div class="top"><span class="label">یادآوری و پیگیری</span><span class="bubble">{% icon "bell" %}</span></div>
+    <div class="value">{{ pending|length|add:recos_due|fa }}</div>
+  </a>
+  {% endif %}
 </div>
 
 <div class="grid-2">
+  {% if user.is_staff %}
   <div class="card">
     <div class="card-head">
       <h2><span class="h-ico">{% icon "chart" %}</span>دریافتی ۱۴ روز اخیر</h2>
@@ -54,6 +67,7 @@
       {% endfor %}
     </div>
   </div>
+  {% endif %}
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "pie" %}</span>وضعیت کارها</h2><a class="more" href="{% url 'crm:jobs_board' %}">تخته کارها{% icon "chev-left" "sm" %}</a></div>
     <div class="donut-wrap">
@@ -110,6 +124,7 @@
   </div>
 </div>
 
+{% if user.is_staff %}
 <div class="card">
   <div class="card-head"><h2><span class="h-ico c-green">{% icon "trending" %}</span>خلاصه {{ month_label|fa }}</h2><a href="{% url 'crm:report' %}" class="more">گزارش کامل{% icon "chev-left" "sm" %}</a></div>
   <div class="grid-2 even">
@@ -134,4 +149,5 @@
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}

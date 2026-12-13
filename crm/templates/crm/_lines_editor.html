@@ -61,7 +61,7 @@
     const box = row.querySelector(".le-info");
     if (!p) { box.textContent = ""; price.placeholder = mode === "sell" ? "قیمت فروش" : "قیمت خرید"; recalc(); return; }
     price.placeholder = fa(mode === "sell" ? p.sell : p.buy);
-    box.textContent = "موجودی: " + fa(p.stock) + " " + p.unit + " · خرید " + fa(p.buy) + " · فروش " + fa(p.sell) + (p.code ? " · کد " + p.code : "");
+    box.textContent = "موجودی: " + fa(p.stock) + " " + p.unit + (p.buy !== null ? " · خرید " + fa(p.buy) : "") + " · فروش " + fa(p.sell) + (p.code ? " · کد " + p.code : "");
     recalc();
   }
 

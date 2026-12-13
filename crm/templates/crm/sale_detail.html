@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head no-print">
   <div>
-    <div class="crumb"><a href="{% url 'crm:sales' %}">فروش مستقیم</a></div>
+    <div class="crumb">{% if user.is_staff %}<a href="{% url 'crm:sales' %}">فروش مستقیم</a>{% else %}فروش مستقیم{% endif %}</div>
     <h1><span class="h-ico c-violet">{% icon "store" %}</span>فروش #{{ sale.pk|fa }}</h1>
     <div class="sub">{{ sale.date|jlong }} · {{ sale.get_method_display }}</div>
   </div>
@@ -29,8 +29,8 @@
   </table>
   {% if sale.note %}<p class="muted" style="margin-top:.6rem">{{ sale.note }}</p>{% endif %}
   <div class="row no-print" style="margin-top:1rem">
-    <span class="muted">قیمت خرید اقلام: {{ sale.cost|money }} · سود این فروش: <span class="strong">{{ profit|money }}</span> تومان</span>
-    <form method="post" action="{% url 'crm:sale_delete' sale.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این فروش حذف شود؟ قطعه‌ها به انبار برمی‌گردند.')">{% icon "trash" "sm" %}حذف فروش</button></form>
+    <span class="muted">{% if user.is_staff %}قیمت خرید اقلام: {{ sale.cost|money }} · سود این فروش: <span class="strong">{{ profit|money }}</span> تومان{% endif %}</span>
+    {% if user.is_staff %}<form method="post" action="{% url 'crm:sale_delete' sale.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این فروش حذف شود؟ قطعه‌ها به انبار برمی‌گردند.')">{% icon "trash" "sm" %}حذف فروش</button></form>{% endif %}
   </div>
 </div>
 {% endblock %}

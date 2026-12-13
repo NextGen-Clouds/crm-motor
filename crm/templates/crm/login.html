@@ -15,7 +15,8 @@
         <img class="logo-big" src="{% static 'crm/logo.svg' %}" alt="">
         <h1 style="text-align:center;margin-bottom:.1rem">{{ brand.name }}</h1>
         <p class="muted" style="text-align:center">{{ brand.tagline }}</p>
-        {% if form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز عبور درست نیست.</li></ul>{% endif %}
+        {% if locked %}<ul class="messages"><li class="error">{% icon "alert" %}چند بار رمز اشتباه زده شد. ۱۵ دقیقه دیگر دوباره امتحان کنید.</li></ul>
+        {% elif form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز عبور درست نیست.</li></ul>{% endif %}
         <form method="post" class="form-grid">
           {% csrf_token %}
           <div class="field"><label for="id_username">نام کاربری</label><input type="text" name="username" id="id_username" autocomplete="username" autocapitalize="none" required autofocus></div>

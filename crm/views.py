@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import accounting, services, sms
+from .permissions import is_owner, owner_required
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
     RecommendationForm, StockAdjustForm, StockInForm,
@@ -268,7 +269,7 @@ def reminders_send_all(request):
     return redirect("crm:due_list")
 
 
-@login_required
+@owner_required
 def report(request):
     import jdatetime
 
@@ -588,6 +589,9 @@ def part_detail(request, pk):
     adjust_form = StockAdjustForm(prefix="adj")
     if request.method == "POST":
         if "in-qty" in request.POST:
+            if not is_owner(request.user):
+                messages.error(request, "ثبت خرید فقط برای مدیر است.")
+                return redirect("crm:part_detail", pk=pk)
             in_form = StockInForm(request.POST, prefix="in")
             if in_form.is_valid():
                 in_form.save(part)

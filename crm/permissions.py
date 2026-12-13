@@ -1,0 +1,26 @@
+"""
+دو نوع کاربر داریم:
+  مدیر (تیک «وضعیت کارمندی» در پنل مدیریت): همه‌چیز، از جمله صندوق، سود، هزینه و قیمت خرید.
+  شاگرد / تعمیرکار: کار روزانه (پذیرش، کارت کار، مشتری، انبار، فروش قطعه)، بدون دیدن حساب‌ها.
+"""
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect
+
+
+def is_owner(user):
+    return user.is_authenticated and user.is_staff
+
+
+def owner_required(view):
+    @wraps(view)
+    @login_required
+    def wrapped(request, *args, **kwargs):
+        if not is_owner(request.user):
+            messages.error(request, "این بخش فقط برای مدیر تعمیرگاه است.")
+            return redirect("crm:dashboard")
+        return view(request, *args, **kwargs)
+
+    return wrapped

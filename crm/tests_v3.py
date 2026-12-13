@@ -337,3 +337,72 @@ class SearchAndPagesTests(Base):
         self.client.post(reverse("crm:part_delete", args=[unused.pk]))
         self.assertFalse(Part.objects.filter(pk=unused.pk).exists())
         self.assertEqual(stock(self.part), Decimal(0))
+
+
+class LaunchSafetyTests(Base):
+    """کاربر غیرمدیر حساب‌ها را نمی‌بیند؛ رمز اشتباه پشت سر هم قفل می‌شود."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+        self.worker = User.objects.create_user("shagerd", password="pass-12345")
+
+    def test_worker_cannot_see_money(self):
+        self.client.force_login(self.worker)
+        supplier = Supplier.objects.create(name="امین")
+        invoice = PurchaseInvoice.objects.create(supplier=supplier)
+        for name, args in [
+            ("crm:money", []), ("crm:expenses", []), ("crm:technicians", []), ("crm:report", []),
+            ("crm:suppliers", []), ("crm:supplier_detail", [supplier.pk]), ("crm:purchase_new", []),
+            ("crm:purchase_detail", [invoice.pk]), ("crm:sales", []),
+        ]:
+            self.assertRedirects(self.client.get(reverse(name, args=args)), reverse("crm:dashboard"), msg_prefix=name)
+        # کار روزانه باز است
+        for name in ("crm:dashboard", "crm:jobs_board", "crm:sale_new", "crm:parts_list", "crm:debtors", "crm:shopping"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
+        home = self.client.get(reverse("crm:dashboard")).content.decode()
+        self.assertNotIn("موجودی صندوق", home)
+        self.assertNotIn(reverse("crm:money"), home)
+        parts = self.client.get(reverse("crm:parts_list")).content.decode()
+        self.assertNotIn("قیمت خرید", parts)
+        self.assertIsNone(self.client.get(reverse("crm:sale_new")).context["parts"][str(self.part.pk)]["buy"])
+        # ثبت خرید از صفحه قطعه هم بسته است
+        self.client.post(reverse("crm:part_detail", args=[self.part.pk]), {"in-qty": "5"})
+        self.assertEqual(stock(self.part), 0)
+        # مدیر همه‌چیز را می‌بیند
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("crm:dashboard")), "موجودی صندوق")
+
+    def test_login_locks_after_repeated_wrong_passwords(self):
+        self.client.logout()
+        url = reverse("login")
+        for _ in range(5):
+            resp = self.client.post(url, {"username": "shagerd", "password": "wrong"})
+        self.assertContains(resp, "۱۵ دقیقه")
+        # حتی رمز درست هم تا پایان قفل قبول نمی‌شود
+        resp = self.client.post(url, {"username": "shagerd", "password": "pass-12345"})
+        self.assertContains(resp, "۱۵ دقیقه")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        from django.core.cache import cache
+
+        cache.clear()
+        resp = self.client.post(url, {"username": "shagerd", "password": "pass-12345"})
+        self.assertRedirects(resp, reverse("crm:dashboard"))
+
+    def test_http_mode_setting(self):
+        import importlib
+        import os
+
+        from config import settings as cfg
+
+        with mock.patch.dict(os.environ, {"DJANGO_DEBUG": "0", "DJANGO_SECRET_KEY": "x", "DJANGO_HTTPS": "0"}):
+            importlib.reload(cfg)
+            self.assertFalse(cfg.SESSION_COOKIE_SECURE)
+            self.assertFalse(cfg.SECURE_SSL_REDIRECT)
+        with mock.patch.dict(os.environ, {"DJANGO_DEBUG": "0", "DJANGO_SECRET_KEY": "x"}):
+            importlib.reload(cfg)
+            self.assertTrue(cfg.SESSION_COOKIE_SECURE)
+            self.assertTrue(cfg.SECURE_SSL_REDIRECT)
+        importlib.reload(cfg)

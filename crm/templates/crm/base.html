@@ -27,17 +27,21 @@
     <div class="nav-group">
       <div class="title">انبار و فروش</div>
       <a class="nav-item {% if nav == 'parts' %}active{% endif %}" href="{% url 'crm:parts_list' %}">{% icon "box" %}قطعات و موجودی</a>
-      <a class="nav-item {% if nav == 'sales' %}active{% endif %}" href="{% url 'crm:sales' %}">{% icon "store" %}فروش مستقیم</a>
-      <a class="nav-item {% if nav == 'suppliers' %}active{% endif %}" href="{% url 'crm:suppliers' %}">{% icon "truck" %}خرید و فروشنده‌ها</a>
+      <a class="nav-item {% if nav == 'sales' %}active{% endif %}" href="{% if user.is_staff %}{% url 'crm:sales' %}{% else %}{% url 'crm:sale_new' %}{% endif %}">{% icon "store" %}فروش مستقیم</a>
+      {% if user.is_staff %}<a class="nav-item {% if nav == 'suppliers' %}active{% endif %}" href="{% url 'crm:suppliers' %}">{% icon "truck" %}خرید و فروشنده‌ها</a>{% endif %}
       <a class="nav-item {% if nav == 'shopping' %}active{% endif %}" href="{% url 'crm:shopping' %}">{% icon "cart" %}لیست خرید{% if badges.low %}<span class="badge">{{ badges.low|fa }}</span>{% endif %}</a>
     </div>
     <div class="nav-group">
       <div class="title">حساب و کتاب</div>
+      {% if user.is_staff %}
       <a class="nav-item {% if nav == 'money' %}active{% endif %}" href="{% url 'crm:money' %}">{% icon "wallet" %}صندوق و بانک</a>
       <a class="nav-item {% if nav == 'expenses' %}active{% endif %}" href="{% url 'crm:expenses' %}">{% icon "receipt" %}هزینه‌ها</a>
+      {% endif %}
       <a class="nav-item {% if nav == 'debtors' %}active{% endif %}" href="{% url 'crm:debtors' %}">{% icon "card" %}بدهکاران</a>
+      {% if user.is_staff %}
       <a class="nav-item {% if nav == 'techs' %}active{% endif %}" href="{% url 'crm:technicians' %}">{% icon "user" %}حساب تعمیرکاران</a>
       <a class="nav-item {% if nav == 'report' %}active{% endif %}" href="{% url 'crm:report' %}">{% icon "chart" %}گزارش و سود</a>
+      {% endif %}
     </div>
     {% if user.is_staff %}
     <div class="nav-group">
@@ -90,8 +94,9 @@
   <a href="{% url 'crm:dashboard' %}" class="{% if nav == 'home' %}active{% endif %}">{% icon "home" %}خانه</a>
   <a href="{% url 'crm:jobs_board' %}" class="{% if nav == 'jobs' %}active{% endif %}">{% icon "wrench" %}کارها</a>
   <a href="{% url 'crm:job_new' %}" class="primary"><span class="bubble">{% icon "plus" %}</span>پذیرش</a>
-  <a href="{% url 'crm:money' %}" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
-  <a href="{% url 'crm:more' %}" class="{% if nav and nav != 'home' and nav != 'jobs' and nav != 'money' %}active{% endif %}">{% icon "grid" %}منو{% if badges.low or badges.pending %}<span class="badge">{{ badges.low|add:badges.pending|fa }}</span>{% endif %}</a>
+  {% if user.is_staff %}<a href="{% url 'crm:money' %}" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
+  {% else %}<a href="{% url 'crm:customer_list' %}" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>{% endif %}
+  <a href="{% url 'crm:more' %}" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if badges.low or badges.pending %}<span class="badge">{{ badges.low|add:badges.pending|fa }}</span>{% endif %}</a>
 </nav>
 {% block scripts %}{% endblock %}
 <script>

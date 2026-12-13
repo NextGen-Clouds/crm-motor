@@ -5,13 +5,13 @@
 <div class="page-head">
   <div><h1><span class="h-ico c-brand">{% icon "box" %}</span>قطعات و موجودی انبار</h1><div class="sub">موجودی با هر خرید، فروش و ثبت قطعه روی کار خودکار به‌روز می‌شود.</div></div>
   <div class="actions">
-    <a class="btn secondary" href="{% url 'crm:purchase_new' %}">{% icon "truck" %}ثبت خرید</a>
+    {% if user.is_staff %}<a class="btn secondary" href="{% url 'crm:purchase_new' %}">{% icon "truck" %}ثبت خرید</a>{% endif %}
     <a class="btn primary" href="{% url 'crm:part_new' %}">{% icon "plus" %}قطعه جدید</a>
   </div>
 </div>
 <div class="tiles">
   <div class="tile c-brand"><div class="top"><span class="label">تعداد قطعه</span><span class="bubble">{% icon "box" %}</span></div><span class="value">{{ parts|length|fa }}</span></div>
-  <div class="tile c-violet"><div class="top"><span class="label">ارزش موجودی</span><span class="bubble">{% icon "wallet" %}</span></div><span class="value money">{{ stock_value|short_money }}</span><span class="hint">به قیمت خرید</span></div>
+  {% if user.is_staff %}<div class="tile c-violet"><div class="top"><span class="label">ارزش موجودی</span><span class="bubble">{% icon "wallet" %}</span></div><span class="value money">{{ stock_value|short_money }}</span><span class="hint">به قیمت خرید</span></div>{% endif %}
   <a class="tile c-amber {% if low_count %}hl{% endif %}" href="{% url 'crm:shopping' %}"><div class="top"><span class="label">رو به اتمام</span><span class="bubble">{% icon "alert" %}</span></div><span class="value">{{ low_count|fa }}</span><span class="hint">لیست خرید</span></a>
   <a class="tile c-teal" href="{% url 'crm:sale_new' %}"><div class="top"><span class="label">فروش پشت پیشخوان</span><span class="bubble">{% icon "store" %}</span></div><span class="value" style="font-size:1rem">فروش قطعه</span></a>
 </div>
@@ -30,7 +30,7 @@
   {% if parts %}
   <div class="table-wrap">
   <table class="data">
-    <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th><th class="num">قیمت خرید</th><th class="num">قیمت فروش</th></tr></thead>
+    <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th>{% if user.is_staff %}<th class="num">قیمت خرید</th>{% endif %}<th class="num">قیمت فروش</th></tr></thead>
     <tbody>
       {% for p in parts %}
       <tr {% if not p.is_active %}style="opacity:.5"{% endif %}>
@@ -40,7 +40,7 @@
         <td class="num">
           <span class="pill {% if p.stock <= 0 %}c-rose{% elif p.min_stock and p.stock <= p.min_stock %}c-amber{% else %}c-green{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>
         </td>
-        <td class="num">{{ p.buy_price|money }}</td>
+        {% if user.is_staff %}<td class="num">{{ p.buy_price|money }}</td>{% endif %}
         <td class="num strong">{{ p.sell_price|money }}</td>
       </tr>
       {% endfor %}

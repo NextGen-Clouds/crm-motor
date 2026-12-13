@@ -135,12 +135,20 @@ LOGOUT_REDIRECT_URL = "login"
 # نشست طولانی تا برادرتان هر روز مجبور به ورود دوباره نباشد
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 60
 
+# DJANGO_HTTPS=0 فقط برای آزمایش روی IP، تا وقتی دامنه و گواهی HTTPS نداریم.
+# در این حالت رمز عبور رمزنگاری‌نشده در اینترنت می‌رود؛ زود دامنه و HTTPS بگیرید.
+HTTPS = env_bool("DJANGO_HTTPS", True)
+
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
-    SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", True)
+    SESSION_COOKIE_SECURE = HTTPS
+    CSRF_COOKIE_SECURE = HTTPS
+    SECURE_SSL_REDIRECT = HTTPS and env_bool("DJANGO_SSL_REDIRECT", True)
     SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# قفل ورود: بعد از این تعداد رمز اشتباه از یک IP، ورود تا چند دقیقه بسته می‌شود
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 15 * 60
 
 # --- پیامک ---
 # console: پیامک واقعی نمی‌فرستد، فقط در لاگ می‌نویسد (برای تست)

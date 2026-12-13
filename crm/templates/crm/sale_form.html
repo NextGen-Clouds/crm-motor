@@ -6,7 +6,7 @@
 {{ prefill|json_script:"prefill-data" }}
 <div class="page-head">
   <div>
-    <div class="crumb"><a href="{% url 'crm:sales' %}">فروش مستقیم</a></div>
+    <div class="crumb">{% if user.is_staff %}<a href="{% url 'crm:sales' %}">فروش مستقیم</a>{% else %}فروش مستقیم{% endif %}</div>
     <h1><span class="h-ico c-violet">{% icon "store" %}</span>فروش قطعه پشت پیشخوان</h1>
     <div class="sub">برای فروش روغن، لنت و قطعه بدون تعمیر. موجودی انبار خودکار کم می‌شود. اگر نسیه است، کارت کار باز کنید.</div>
   </div>

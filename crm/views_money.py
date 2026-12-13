@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import accounting, services
+from .permissions import is_owner, owner_required
 from .forms import (
     CashMoveForm, ExpenseForm, PurchaseForm, SaleForm, SupplierForm, SupplierPaymentForm,
     TechnicianPayoutForm,
@@ -43,7 +44,7 @@ def _month(request):
 # صندوق و بانک
 
 
-@login_required
+@owner_required
 def money(request):
     month = _month(request)
     account = request.GET.get("acc")
@@ -69,7 +70,7 @@ def money(request):
     })
 
 
-@login_required
+@owner_required
 @require_POST
 def cashmove_delete(request, pk):
     get_object_or_404(CashMove, pk=pk).delete()
@@ -81,7 +82,7 @@ def cashmove_delete(request, pk):
 # هزینه‌ها
 
 
-@login_required
+@owner_required
 def expenses(request):
     month = _month(request)
     form = ExpenseForm()
@@ -101,7 +102,7 @@ def expenses(request):
     })
 
 
-@login_required
+@owner_required
 @require_POST
 def expense_delete(request, pk):
     get_object_or_404(Expense, pk=pk).delete()
@@ -113,7 +114,7 @@ def expense_delete(request, pk):
 # تعمیرکاران
 
 
-@login_required
+@owner_required
 def technicians(request):
     month = _month(request)
     form = TechnicianPayoutForm()
@@ -135,7 +136,7 @@ def technicians(request):
 # فروشندگان و خرید
 
 
-@login_required
+@owner_required
 def suppliers(request):
     form = SupplierForm(initial={"is_active": True})
     if request.method == "POST":
@@ -152,7 +153,7 @@ def suppliers(request):
     })
 
 
-@login_required
+@owner_required
 def supplier_detail(request, pk):
     supplier = get_object_or_404(Supplier, pk=pk)
     pay_form = SupplierPaymentForm(prefix="pay")
@@ -182,7 +183,7 @@ def supplier_detail(request, pk):
     })
 
 
-@login_required
+@owner_required
 @require_POST
 def supplier_payment_delete(request, pk):
     payment = get_object_or_404(SupplierPayment, pk=pk)
@@ -196,17 +197,17 @@ def supplier_payment_delete(request, pk):
     return redirect(back)
 
 
-def _parts_json():
+def _parts_json(show_cost=True):
     return {
         str(p.pk): {
-            "name": p.name, "fits": p.fits, "buy": p.buy_price, "sell": p.sell_price,
+            "name": p.name, "fits": p.fits, "buy": p.buy_price if show_cost else None, "sell": p.sell_price,
             "stock": float(p.stock), "unit": p.unit, "code": p.code,
         }
         for p in services.parts_with_stock().filter(is_active=True)
     }
 
 
-@login_required
+@owner_required
 def purchase_new(request):
     initial = {}
     if request.GET.get("supplier"):
@@ -247,7 +248,7 @@ def _posted_lines(request):
     ]
 
 
-@login_required
+@owner_required
 def purchase_detail(request, pk):
     invoice = get_object_or_404(
         PurchaseInvoice.objects.select_related("supplier").prefetch_related("lines__part", "payments"), pk=pk
@@ -255,7 +256,7 @@ def purchase_detail(request, pk):
     return render(request, "crm/purchase_detail.html", {"invoice": invoice})
 
 
-@login_required
+@owner_required
 @require_POST
 def purchase_delete(request, pk):
     invoice = get_object_or_404(PurchaseInvoice, pk=pk)
@@ -269,7 +270,7 @@ def purchase_delete(request, pk):
 # فروش مستقیم قطعه
 
 
-@login_required
+@owner_required
 def sales(request):
     month = _month(request)
     rows = Sale.objects.filter(date__gte=month["start"], date__lte=month["end"]).select_related("customer").prefetch_related("lines")
@@ -293,7 +294,7 @@ def sale_new(request):
     if not prefill and request.GET.get("part"):
         prefill = [{"part": request.GET["part"], "qty": "1"}]
     return render(request, "crm/sale_form.html", {
-        "form": form, "parts": _parts_json(), "prefill": prefill, "part_list": _part_list(),
+        "form": form, "parts": _parts_json(is_owner(request.user)), "prefill": prefill, "part_list": _part_list(),
     })
 
 
@@ -305,7 +306,7 @@ def sale_detail(request, pk):
     })
 
 
-@login_required
+@owner_required
 @require_POST
 def sale_delete(request, pk):
     get_object_or_404(Sale, pk=pk).delete()
@@ -327,7 +328,7 @@ def shopping(request):
     })
 
 
-@login_required
+@owner_required
 @require_POST
 def part_delete(request, pk):
     part = get_object_or_404(Part, pk=pk)

@@ -1,0 +1,35 @@
+"""ورود با محدودیت رمز اشتباه، تا کسی نتواند رمزها را پشت سر هم امتحان کند."""
+from django.conf import settings
+from django.contrib.auth.views import LoginView
+from django.core.cache import cache
+
+
+def client_ip(request):
+    # nginx آی‌پی واقعی را در X-Real-IP می‌گذارد (deploy/nginx.conf)
+    return request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR", "")
+
+
+class ThrottledLoginView(LoginView):
+    template_name = "crm/login.html"
+
+    def _key(self):
+        return f"login-fail:{client_ip(self.request)}"
+
+    def is_locked(self):
+        return cache.get(self._key(), 0) >= settings.LOGIN_MAX_FAILURES
+
+    def post(self, request, *args, **kwargs):
+        if self.is_locked():
+            form = self.get_form()
+            return self.render_to_response(self.get_context_data(form=form, locked=True))
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        key = self._key()
+        failures = cache.get(key, 0) + 1
+        cache.set(key, failures, settings.LOGIN_LOCK_SECONDS)
+        return self.render_to_response(self.get_context_data(form=form, locked=failures >= settings.LOGIN_MAX_FAILURES))
+
+    def form_valid(self, form):
+        cache.delete(self._key())
+        return super().form_valid(form)

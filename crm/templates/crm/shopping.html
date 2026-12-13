@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1><span class="h-ico c-amber">{% icon "cart" %}</span>لیست خرید</h1><div class="sub">قطعه‌هایی که موجودی‌شان به «حداقل موجودی» رسیده. تعداد پیشنهادی تا دو برابر حداقل است.</div></div>
-  {% if rows %}<div class="actions"><a class="btn primary" href="{% url 'crm:purchase_new' %}?from=shopping">{% icon "truck" %}ثبت خرید همین‌ها</a></div>{% endif %}
+  {% if rows and user.is_staff %}<div class="actions"><a class="btn primary" href="{% url 'crm:purchase_new' %}?from=shopping">{% icon "truck" %}ثبت خرید همین‌ها</a></div>{% endif %}
 </div>
 {% if rows %}
 <div class="grid-2">
