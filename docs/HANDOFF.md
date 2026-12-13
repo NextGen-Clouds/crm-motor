@@ -55,9 +55,18 @@ tech company. Zero starting capital, very small team.
 - Deployment: `deploy/` and `README.md`
 - Not deployed yet. The user plans to buy a VPS and an .ir domain.
 
+6. Launch prep (Dec 2026): `deploy/install.sh` installs/updates everything with one command
+   (IP → HTTP test mode via `DJANGO_HTTPS=0`; domain → certbot HTTPS). Rehearsed in an Ubuntu 24.04
+   container up to the systemd step (no systemd there); gunicorn + nginx + HTTP login + photo upload verified by hand.
+   Money pages, buy prices and supplier pages are owner-only (`is_staff`); login locks after 5 failures for 15 min.
+   The user's VPS is 185.226.116.59 (no domain yet). Cloud sessions cannot SSH to it (port 22 blocked),
+   so the user runs the install command on the server themselves.
+
 ## Open next steps
-- The user is buying a VPS and an .ir domain; next session will likely be deployment (README has the steps;
-  note the new `data/media` folder, `MEDIA_ROOT` in `.env`, and the nginx `/media/` block).
+- Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
+- Get an .ir domain, point its A record to the server, rerun `install.sh <domain>` for HTTPS.
+- Merge `claude/v3-accounting-inventory-redesign` into `main` once the brother has tested it.
+- Copy backups off the server regularly (today they stay on the same disk).
 - Show v3 to the brother. Ask what is still missing compared with Finty before he would switch.
 - Set real labor prices (0 by default), service intervals, opening cash/bank balances and min stock levels with him.
 - Candidates for the next phase:
