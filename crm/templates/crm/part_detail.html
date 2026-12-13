@@ -1,0 +1,61 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}{{ part.name }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <div>
+      <h1 style="margin:0">{{ part.name }}</h1>
+      <div class="muted">{% if part.code %}کد {{ part.code }} – {% endif %}{{ part.fits }}</div>
+    </div>
+    <a class="btn secondary small" href="{% url 'crm:part_edit' part.pk %}">ویرایش</a>
+  </div>
+  <div class="stats" style="margin:0">
+    <div class="stat {% if part.stock <= 0 %}accent{% endif %}"><div class="label">موجودی</div><div class="value">{{ part.stock|qty }} <span class="muted" style="font-size:.9rem">{{ part.unit }}</span></div></div>
+    <div class="stat"><div class="label">قیمت خرید</div><div class="value" style="font-size:1.1rem">{{ part.buy_price|money }}</div></div>
+    <div class="stat"><div class="label">قیمت فروش</div><div class="value" style="font-size:1.1rem">{{ part.sell_price|money }}</div></div>
+    <div class="stat"><div class="label">حداقل موجودی</div><div class="value" style="font-size:1.1rem">{{ part.min_stock|qty }}</div></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>ثبت خرید (ورود به انبار)</h2>
+    <form method="post" class="form-grid">{% csrf_token %}
+      {% for f in in_form %}
+      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      {% endfor %}
+      <button class="btn ok" type="submit">ثبت خرید</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>شمارش انبار</h2>
+    <p class="muted">اگر موجودی واقعی با عدد بالا فرق دارد، عدد شمارش‌شده را بزنید.</p>
+    <form method="post" class="form-grid">{% csrf_token %}
+      {% for f in adjust_form %}
+      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      {% endfor %}
+      <button class="btn secondary" type="submit">اصلاح موجودی</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>گردش قطعه</h2>
+  {% if moves %}
+  <table class="lines">
+    <thead><tr><th>تاریخ</th><th>نوع</th><th class="num">تعداد</th><th>توضیح</th></tr></thead>
+    <tbody>
+      {% for m in moves %}
+      <tr>
+        <td>{{ m.created_at|jdate }}</td>
+        <td>{{ m.get_kind_display }}</td>
+        <td class="num" dir="ltr">{{ m.qty|qty }}</td>
+        <td>{% if m.line %}<a href="{% url 'crm:job_detail' m.line.visit_id %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">گردشی ثبت نشده.</div>{% endif %}
+</div>
+{% endblock %}

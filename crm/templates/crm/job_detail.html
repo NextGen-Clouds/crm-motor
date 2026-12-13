@@ -1,0 +1,177 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}کار #{{ job.pk|fa }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <div>
+      <div class="muted">کار #{{ job.pk|fa }} – پذیرش {{ job.date|jdate }}</div>
+      <h1 style="margin:0"><a href="{% url 'crm:customer_detail' customer.pk %}" style="color:inherit">{{ customer.full_name|default:customer.phone|fa }}</a></h1>
+      <div class="muted">{{ job.motorcycle }}{% if job.km %} – کیلومتر {{ job.km|money }}{% endif %}</div>
+    </div>
+    <span class="tag {{ job.status|status_class }}" style="font-size:.9rem">{{ job.get_status_display }}</span>
+  </div>
+  <form method="post" action="{% url 'crm:job_status' job.pk %}" class="status-bar no-print">{% csrf_token %}
+    {% for code, label in statuses %}
+      <button type="submit" name="status" value="{{ code }}" class="{% if code == job.status %}current{% endif %}"
+        {% if code == "cancelled" %}onclick="return confirm('این کار لغو شود؟')"{% endif %}>{{ label }}</button>
+    {% endfor %}
+  </form>
+  {% if customer_balance > 0 and customer_balance != job.balance %}
+    <p class="note" style="margin:.75rem 0 0">⚠️ این مشتری از قبل {{ customer_balance|money }} تومان بدهی دارد.</p>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+<div>
+  <div class="card" id="lines">
+    <div class="card-head"><h2>اجرت و قطعه</h2></div>
+    {% if job.lines.all %}
+    <table class="lines">
+      <thead><tr><th>شرح</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th class="num">جمع</th><th class="no-print"></th></tr></thead>
+      <tbody>
+        {% for l in job.lines.all %}
+        <tr>
+          <td>{{ l.description }} <span class="tag {% if l.kind == 'part' %}info{% elif l.kind == 'labor' %}soon{% else %}gray{% endif %}">{{ l.get_kind_display }}</span></td>
+          <td class="num">{{ l.qty|qty }}</td>
+          <td class="num">{{ l.unit_price|money }}</td>
+          <td class="num">{{ l.amount|money }}</td>
+          <td class="no-print">
+            <form method="post" action="{% url 'crm:job_line_delete' job.pk l.pk %}">{% csrf_token %}
+              <button class="btn ghost" type="submit" title="حذف" onclick="return confirm('این ردیف حذف شود؟')">✕</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="3" class="muted">اجرت</td><td class="num">{{ job.labor_total|money }}</td><td></td></tr>
+        <tr><td colspan="3" class="muted">قطعه</td><td class="num">{{ job.parts_total|money }}</td><td></td></tr>
+        {% if job.discount %}<tr><td colspan="3" class="muted">تخفیف</td><td class="num">−{{ job.discount|money }}</td><td></td></tr>{% endif %}
+        <tr class="grand"><td colspan="3">جمع کل (تومان)</td><td class="num">{{ job.grand_total|money }}</td><td></td></tr>
+      </tfoot>
+    </table>
+    {% else %}
+    <div class="empty">هنوز ردیفی اضافه نشده.</div>
+    {% endif %}
+
+    <form method="post" action="{% url 'crm:job_line_add' job.pk %}" class="line-form no-print" id="line-form" style="margin-top:1rem">{% csrf_token %}
+      <div class="kind-tabs wide">
+        {% for v, label in line_form.fields.kind.choices %}
+          <label><input type="radio" name="kind" value="{{ v }}" {% if forloop.first %}checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+      </div>
+      <div class="field wide" data-kind="labor">{{ line_form.service_type }}</div>
+      <div class="field wide" data-kind="part" hidden>{{ line_form.part }}</div>
+      <div class="field wide"><input type="text" name="description" id="id_description" placeholder="شرح (اختیاری اگر از لیست انتخاب شد)" maxlength="150"></div>
+      <div class="field"><input type="text" name="qty" id="id_qty" inputmode="decimal" placeholder="تعداد: ۱"></div>
+      <div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" placeholder="قیمت (تومان)"></div>
+      <button class="btn" type="submit">+ افزودن</button>
+      <div class="help wide muted" id="line-help"></div>
+    </form>
+  </div>
+
+  <div class="card" id="payments">
+    <div class="card-head">
+      <h2>پرداخت</h2>
+      <div>{% if job.balance > 0 %}<span class="tag overdue">مانده: {{ job.balance|money }}</span>{% elif job.grand_total %}<span class="tag ok">تسویه شد</span>{% endif %}</div>
+    </div>
+    {% if job.payments.all %}
+    <ul class="list">
+      {% for p in job.payments.all %}
+      <li class="row">
+        <div class="grow"><span class="strong">{{ p.amount|money }}</span> تومان – {{ p.get_method_display }}<div class="muted">{{ p.date|jdate }} {{ p.note }}</div></div>
+        <form method="post" action="{% url 'crm:job_payment_delete' job.pk p.pk %}" class="no-print">{% csrf_token %}
+          <button class="btn ghost" type="submit" onclick="return confirm('این پرداخت حذف شود؟')">✕</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <form method="post" action="{% url 'crm:job_payment_add' job.pk %}" class="form-grid two no-print" style="margin-top:.6rem">{% csrf_token %}
+      <div class="field"><label for="id_amount">{{ payment_form.amount.label }}</label>{{ payment_form.amount }}</div>
+      <div class="field"><label for="id_method">{{ payment_form.method.label }}</label>{{ payment_form.method }}</div>
+      <div class="field"><label for="id_note">{{ payment_form.note.label }}</label>{{ payment_form.note }}</div>
+      <div class="field" style="align-self:end"><button class="btn ok" type="submit" style="width:100%">ثبت پرداخت</button></div>
+    </form>
+    <p class="muted" style="margin:.5rem 0 0">مبلغ پرداخت‌نشده بعد از «تحویل شد» در لیست بدهکاران می‌آید.</p>
+  </div>
+</div>
+
+<div>
+  <div class="card no-print">
+    <h2>📲 ارتباط با مشتری</h2>
+    <div class="form-grid">
+      <a class="btn secondary" href="tel:{{ customer.phone }}">📞 تماس</a>
+      {% if job.lines.all %}
+      <a class="btn" href="{% sms_link customer.phone estimate_sms %}">✉️ پیامک برآورد هزینه + لینک تأیید</a>
+      {% endif %}
+      {% if job.status == "ready" or job.status == "delivered" %}
+      <a class="btn ok" href="{% sms_link customer.phone ready_sms %}">✉️ پیامک «آماده تحویل است»</a>
+      {% endif %}
+      <a class="btn secondary" href="{{ public_link }}" target="_blank">👁 صفحه مشتری / فاکتور</a>
+      <button class="btn secondary" type="button" id="copy-link" data-link="{{ public_link }}">📋 کپی لینک مشتری</button>
+    </div>
+    {% if job.approved_at %}<p class="tag ok" style="display:inline-block;margin-top:.6rem">✔ مشتری هزینه را تأیید کرد – {{ job.approved_at|jdate }}</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>مشخصات کار</h2>
+    {% if job.intake_checklist %}
+      <div class="muted" style="margin-bottom:.3rem">چک‌لیست پذیرش:</div>
+      <div class="check-list" style="margin-bottom:.8rem">
+        {% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}
+      </div>
+    {% endif %}
+    <form method="post" action="{% url 'crm:job_update' job.pk %}" class="form-grid">{% csrf_token %}
+      <div class="field"><label for="id_complaint">مشکل از زبان مشتری</label>{{ edit_form.complaint }}</div>
+      <div class="field"><label for="id_notes">یادداشت تعمیرکار (عیب‌یابی)</label>{{ edit_form.notes }}</div>
+      <div class="form-grid two">
+        <div class="field"><label for="id_technician">تعمیرکار</label>{{ edit_form.technician }}</div>
+        <div class="field"><label for="id_km">کیلومتر</label>{{ edit_form.km }}</div>
+        <div class="field"><label for="id_discount">تخفیف (تومان)</label>{{ edit_form.discount }}</div>
+      </div>
+      <button class="btn secondary no-print" type="submit">ذخیره مشخصات</button>
+    </form>
+  </div>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ service_prices|json_script:"service-prices" }}
+{{ part_prices|json_script:"part-prices" }}
+<script>
+(function () {
+  const form = document.getElementById("line-form");
+  if (!form) return;
+  const services = JSON.parse(document.getElementById("service-prices").textContent);
+  const parts = JSON.parse(document.getElementById("part-prices").textContent);
+  const price = document.getElementById("id_unit_price");
+  const help = document.getElementById("line-help");
+  const fa = (n) => Number(n).toLocaleString("fa-IR");
+  function kind() { return form.querySelector("input[name=kind]:checked").value; }
+  function show() {
+    form.querySelectorAll("[data-kind]").forEach((el) => { el.hidden = el.dataset.kind !== kind(); });
+    help.textContent = "";
+  }
+  form.querySelectorAll("input[name=kind]").forEach((r) => r.addEventListener("change", show));
+  form.querySelector("[name=service_type]").addEventListener("change", (e) => {
+    const p = services[e.target.value];
+    price.placeholder = p ? "تعرفه: " + fa(p) : "قیمت (تومان)";
+  });
+  form.querySelector("[name=part]").addEventListener("change", (e) => {
+    const p = parts[e.target.value];
+    if (!p) { help.textContent = ""; price.placeholder = "قیمت (تومان)"; return; }
+    price.placeholder = "قیمت فروش: " + fa(p.price);
+    help.textContent = "موجودی انبار: " + fa(p.stock);
+  });
+  show();
+  const copy = document.getElementById("copy-link");
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(copy.dataset.link); copy.textContent = "✔ کپی شد"; }
+    catch (e) { prompt("لینک مشتری:", copy.dataset.link); }
+  });
+})();
+</script>
+{% endblock %}

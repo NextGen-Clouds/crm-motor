@@ -1,0 +1,19 @@
+{% extends "crm/base.html" %}
+{% block title %}{% if part %}ویرایش قطعه{% else %}قطعه جدید{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if part %}ویرایش «{{ part.name }}»{% else %}قطعه جدید{% endif %}</h1>
+<form method="post" class="card form-grid">{% csrf_token %}
+  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="form-grid two">
+    {% for f in form %}{% if f.name != "is_active" %}
+    <div class="field {% if f.errors %}has-error{% endif %}">
+      <label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}
+      {% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}
+      {% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+    </div>
+    {% endif %}{% endfor %}
+  </div>
+  <label class="check">{{ form.is_active }} {{ form.is_active.label }}</label>
+  <button class="btn block" type="submit">ذخیره</button>
+</form>
+{% endblock %}

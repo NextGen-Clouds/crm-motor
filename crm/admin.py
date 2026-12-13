@@ -1,6 +1,9 @@
 from django.contrib import admin
 
-from .models import Customer, Motorcycle, Reminder, ShopSettings, ServiceType, Visit, VisitItem
+from .models import (
+    Customer, JobLine, Motorcycle, Part, Payment, Reminder, ServiceType, ShopSettings, StockMove,
+    Technician, Visit, VisitItem,
+)
 from .templatetags.crm_tags import jdate
 
 
@@ -15,8 +18,8 @@ class ShopSettingsAdmin(admin.ModelAdmin):
 
 @admin.register(ServiceType)
 class ServiceTypeAdmin(admin.ModelAdmin):
-    list_display = ("name", "interval_km", "interval_days", "order", "is_active")
-    list_editable = ("interval_km", "interval_days", "order", "is_active")
+    list_display = ("name", "default_price", "interval_km", "interval_days", "order", "is_active")
+    list_editable = ("default_price", "interval_km", "interval_days", "order", "is_active")
 
 
 class MotorcycleInline(admin.TabularInline):
@@ -44,13 +47,31 @@ class VisitItemInline(admin.TabularInline):
     readonly_fields = ("next_due_date", "next_due_km")
 
 
+class JobLineInline(admin.TabularInline):
+    model = JobLine
+    extra = 0
+    fields = ("kind", "service_type", "part", "description", "qty", "unit_price", "unit_cost")
+
+
+class PaymentInline(admin.TabularInline):
+    model = Payment
+    extra = 0
+    fields = ("amount", "method", "date", "note")
+
+
 @admin.register(Visit)
 class VisitAdmin(admin.ModelAdmin):
-    list_display = ("motorcycle", "jalali_date", "km", "total_price")
+    list_display = ("__str__", "jalali_date", "status", "technician", "total_price")
+    list_filter = ("status", "technician")
     search_fields = ("motorcycle__customer__phone", "motorcycle__customer__last_name", "motorcycle__plate")
     date_hierarchy = "date"
-    inlines = [VisitItemInline]
+    inlines = [JobLineInline, PaymentInline, VisitItemInline]
     autocomplete_fields = ("motorcycle",)
+    readonly_fields = ("total_price",)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        form.instance.recalc()
 
     @admin.display(description="تاریخ", ordering="date")
     def jalali_date(self, obj):
@@ -77,3 +98,23 @@ class ReminderAdmin(admin.ModelAdmin):
     @admin.display(description="ارسال")
     def sent(self, obj):
         return jdate(obj.sent_at)
+
+
+@admin.register(Technician)
+class TechnicianAdmin(admin.ModelAdmin):
+    list_display = ("name", "phone", "commission_percent", "is_active")
+    list_editable = ("commission_percent", "is_active")
+
+
+class StockMoveInline(admin.TabularInline):
+    model = StockMove
+    extra = 0
+    fields = ("kind", "qty", "unit_cost", "note", "line")
+    readonly_fields = ("line",)
+
+
+@admin.register(Part)
+class PartAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "fits", "buy_price", "sell_price", "is_active")
+    search_fields = ("name", "code", "fits")
+    inlines = [StockMoveInline]

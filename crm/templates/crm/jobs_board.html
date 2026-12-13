@@ -1,0 +1,50 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}کارها{% endblock %}
+{% block content %}
+<div class="card-head">
+  <h1 style="margin:0">کارهای داخل تعمیرگاه <span class="muted">({{ open_count|fa }})</span></h1>
+  <a class="btn" href="{% url 'crm:job_new' %}">+ پذیرش موتور</a>
+</div>
+
+<div class="board" style="margin-top:1rem">
+  {% for col in columns %}
+  <div class="col">
+    <h3><span>{{ col.label }}</span><span class="muted">{{ col.jobs|length|fa }}</span></h3>
+    {% for j in col.jobs %}
+    <a class="job-card" href="{% url 'crm:job_detail' j.pk %}">
+      <div class="num">#{{ j.pk|fa }} – {{ j.date|days_from_today }}</div>
+      <div class="strong">{{ j.motorcycle.customer.full_name|default:j.motorcycle.customer.phone|fa }}</div>
+      <div class="muted">{{ j.motorcycle.model|default:"موتور" }}</div>
+      {% if j.complaint %}<div class="muted" style="font-size:.8rem">{{ j.complaint|truncatechars:50 }}</div>{% endif %}
+      {% if j.technician %}<div class="chips"><span class="chip">🔧 {{ j.technician }}</span></div>{% endif %}
+    </a>
+    {% empty %}
+    <div class="muted" style="font-size:.8rem;padding:.2rem .3rem">—</div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <h2>آخرین تحویل‌ها</h2>
+  {% if delivered %}
+  <ul class="list">
+    {% for j in delivered %}
+    <li>
+      <a class="row" href="{% url 'crm:job_detail' j.pk %}" style="color:inherit">
+        <div class="grow">
+          <div class="strong">{{ j.motorcycle.customer.full_name|default:j.motorcycle.customer.phone|fa }}</div>
+          <div class="muted">#{{ j.pk|fa }} – {{ j.motorcycle }}</div>
+        </div>
+        <div style="text-align:left">
+          <div>{{ j.total_price|money }} <span class="muted">ت</span></div>
+          {% if j.balance > 0 %}<span class="tag overdue">مانده {{ j.balance|money }}</span>{% else %}<span class="muted">{{ j.date|jdate }}</span>{% endif %}
+        </div>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">هنوز کاری تحویل نشده.</div>{% endif %}
+</div>
+{% endblock %}

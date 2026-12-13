@@ -7,13 +7,30 @@
 </form>
 
 <div class="stats">
-  <div class="stat"><div class="label">مراجعه امروز</div><div class="value">{{ stats.today_visits|fa }}</div></div>
-  <div class="stat"><div class="label">مراجعه ۳۰ روز اخیر</div><div class="value">{{ stats.month_visits|fa }}</div></div>
+  <a class="stat" href="{% url 'crm:jobs_board' %}" style="color:inherit"><div class="label">موتور داخل تعمیرگاه</div><div class="value">{{ stats.open_jobs|fa }}</div></a>
+  <a class="stat {% if stats.ready_jobs %}good{% endif %}" href="{% url 'crm:jobs_board' %}" style="color:inherit"><div class="label">آماده تحویل</div><div class="value">{{ stats.ready_jobs|fa }}</div></a>
   <div class="stat accent"><div class="label">یادآوری منتظر ارسال</div><div class="value">{{ stats.pending|fa }}</div></div>
   <div class="stat good"><div class="label">برگشتی با پیامک (۳۰ روز)</div><div class="value">{{ stats.returned_30|fa }}</div></div>
 </div>
 
-<a class="btn block" href="{% url 'crm:visit_new' %}" style="margin-bottom:1rem">+ ثبت مراجعه جدید</a>
+<div class="form-grid two" style="margin-bottom:1rem">
+  <a class="btn block" href="{% url 'crm:job_new' %}">+ پذیرش موتور برای تعمیر</a>
+  <a class="btn block secondary" href="{% url 'crm:visit_new' %}">⚡ ثبت سریع سرویس</a>
+</div>
+
+{% if open_jobs %}
+<div class="card">
+  <div class="card-head"><h2>🔧 داخل تعمیرگاه</h2><a href="{% url 'crm:jobs_board' %}" class="muted">همه ←</a></div>
+  <ul class="list">
+    {% for j in open_jobs %}
+    <li><a class="row" href="{% url 'crm:job_detail' j.pk %}" style="color:inherit">
+      <div class="grow"><div class="strong">{{ j.motorcycle.customer.full_name|default:j.motorcycle.customer.phone|fa }}</div><div class="muted">#{{ j.pk|fa }} – {{ j.motorcycle.model|default:"موتور" }}</div></div>
+      <span class="tag {{ j.status|status_class }}">{{ j.get_status_display }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
 
 <div class="card">
   <div class="card-head">
@@ -26,7 +43,7 @@
     <li class="row">
       <div class="grow">
         <div class="strong">{{ r.customer }}</div>
-        <div class="muted">{{ r.visit_item.service_type }} · {{ r.motorcycle }}</div>
+        <div class="muted">{{ r.visit_item.service_type }} – {{ r.motorcycle }}</div>
       </div>
       <a class="btn small" href="{% url 'crm:due_list' %}">ارسال</a>
     </li>
@@ -38,14 +55,14 @@
 </div>
 
 <div class="card">
-  <div class="card-head"><h2>آخرین مراجعه‌ها</h2></div>
+  <div class="card-head"><h2>آخرین تحویل‌ها</h2></div>
   {% if recent_visits %}
   <ul class="list">
     {% for v in recent_visits %}
     <li class="row">
       <div class="grow">
-        <a class="strong" href="{% url 'crm:customer_detail' v.motorcycle.customer.pk %}">{{ v.motorcycle.customer }}</a>
-        <div class="chips">{% for i in v.items.all %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
+        <a class="strong" href="{% url 'crm:job_detail' v.pk %}">{{ v.motorcycle.customer }}</a>
+        <div class="chips">{% for l in v.lines.all %}<span class="chip">{{ l.description }}</span>{% endfor %}</div>
       </div>
       <div style="text-align:left">
         <div class="muted">{{ v.date|jdate }}</div>
@@ -55,7 +72,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <div class="empty">هنوز مراجعه‌ای ثبت نشده. از دکمه «ثبت مراجعه جدید» شروع کنید.</div>
+  <div class="empty">هنوز کاری تحویل نشده.</div>
   {% endif %}
 </div>
 {% endblock %}

@@ -10,13 +10,15 @@
     </div>
     <div class="actions">
       <a class="btn secondary small" href="tel:{{ customer.phone }}">📞 تماس</a>
-      <a class="btn small" href="{% url 'crm:visit_new' %}?phone={{ customer.phone }}">+ مراجعه</a>
+      <a class="btn small" href="{% url 'crm:job_new' %}?phone={{ customer.phone }}">+ پذیرش</a>
+      <a class="btn secondary small" href="{% url 'crm:visit_new' %}?phone={{ customer.phone }}">⚡ سرویس سریع</a>
     </div>
   </div>
   <div class="chips">
     {% if customer.sms_consent %}<span class="tag ok">اجازه پیامک دارد</span>{% else %}<span class="tag gray">پیامک نمی‌خواهد</span>{% endif %}
     {% if customer.is_control and shop.experiment_enabled %}<span class="tag gray" title="برای اندازه‌گیری اثر پیامک، به این مشتری پیامک یادآوری نمی‌رود">گروه کنترل</span>{% endif %}
     <span class="tag gray">جمع خرید: {{ total_spent|money }} تومان</span>
+    {% if balance > 0 %}<span class="tag overdue">بدهکار: {{ balance|money }} تومان</span>{% endif %}
     <span class="tag gray">{{ visits|length|fa }} مراجعه</span>
   </div>
   {% if customer.notes %}<p class="note" style="margin-top:.75rem">{{ customer.notes|linebreaksbr }}</p>{% endif %}
@@ -46,7 +48,7 @@
     <li class="row">
       <div class="grow">
         <div class="strong">{{ i.service_type }}</div>
-        <div class="muted">{{ i.visit.motorcycle }}{% if i.next_due_km %} · در کیلومتر {{ i.next_due_km|money }}{% endif %}</div>
+        <div class="muted">{{ i.visit.motorcycle }}{% if i.next_due_km %} – در کیلومتر {{ i.next_due_km|money }}{% endif %}</div>
       </div>
       <div style="text-align:left">
         <div>{{ i.next_due_date|jdate }}</div>
@@ -59,18 +61,18 @@
 </div>
 
 <div class="card">
-  <h2>📋 سابقه مراجعه‌ها</h2>
+  <h2>📋 سابقه کارها</h2>
   {% if visits %}
   <ul class="list">
     {% for v in visits %}
     <li>
-      <div class="row">
-        <div class="strong">{{ v.date|jdate }}</div>
+      <a class="row" href="{% url 'crm:job_detail' v.pk %}" style="color:inherit">
+        <div class="strong">{{ v.date|jdate }} <span class="tag {{ v.status|status_class }}">{{ v.get_status_display }}</span></div>
         <div>{% if v.total_price %}{{ v.total_price|money }} <span class="muted">تومان</span>{% endif %}</div>
-      </div>
-      <div class="muted">{{ v.motorcycle }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
-      <div class="chips">{% for i in v.items.all %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
-      {% if v.notes %}<div class="muted" style="margin-top:.3rem">{{ v.notes }}</div>{% endif %}
+      </a>
+      <div class="muted">#{{ v.pk|fa }} – {{ v.motorcycle }}{% if v.km %} – کیلومتر {{ v.km|money }}{% endif %}</div>
+      <div class="chips">{% for l in v.lines.all %}<span class="chip">{{ l.description }}</span>{% endfor %}</div>
+      {% if v.complaint %}<div class="muted" style="margin-top:.3rem">{{ v.complaint }}</div>{% endif %}
     </li>
     {% endfor %}
   </ul>

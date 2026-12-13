@@ -14,10 +14,13 @@
     <a class="brand" href="{% url 'crm:dashboard' %}"><span class="logo">🏍️</span>{{ shop.name }}</a>
     <nav class="desktop-nav">
       <a href="{% url 'crm:dashboard' %}" class="{% if url == 'dashboard' %}active{% endif %}">خانه</a>
+      <a href="{% url 'crm:jobs_board' %}" class="{% if url == 'jobs_board' or url == 'job_detail' %}active{% endif %}">کارها</a>
       <a href="{% url 'crm:customer_list' %}" class="{% if url == 'customer_list' or url == 'customer_detail' %}active{% endif %}">مشتریان</a>
-      <a href="{% url 'crm:due_list' %}" class="{% if url == 'due_list' %}active{% endif %}">یادآوری‌ها</a>
+      <a href="{% url 'crm:parts_list' %}" class="{% if url == 'parts_list' or url == 'part_detail' or url == 'part_edit' or url == 'part_new' %}active{% endif %}">انبار</a>
+      <a href="{% url 'crm:due_list' %}" class="{% if url == 'due_list' %}active{% endif %}">یادآوری</a>
+      <a href="{% url 'crm:debtors' %}" class="{% if url == 'debtors' %}active{% endif %}">بدهکاران</a>
       <a href="{% url 'crm:report' %}" class="{% if url == 'report' %}active{% endif %}">گزارش</a>
-      <a href="{% url 'crm:visit_new' %}" class="primary">+ ثبت مراجعه</a>
+      <a href="{% url 'crm:job_new' %}" class="primary">+ پذیرش موتور</a>
     </nav>
     <div class="top-links">
       {% if user.is_staff %}<a href="{% url 'admin:index' %}">تنظیمات</a>{% endif %}
@@ -34,10 +37,10 @@
 
   <nav class="bottom-nav">
     <a href="{% url 'crm:dashboard' %}" class="{% if url == 'dashboard' %}active{% endif %}"><span class="ico">🏠</span>خانه</a>
+    <a href="{% url 'crm:jobs_board' %}" class="{% if url == 'jobs_board' or url == 'job_detail' %}active{% endif %}"><span class="ico">🔧</span>کارها</a>
+    <a href="{% url 'crm:job_new' %}" class="primary {% if url == 'job_new' or url == 'visit_new' %}active{% endif %}"><span class="ico">+</span>پذیرش</a>
     <a href="{% url 'crm:customer_list' %}" class="{% if url == 'customer_list' or url == 'customer_detail' %}active{% endif %}"><span class="ico">👥</span>مشتریان</a>
-    <a href="{% url 'crm:visit_new' %}" class="primary {% if url == 'visit_new' %}active{% endif %}"><span class="ico">+</span>ثبت</a>
-    <a href="{% url 'crm:due_list' %}" class="{% if url == 'due_list' %}active{% endif %}"><span class="ico">🔔</span>یادآوری</a>
-    <a href="{% url 'crm:report' %}" class="{% if url == 'report' %}active{% endif %}"><span class="ico">📊</span>گزارش</a>
+    <a href="{% url 'crm:more' %}" class="{% if url == 'more' or url == 'parts_list' or url == 'part_detail' or url == 'debtors' or url == 'report' or url == 'due_list' %}active{% endif %}"><span class="ico">☰</span>بیشتر</a>
   </nav>
 {% endwith %}
 {% block scripts %}{% endblock %}

@@ -1,9 +1,11 @@
 import datetime
 import math
 import random
+import uuid
+from decimal import Decimal
 
 from django.db import models
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 
 
@@ -34,6 +36,27 @@ class ShopSettings(models.Model):
     )
     return_window_days = models.PositiveIntegerField(
         "تا چند روز بعد از یادآوری، مراجعه «برگشت» حساب شود", default=30
+    )
+    address = models.CharField("آدرس مغازه", max_length=200, blank=True)
+    card_number = models.CharField(
+        "شماره کارت برای کارت‌به‌کارت", max_length=25, blank=True,
+        help_text="روی فاکتور و صفحه مشتری نمایش داده می‌شود.",
+    )
+    card_owner = models.CharField("نام صاحب کارت", max_length=60, blank=True)
+    estimate_template = models.TextField(
+        "متن پیامک برآورد هزینه",
+        default="سلام {name}\nبرآورد هزینه تعمیر {bike}: {total} تومان\nبرای دیدن جزئیات و تأیید:\n{link}\n{shop}",
+        help_text="جای‌نگهدارها: {name} {bike} {total} {link} {shop} {phone}",
+    )
+    ready_template = models.TextField(
+        "متن پیامک آماده تحویل",
+        default="سلام {name}\n{bike} شما آماده تحویل است.\nمبلغ قابل پرداخت: {balance} تومان\nفاکتور: {link}\n{shop} {phone}",
+        help_text="جای‌نگهدارها: {name} {bike} {total} {balance} {link} {shop} {phone}",
+    )
+    debt_template = models.TextField(
+        "متن پیامک یادآوری بدهی",
+        default="سلام {name}\nمانده حساب شما در {shop}: {balance} تومان\n{card}\nبا تشکر",
+        help_text="جای‌نگهدارها: {name} {balance} {card} {shop} {phone}",
     )
 
     class Meta:
@@ -88,6 +111,15 @@ class Customer(models.Model):
     def is_control(self):
         return self.ab_group == self.GROUP_CONTROL
 
+    def balance(self):
+        """بدهی مشتری: جمع فاکتورهای تحویل‌شده منهای پرداخت‌ها (مثبت = بدهکار)."""
+        billed = (
+            Visit.objects.filter(motorcycle__customer=self, status=Visit.STATUS_DELIVERED)
+            .aggregate(s=Sum("total_price"))["s"] or 0
+        )
+        paid = Payment.objects.filter(visit__motorcycle__customer=self).aggregate(s=Sum("amount"))["s"] or 0
+        return billed - paid
+
 
 class Motorcycle(models.Model):
     customer = models.ForeignKey(
@@ -120,12 +152,16 @@ class ServiceType(models.Model):
     interval_days = models.PositiveIntegerField(
         "فاصله سرویس بعدی (روز)", null=True, blank=True
     )
+    default_price = models.PositiveIntegerField(
+        "اجرت پیش‌فرض (تومان)", default=0,
+        help_text="موقع ثبت کار خودکار پر می‌شود و قابل تغییر است.",
+    )
     order = models.PositiveIntegerField("ترتیب نمایش", default=0)
     is_active = models.BooleanField("فعال", default=True)
 
     class Meta:
-        verbose_name = "نوع خدمت"
-        verbose_name_plural = "انواع خدمات"
+        verbose_name = "نوع خدمت (تعرفه اجرت)"
+        verbose_name_plural = "انواع خدمات (تعرفه اجرت)"
         ordering = ["order", "name"]
 
     def __str__(self):
@@ -136,23 +172,261 @@ class ServiceType(models.Model):
         return bool(self.interval_km or self.interval_days)
 
 
+class Technician(models.Model):
+    name = models.CharField("نام", max_length=60)
+    phone = models.CharField("موبایل", max_length=11, blank=True)
+    commission_percent = models.DecimalField(
+        "پورسانت از اجرت (درصد)", max_digits=5, decimal_places=2, default=0
+    )
+    is_active = models.BooleanField("فعال", default=True)
+
+    class Meta:
+        verbose_name = "تعمیرکار"
+        verbose_name_plural = "تعمیرکاران"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+INTAKE_CHECKLIST = [
+    "آینه‌ها", "چراغ جلو", "چراغ عقب و ترمز", "راهنماها", "بوق", "ترمز جلو",
+    "ترمز عقب", "لاستیک‌ها", "باتری و استارت", "کیلومترشمار", "بدنه و قاب‌ها", "قفل و سوئیچ",
+]
+
+
 class Visit(models.Model):
+    """کارت کار: یک بار آمدن موتور به تعمیرگاه، از پذیرش تا تحویل."""
+
+    STATUS_RECEIVED = "received"
+    STATUS_WAITING_APPROVAL = "approval"
+    STATUS_IN_PROGRESS = "progress"
+    STATUS_WAITING_PARTS = "parts"
+    STATUS_READY = "ready"
+    STATUS_DELIVERED = "delivered"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (STATUS_RECEIVED, "پذیرش شد"),
+        (STATUS_WAITING_APPROVAL, "منتظر تأیید مشتری"),
+        (STATUS_IN_PROGRESS, "در حال تعمیر"),
+        (STATUS_WAITING_PARTS, "منتظر قطعه"),
+        (STATUS_READY, "آماده تحویل"),
+        (STATUS_DELIVERED, "تحویل شد"),
+        (STATUS_CANCELLED, "لغو شد"),
+    ]
+    OPEN_STATUSES = [
+        STATUS_RECEIVED, STATUS_WAITING_APPROVAL, STATUS_IN_PROGRESS,
+        STATUS_WAITING_PARTS, STATUS_READY,
+    ]
+
     motorcycle = models.ForeignKey(
         Motorcycle, on_delete=models.CASCADE, related_name="visits", verbose_name="موتور"
     )
-    date = models.DateField("تاریخ مراجعه", default=datetime.date.today)
+    date = models.DateField("تاریخ پذیرش", default=datetime.date.today)
     km = models.PositiveIntegerField("کیلومتر", null=True, blank=True)
-    total_price = models.PositiveIntegerField("مبلغ کل (تومان)", null=True, blank=True)
-    notes = models.TextField("توضیحات", blank=True)
+    status = models.CharField("وضعیت", max_length=12, choices=STATUS_CHOICES, default=STATUS_RECEIVED)
+    complaint = models.TextField("شرح مشکل از زبان مشتری", blank=True)
+    notes = models.TextField("یادداشت تعمیرکار", blank=True)
+    technician = models.ForeignKey(
+        Technician, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="visits", verbose_name="تعمیرکار",
+    )
+    intake_checklist = models.JSONField("چک‌لیست پذیرش (موارد سالم)", default=list, blank=True)
+    discount = models.PositiveIntegerField("تخفیف (تومان)", default=0)
+    total_price = models.PositiveIntegerField(
+        "مبلغ کل (تومان)", null=True, blank=True,
+        help_text="خودکار از ردیف‌های کار حساب می‌شود.",
+    )
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    approved_at = models.DateTimeField("زمان تأیید مشتری", null=True, blank=True)
+    delivered_at = models.DateTimeField("زمان تحویل", null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "مراجعه"
-        verbose_name_plural = "مراجعه‌ها"
+        verbose_name = "کارت کار"
+        verbose_name_plural = "کارت‌های کار"
         ordering = ["-date", "-id"]
 
     def __str__(self):
-        return f"{self.motorcycle} - {self.date}"
+        return f"کار #{self.pk} - {self.motorcycle}"
+
+    @property
+    def customer(self):
+        return self.motorcycle.customer
+
+    @property
+    def is_open(self):
+        return self.status in self.OPEN_STATUSES
+
+    def _sum(self, kind=None):
+        total = Decimal(0)
+        for line in self.lines.all():
+            if kind is None or line.kind == kind:
+                total += line.amount
+        return int(total)
+
+    @property
+    def labor_total(self):
+        return self._sum(JobLine.KIND_LABOR)
+
+    @property
+    def parts_total(self):
+        return self._sum(JobLine.KIND_PART)
+
+    @property
+    def subtotal(self):
+        return self._sum()
+
+    @property
+    def grand_total(self):
+        return max(0, self.subtotal - self.discount)
+
+    @property
+    def paid(self):
+        return sum(p.amount for p in self.payments.all())
+
+    @property
+    def balance(self):
+        return self.grand_total - self.paid
+
+    def recalc(self, save=True):
+        """جمع کل را از ردیف‌ها حساب می‌کند و خدمات دوره‌ای را همگام می‌کند."""
+        self.total_price = self.grand_total
+        if save:
+            Visit.objects.filter(pk=self.pk).update(total_price=self.total_price)
+        self.sync_service_items()
+
+    def sync_service_items(self):
+        """برای هر اجرت که نوع خدمت دارد، یک «خدمت انجام‌شده» برای یادآوری سرویس بعدی."""
+        wanted = {l.service_type_id for l in self.lines.all() if l.service_type_id}
+        if self.status == self.STATUS_CANCELLED:
+            wanted = set()
+        existing = {i.service_type_id: i for i in self.items.all()}
+        for st_id, item in existing.items():
+            if st_id not in wanted:
+                item.delete()
+        for st_id in wanted - existing.keys():
+            VisitItem.objects.create(visit=self, service_type_id=st_id)
+
+    def set_status(self, status):
+        self.status = status
+        fields = ["status"]
+        if status == self.STATUS_DELIVERED and not self.delivered_at:
+            self.delivered_at = timezone.now()
+            fields.append("delivered_at")
+        self.save(update_fields=fields)
+        self.sync_service_items()
+
+
+class Part(models.Model):
+    name = models.CharField("نام قطعه", max_length=100)
+    code = models.CharField("کد / بارکد", max_length=50, blank=True)
+    fits = models.CharField("مناسب برای (مدل‌ها)", max_length=150, blank=True)
+    unit = models.CharField("واحد", max_length=15, default="عدد")
+    buy_price = models.PositiveIntegerField("آخرین قیمت خرید (تومان)", default=0)
+    sell_price = models.PositiveIntegerField("قیمت فروش (تومان)", default=0)
+    min_stock = models.DecimalField("حداقل موجودی (هشدار)", max_digits=10, decimal_places=2, default=0)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "قطعه"
+        verbose_name_plural = "قطعات (انبار)"
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.fits})" if self.fits else self.name
+
+    @property
+    def stock(self):
+        if hasattr(self, "stock_sum"):
+            return self.stock_sum or Decimal(0)
+        return self.moves.aggregate(s=Sum("qty"))["s"] or Decimal(0)
+
+
+class StockMove(models.Model):
+    KIND_PURCHASE = "purchase"
+    KIND_JOB = "job"
+    KIND_ADJUST = "adjust"
+    KIND_CHOICES = [(KIND_PURCHASE, "خرید"), (KIND_JOB, "مصرف در کار"), (KIND_ADJUST, "اصلاح موجودی")]
+
+    part = models.ForeignKey(Part, on_delete=models.CASCADE, related_name="moves", verbose_name="قطعه")
+    qty = models.DecimalField("تعداد (+ ورود / − خروج)", max_digits=10, decimal_places=2)
+    kind = models.CharField("نوع", max_length=10, choices=KIND_CHOICES)
+    unit_cost = models.PositiveIntegerField("قیمت واحد", default=0)
+    line = models.OneToOneField(
+        "JobLine", on_delete=models.CASCADE, null=True, blank=True, related_name="stock_move"
+    )
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField("تاریخ", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ورود و خروج قطعه"
+        verbose_name_plural = "ورود و خروج قطعات"
+        ordering = ["-created_at"]
+
+
+class JobLine(models.Model):
+    KIND_LABOR = "labor"
+    KIND_PART = "part"
+    KIND_OTHER = "other"
+    KIND_CHOICES = [(KIND_LABOR, "اجرت"), (KIND_PART, "قطعه"), (KIND_OTHER, "سایر")]
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="lines", verbose_name="کار")
+    kind = models.CharField("نوع", max_length=6, choices=KIND_CHOICES)
+    service_type = models.ForeignKey(
+        ServiceType, on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+        verbose_name="خدمت",
+    )
+    part = models.ForeignKey(
+        Part, on_delete=models.PROTECT, null=True, blank=True, related_name="+", verbose_name="قطعه"
+    )
+    description = models.CharField("شرح", max_length=150)
+    qty = models.DecimalField("تعداد", max_digits=10, decimal_places=2, default=1)
+    unit_price = models.PositiveIntegerField("قیمت واحد (تومان)", default=0)
+    unit_cost = models.PositiveIntegerField("قیمت خرید واحد", default=0)
+
+    class Meta:
+        verbose_name = "ردیف کار"
+        verbose_name_plural = "ردیف‌های کار"
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.description
+
+    @property
+    def amount(self):
+        return (self.qty * self.unit_price).quantize(Decimal(1))
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.kind == self.KIND_PART and self.part_id:
+            StockMove.objects.update_or_create(
+                line=self,
+                defaults={
+                    "part_id": self.part_id, "qty": -self.qty, "kind": StockMove.KIND_JOB,
+                    "unit_cost": self.unit_cost, "note": f"کار #{self.visit_id}",
+                },
+            )
+
+
+class Payment(models.Model):
+    METHOD_CASH = "cash"
+    METHOD_POS = "pos"
+    METHOD_TRANSFER = "transfer"
+    METHOD_CHOICES = [(METHOD_CASH, "نقد"), (METHOD_POS, "کارت‌خوان"), (METHOD_TRANSFER, "کارت‌به‌کارت")]
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="payments", verbose_name="کار")
+    amount = models.PositiveIntegerField("مبلغ (تومان)")
+    method = models.CharField("روش", max_length=10, choices=METHOD_CHOICES, default=METHOD_CASH)
+    date = models.DateField("تاریخ", default=datetime.date.today)
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "پرداخت"
+        verbose_name_plural = "پرداخت‌ها"
+        ordering = ["-date", "-id"]
 
 
 class VisitItemQuerySet(models.QuerySet):

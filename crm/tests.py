@@ -303,3 +303,172 @@ class ViewTests(Fixtures):
         self.post_visit()
         resp = self.client.get(reverse("crm:customer_list"), {"q": "کریمی"})
         self.assertEqual(resp.status_code, 302)
+
+
+class JobCardTests(Fixtures):
+    def setUp(self):
+        super().setUp()
+        from decimal import Decimal
+
+        from .models import Part, StockMove, Technician
+
+        self.Decimal = Decimal
+        self.user = User.objects.create_superuser("javid2", password="pass-12345")
+        self.client.force_login(self.user)
+        self.oil.default_price = 150000
+        self.oil.save()
+        self.tech = Technician.objects.create(name="رضا", commission_percent=20)
+        self.part = Part.objects.create(name="روغن ۱ لیتری", buy_price=200000, sell_price=260000)
+        StockMove.objects.create(part=self.part, qty=10, kind=StockMove.KIND_PURCHASE, unit_cost=200000)
+
+    def intake(self, **extra):
+        data = {
+            "phone": "09121112233", "first_name": "مهدی", "motorcycle": "new",
+            "bike_model": "باجاج", "km": "15000", "date": jalali_str(timezone.localdate()),
+            "complaint": "صدای زنجیر", "services": [self.oil.pk], "technician": self.tech.pk,
+            "checklist": ["آینه‌ها", "بوق"], "sms_consent": "on",
+        }
+        data.update(extra)
+        resp = self.client.post(reverse("crm:job_new"), data)
+        job = Visit.objects.latest("id")
+        self.assertRedirects(resp, reverse("crm:job_detail", args=[job.pk]))
+        return job
+
+    def test_intake_creates_open_job_with_tariff_line(self):
+        job = self.intake()
+        self.assertEqual(job.status, Visit.STATUS_RECEIVED)
+        self.assertEqual(job.intake_checklist, ["آینه‌ها", "بوق"])
+        self.assertEqual(job.technician, self.tech)
+        line = job.lines.get()
+        self.assertEqual((line.kind, line.unit_price), ("labor", 150000))
+        self.assertEqual(job.total_price, 150000)
+        self.assertEqual(job.items.get().service_type, self.oil)  # periodic tracking
+        self.assertEqual(self.client.get(reverse("crm:job_detail", args=[job.pk])).status_code, 200)
+
+    def test_part_line_moves_stock_and_delete_restores(self):
+        job = self.intake()
+        url = reverse("crm:job_line_add", args=[job.pk])
+        self.client.post(url, {"kind": "part", "part": self.part.pk, "qty": "۲"})
+        line = job.lines.get(kind="part")
+        self.assertEqual((line.unit_price, line.unit_cost, line.description), (260000, 200000, "روغن ۱ لیتری"))
+        from .services import parts_with_stock
+
+        self.assertEqual(parts_with_stock().get(pk=self.part.pk).stock, 8)
+        job.refresh_from_db()
+        self.assertEqual(job.total_price, 150000 + 520000)
+        self.client.post(reverse("crm:job_line_delete", args=[job.pk, line.pk]))
+        self.assertEqual(parts_with_stock().get(pk=self.part.pk).stock, 10)
+        job.refresh_from_db()
+        self.assertEqual(job.total_price, 150000)
+
+    def test_free_text_line_requires_description(self):
+        job = self.intake()
+        self.client.post(reverse("crm:job_line_add", args=[job.pk]), {"kind": "other", "unit_price": "1000"})
+        self.assertEqual(job.lines.count(), 1)
+        self.client.post(reverse("crm:job_line_add", args=[job.pk]), {"kind": "other", "description": "جوشکاری", "unit_price": "۸۰٬۰۰۰"})
+        self.assertEqual(job.lines.get(kind="other").unit_price, 80000)
+
+    def test_payment_balance_and_debtors(self):
+        job = self.intake(discount="0")
+        self.client.post(reverse("crm:job_status", args=[job.pk]), {"status": "delivered"})
+        job.refresh_from_db()
+        self.assertIsNotNone(job.delivered_at)
+        self.client.post(reverse("crm:job_payment_add", args=[job.pk]), {"amount": "100,000", "method": "cash"})
+        self.assertEqual(job.balance, 50000)
+        self.assertEqual(job.customer.balance(), 50000)
+        page = self.client.get(reverse("crm:debtors")).content.decode()
+        self.assertIn("مهدی", page)
+        self.assertIn("۵۰٬۰۰۰", page)
+        self.client.post(reverse("crm:job_payment_add", args=[job.pk]), {"amount": "50000", "method": "pos"})
+        self.assertEqual(job.customer.balance(), 0)
+        self.assertNotIn("مهدی", self.client.get(reverse("crm:debtors")).content.decode())
+
+    def test_open_job_is_not_a_debt_yet(self):
+        job = self.intake()
+        self.assertEqual(job.customer.balance(), 0)
+
+    def test_discount_via_update(self):
+        job = self.intake()
+        self.client.post(reverse("crm:job_update", args=[job.pk]), {"discount": "۲۰٬۰۰۰", "complaint": "x", "notes": "", "km": ""})
+        job.refresh_from_db()
+        self.assertEqual((job.discount, job.total_price), (20000, 130000))
+
+    def test_cancel_removes_service_tracking(self):
+        job = self.intake()
+        self.client.post(reverse("crm:job_status", args=[job.pk]), {"status": "cancelled"})
+        self.assertEqual(job.items.count(), 0)
+
+    def test_public_page_and_approval_without_login(self):
+        job = self.intake()
+        self.client.post(reverse("crm:job_status", args=[job.pk]), {"status": "approval"})
+        self.client.logout()
+        url = reverse("crm:public_job", args=[job.token.hex])
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "هزینه را تأیید می‌کنم")
+        self.client.post(reverse("crm:public_job_approve", args=[job.token.hex]))
+        job.refresh_from_db()
+        self.assertIsNotNone(job.approved_at)
+        self.assertEqual(job.status, Visit.STATUS_IN_PROGRESS)
+        self.assertEqual(self.client.get("/j/not-a-token/").status_code, 404)
+        self.assertEqual(self.client.get(f"/j/{'0' * 32}/").status_code, 404)
+
+    def test_estimate_sms_contains_link_and_total(self):
+        job = self.intake()
+        resp = self.client.get(reverse("crm:job_detail", args=[job.pk]))
+        self.assertIn(job.token.hex, resp.context["estimate_sms"])
+        self.assertIn("۱۵۰٬۰۰۰", resp.context["estimate_sms"])
+
+    def test_monthly_report_and_commission(self):
+        from .services import month_bounds, monthly_report
+
+        job = self.intake()
+        self.client.post(reverse("crm:job_line_add", args=[job.pk]), {"kind": "part", "part": self.part.pk, "qty": "1"})
+        self.client.post(reverse("crm:job_status", args=[job.pk]), {"status": "delivered"})
+        start, end, _ = month_bounds()
+        r = monthly_report(start, end)
+        self.assertEqual((r["jobs"], r["labor"], r["parts"]), (1, 150000, 260000))
+        self.assertEqual(r["parts_profit"], 60000)
+        self.assertEqual(r["technicians"][0]["commission"], 30000)
+        self.assertEqual(self.client.get(reverse("crm:report")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("crm:report"), {"m": "-1"}).status_code, 200)
+
+    def test_quick_visit_records_payment(self):
+        resp = self.client.post(reverse("crm:visit_new"), {
+            "phone": "09124445566", "motorcycle": "new", "services": [self.oil.pk],
+            "date": jalali_str(timezone.localdate()), "paid": "on", "pay_method": "pos",
+        })
+        self.assertEqual(resp.status_code, 302)
+        job = Visit.objects.get()
+        self.assertEqual((job.status, job.total_price, job.balance), ("delivered", 150000, 0))
+        self.assertEqual(job.payments.get().method, "pos")
+
+    def test_quick_visit_unpaid_total_override_becomes_debt(self):
+        self.client.post(reverse("crm:visit_new"), {
+            "phone": "09124445566", "motorcycle": "new", "services": [self.oil.pk],
+            "date": jalali_str(timezone.localdate()), "total_price": "120000",
+        })
+        job = Visit.objects.get()
+        self.assertEqual((job.discount, job.total_price), (30000, 120000))
+        self.assertEqual(job.customer.balance(), 120000)
+
+    def test_inventory_pages(self):
+        resp = self.client.post(reverse("crm:part_new"), {
+            "name": "لنت جلو", "fits": "هوندا", "unit": "عدد", "buy_price": "90000",
+            "sell_price": "130000", "min_stock": "2", "initial_stock": "۳", "is_active": "on",
+        })
+        from .models import Part
+        from .services import low_stock_parts, parts_with_stock
+
+        part = Part.objects.get(name="لنت جلو")
+        self.assertRedirects(resp, reverse("crm:part_detail", args=[part.pk]))
+        self.assertEqual(parts_with_stock().get(pk=part.pk).stock, 3)
+        self.client.post(reverse("crm:part_detail", args=[part.pk]), {"in-qty": "5", "in-unit_cost": "95000"})
+        part.refresh_from_db()
+        self.assertEqual((parts_with_stock().get(pk=part.pk).stock, part.buy_price), (8, 95000))
+        self.client.post(reverse("crm:part_detail", args=[part.pk]), {"adj-counted": "1"})
+        self.assertEqual(parts_with_stock().get(pk=part.pk).stock, 1)
+        self.assertIn(part.pk, [p.pk for p in low_stock_parts()])
+        for name in ("crm:parts_list", "crm:more", "crm:jobs_board", "crm:debtors"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
+        self.assertEqual(self.client.get(reverse("crm:parts_list"), {"low": "1"}).status_code, 200)

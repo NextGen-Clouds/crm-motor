@@ -2,7 +2,37 @@
 {% load crm_tags %}
 {% block title %}گزارش{% endblock %}
 {% block content %}
-<h1>آیا پیامک یادآوری مشتری برمی‌گرداند؟</h1>
+<div class="card-head">
+  <h1 style="margin:0">گزارش {{ month_label|fa }}</h1>
+  <div class="actions">
+    <a class="btn secondary small" href="?m={{ prev_m }}">→ ماه قبل</a>
+    {% if next_m is not None %}<a class="btn secondary small" href="?m={{ next_m }}">ماه بعد ←</a>{% endif %}
+  </div>
+</div>
+<p class="muted">بر اساس کارهای «تحویل‌شده» که تاریخ پذیرششان در این ماه است.</p>
+<div class="stats">
+  <div class="stat accent"><div class="label">فروش کل</div><div class="value" style="font-size:1.1rem">{{ month.revenue|money }} ت</div></div>
+  <div class="stat"><div class="label">اجرت</div><div class="value" style="font-size:1.1rem">{{ month.labor|money }} ت</div></div>
+  <div class="stat"><div class="label">فروش قطعه</div><div class="value" style="font-size:1.1rem">{{ month.parts|money }} ت</div></div>
+  <div class="stat good"><div class="label">سود قطعه</div><div class="value" style="font-size:1.1rem">{{ month.parts_profit|money }} ت</div></div>
+  <div class="stat"><div class="label">تعداد کار تحویل‌شده</div><div class="value">{{ month.jobs|fa }}</div></div>
+  <div class="stat"><div class="label">دریافتی این ماه</div><div class="value" style="font-size:1.1rem">{{ month.received|money }} ت</div></div>
+  <div class="stat"><div class="label">میانگین روز ماندن موتور</div><div class="value">{% if month.avg_days is not None %}{{ month.avg_days|fa }}{% else %}—{% endif %}</div></div>
+  <a class="stat" href="{% url 'crm:debtors' %}" style="color:inherit"><div class="label">کل طلب از مشتریان</div><div class="value" style="font-size:1.1rem">{{ month.receivable|money }} ت</div></a>
+</div>
+{% if month.discount %}<p class="muted">تخفیف داده‌شده: {{ month.discount|money }} تومان (از فروش کل کم شده).</p>{% endif %}
+
+{% if month.technicians %}
+<div class="card">
+  <h2>کارکرد تعمیرکاران</h2>
+  <table class="data">
+    <thead><tr><th>تعمیرکار</th><th>تعداد کار</th><th>اجرت</th><th>درصد</th><th>پورسانت</th></tr></thead>
+    <tbody>{% for t in month.technicians %}<tr><td class="strong">{{ t.tech }}</td><td>{{ t.jobs|fa }}</td><td>{{ t.labor|money }}</td><td>{{ t.tech.commission_percent|qty }}٪</td><td class="strong">{{ t.commission|money }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+<h2 style="margin-top:1.5rem">آیا پیامک یادآوری مشتری برمی‌گرداند؟</h2>
 
 <div class="card">
   {% if lift is not None %}
@@ -38,10 +68,4 @@
   </p>
 </div>
 
-<div class="stats">
-  <div class="stat"><div class="label">کل مشتریان</div><div class="value">{{ stats.customers|fa }}</div></div>
-  <div class="stat"><div class="label">مراجعه ۳۰ روز اخیر</div><div class="value">{{ stats.month_visits|fa }}</div></div>
-  <div class="stat"><div class="label">درآمد ثبت‌شده ۳۰ روز</div><div class="value" style="font-size:1.1rem">{{ stats.month_revenue|money }} ت</div></div>
-  <div class="stat good"><div class="label">برگشتی با پیامک (۳۰ روز)</div><div class="value">{{ stats.returned_30|fa }}</div></div>
-</div>
 {% endblock %}

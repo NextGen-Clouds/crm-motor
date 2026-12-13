@@ -1,17 +1,25 @@
 import datetime
+import uuid
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Max, Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import services, sms
-from .forms import QuickVisitForm
-from .models import Customer, Motorcycle, Reminder, ShopSettings, Visit, VisitItem
+from .forms import (
+    JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
+    StockAdjustForm, StockInForm,
+)
+from .models import (
+    INTAKE_CHECKLIST, Customer, JobLine, Motorcycle, Part, Payment, Reminder, ServiceType, ShopSettings, Visit,
+    VisitItem,
+)
 from .utils import normalize_phone, to_en_digits
 
 
@@ -25,8 +33,11 @@ def dashboard(request):
         {
             "stats": services.dashboard_stats(today),
             "pending": services.pending_groups()[:5],
-            "recent_visits": Visit.objects.select_related("motorcycle__customer")
-            .prefetch_related("items__service_type")[:8],
+            "open_jobs": Visit.objects.filter(status__in=Visit.OPEN_STATUSES)
+            .select_related("motorcycle__customer").order_by("date", "id")[:8],
+            "recent_visits": Visit.objects.filter(status=Visit.STATUS_DELIVERED)
+            .select_related("motorcycle__customer")
+            .prefetch_related("lines")[:6],
             "auto_send": sms.auto_send_enabled(),
         },
     )
@@ -39,22 +50,30 @@ def visit_new(request):
         if form.is_valid():
             visit = form.save()
             customer = visit.motorcycle.customer
-            msg = "مراجعه ثبت شد."
+            msg = "سرویس ثبت شد."
             returned = visit.attributed_reminders.filter(status=Reminder.STATUS_SENT).exists()
             if returned:
                 msg += " این مشتری با پیامک یادآوری برگشته است. ✔"
             messages.success(request, msg)
             return redirect("crm:customer_detail", pk=customer.pk)
     else:
-        initial = {}
-        phone = normalize_phone(request.GET.get("phone", ""))
-        if phone:
-            initial["phone"] = phone
-        form = QuickVisitForm(initial=initial)
-    bike_models = (
-        Motorcycle.objects.exclude(model="").values_list("model", flat=True).distinct()[:50]
-    )
-    return render(request, "crm/visit_form.html", {"form": form, "bike_models": bike_models})
+        form = QuickVisitForm(initial=_phone_initial(request))
+    return render(request, "crm/visit_form.html", _form_context(form, quick=True))
+
+
+def _phone_initial(request):
+    phone = normalize_phone(request.GET.get("phone", ""))
+    return {"phone": phone} if phone else {}
+
+
+def _form_context(form, quick):
+    return {
+        "form": form,
+        "quick": quick,
+        "bike_models": Motorcycle.objects.exclude(model="")
+        .values_list("model", flat=True).distinct()[:50],
+        "prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
+    }
 
 
 @login_required
@@ -118,7 +137,7 @@ def customer_detail(request, pk):
     visits = (
         Visit.objects.filter(motorcycle__customer=customer)
         .select_related("motorcycle")
-        .prefetch_related("items__service_type")
+        .prefetch_related("lines")
     )
     open_items = (
         VisitItem.objects.open()
@@ -126,7 +145,7 @@ def customer_detail(request, pk):
         .select_related("service_type", "visit__motorcycle")
         .order_by("next_due_date")
     )
-    total_spent = sum(v.total_price or 0 for v in visits)
+    total_spent = sum(v.total_price or 0 for v in visits if v.status == Visit.STATUS_DELIVERED)
     return render(
         request,
         "crm/customer_detail.html",
@@ -136,6 +155,7 @@ def customer_detail(request, pk):
             "visits": visits,
             "open_items": open_items,
             "total_spent": total_spent,
+            "balance": customer.balance(),
             "today": timezone.localdate(),
         },
     )
@@ -209,7 +229,15 @@ def reminders_send_all(request):
 
 @login_required
 def report(request):
+    import jdatetime
+
     shop = ShopSettings.load()
+    start, end, jmonth = services.month_bounds()
+    offset = services.parse_offset(request.GET.get("m"))
+    if offset:
+        jmonth = services.shift_month(jmonth, offset)
+        start = jmonth.togregorian()
+        end = services.shift_month(jmonth, 1).togregorian() - datetime.timedelta(days=1)
     rows = services.experiment_report()
     test, control = rows
     lift = None
@@ -218,5 +246,287 @@ def report(request):
     return render(
         request,
         "crm/report.html",
-        {"rows": rows, "lift": lift, "shop": shop, "stats": services.dashboard_stats()},
+        {
+            "rows": rows, "lift": lift, "shop": shop, "stats": services.dashboard_stats(),
+            "month": services.monthly_report(start, end),
+            "month_label": f"{jdatetime.date.j_months_fa[jmonth.month - 1]} {jmonth.year}",
+            "prev_m": offset - 1, "next_m": offset + 1 if offset < 0 else None,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# کارت کار
+
+
+def _job_qs():
+    return Visit.objects.select_related("motorcycle__customer", "technician")
+
+
+@login_required
+def jobs_board(request):
+    open_jobs = list(_job_qs().filter(status__in=Visit.OPEN_STATUSES).order_by("date", "id"))
+    columns = []
+    for code, label in Visit.STATUS_CHOICES:
+        if code in Visit.OPEN_STATUSES:
+            columns.append({"code": code, "label": label, "jobs": [j for j in open_jobs if j.status == code]})
+    delivered = _job_qs().filter(status=Visit.STATUS_DELIVERED).prefetch_related("lines", "payments")[:15]
+    return render(
+        request, "crm/jobs_board.html",
+        {"columns": columns, "delivered": delivered, "open_count": len(open_jobs)},
+    )
+
+
+@login_required
+def job_new(request):
+    if request.method == "POST":
+        form = JobIntakeForm(request.POST)
+        if form.is_valid():
+            visit = form.save()
+            messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.pk}")
+            return redirect("crm:job_detail", pk=visit.pk)
+    else:
+        form = JobIntakeForm(initial=_phone_initial(request))
+    return render(request, "crm/visit_form.html", _form_context(form, quick=False))
+
+
+def _public_link(request, visit):
+    return request.build_absolute_uri(reverse("crm:public_job", args=[visit.token.hex]))
+
+
+@login_required
+def job_detail(request, pk):
+    visit = get_object_or_404(
+        _job_qs().prefetch_related("lines__part", "payments", "items__service_type"), pk=pk
+    )
+    shop = ShopSettings.load()
+    link = _public_link(request, visit)
+    customer = visit.customer
+    parts = services.parts_with_stock().filter(is_active=True)
+    return render(
+        request,
+        "crm/job_detail.html",
+        {
+            "job": visit,
+            "customer": customer,
+            "line_form": JobLineForm(),
+            "payment_form": PaymentForm(initial={"amount": max(visit.balance, 0) or ""}),
+            "edit_form": JobEditForm(instance=visit),
+            "statuses": Visit.STATUS_CHOICES,
+            "public_link": link,
+            "estimate_sms": services.job_message(visit, "estimate", link, shop),
+            "ready_sms": services.job_message(visit, "ready", link, shop),
+            "service_prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
+            "part_prices": {p.pk: {"price": p.sell_price, "stock": float(p.stock)} for p in parts},
+            "customer_balance": customer.balance(),
+            "checklist_all": INTAKE_CHECKLIST,
+        },
+    )
+
+
+@login_required
+@require_POST
+def job_status(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    status = request.POST.get("status")
+    if status not in dict(Visit.STATUS_CHOICES):
+        messages.error(request, "وضعیت نامعتبر است.")
+    else:
+        visit.set_status(status)
+        messages.success(request, f"وضعیت: {visit.get_status_display()}")
+    return redirect("crm:job_detail", pk=pk)
+
+
+@login_required
+@require_POST
+def job_update(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    form = JobEditForm(request.POST, instance=visit)
+    if form.is_valid():
+        form.save()
+        visit.recalc()
+        messages.success(request, "ذخیره شد.")
+    else:
+        messages.error(request, "اطلاعات کار ذخیره نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
+    return redirect("crm:job_detail", pk=pk)
+
+
+@login_required
+@require_POST
+def job_line_add(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    form = JobLineForm(request.POST)
+    if form.is_valid():
+        line = form.save(visit)
+        if line.part_id:
+            stock = services.parts_with_stock().get(pk=line.part_id).stock
+            if stock < 0:
+                messages.warning(request, f"موجودی «{line.part.name}» در انبار منفی شد. خرید آن را در انبار ثبت کنید.")
+    else:
+        messages.error(request, "ردیف اضافه نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
+
+
+@login_required
+@require_POST
+def job_line_delete(request, pk, line_id):
+    line = get_object_or_404(JobLine, pk=line_id, visit_id=pk)
+    visit = line.visit
+    line.delete()
+    visit.recalc()
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
+
+
+@login_required
+@require_POST
+def job_payment_add(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    form = PaymentForm(request.POST)
+    if form.is_valid():
+        payment = form.save(commit=False)
+        payment.visit = visit
+        payment.save()
+        messages.success(request, "پرداخت ثبت شد.")
+    else:
+        messages.error(request, "پرداخت ثبت نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#payments")
+
+
+@login_required
+@require_POST
+def job_payment_delete(request, pk, payment_id):
+    get_object_or_404(Payment, pk=payment_id, visit_id=pk).delete()
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#payments")
+
+
+# ---------------------------------------------------------------------------
+# صفحه عمومی مشتری (بدون ورود، با لینک اختصاصی)
+
+
+def _visit_by_token(token):
+    try:
+        uid = uuid.UUID(hex=token)
+    except ValueError:
+        raise Http404
+    return get_object_or_404(
+        Visit.objects.select_related("motorcycle__customer").prefetch_related("lines", "payments"),
+        token=uid,
+    )
+
+
+def public_job(request, token):
+    visit = _visit_by_token(token)
+    shop = ShopSettings.load()
+    steps = [
+        (Visit.STATUS_RECEIVED, "پذیرش"), (Visit.STATUS_IN_PROGRESS, "در حال تعمیر"),
+        (Visit.STATUS_READY, "آماده تحویل"), (Visit.STATUS_DELIVERED, "تحویل شد"),
+    ]
+    order = {
+        Visit.STATUS_RECEIVED: 0, Visit.STATUS_WAITING_APPROVAL: 0, Visit.STATUS_IN_PROGRESS: 1,
+        Visit.STATUS_WAITING_PARTS: 1, Visit.STATUS_READY: 2, Visit.STATUS_DELIVERED: 3,
+    }
+    current = order.get(visit.status, -1)
+    return render(
+        request,
+        "crm/public_job.html",
+        {
+            "job": visit, "shop": shop,
+            "steps": [(label, i <= current) for i, (_, label) in enumerate(steps)],
+            "can_approve": visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED)
+            and not visit.approved_at and visit.lines.exists(),
+        },
+    )
+
+
+@require_POST
+def public_job_approve(request, token):
+    visit = _visit_by_token(token)
+    if not visit.approved_at and visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED):
+        visit.approved_at = timezone.now()
+        visit.save(update_fields=["approved_at"])
+        visit.set_status(Visit.STATUS_IN_PROGRESS)
+    return redirect("crm:public_job", token=token)
+
+
+# ---------------------------------------------------------------------------
+# انبار
+
+
+@login_required
+def parts_list(request):
+    q = to_en_digits(request.GET.get("q", "")).strip()
+    parts = services.parts_with_stock().order_by("-is_active", "name")
+    if q:
+        parts = parts.filter(Q(name__icontains=q) | Q(code__icontains=q) | Q(fits__icontains=q))
+    low_only = request.GET.get("low") == "1"
+    parts = list(parts)
+    if low_only:
+        low_ids = {p.pk for p in services.low_stock_parts()}
+        parts = [p for p in parts if p.pk in low_ids]
+    value = sum(max(p.stock, 0) * p.buy_price for p in parts if p.is_active)
+    return render(
+        request, "crm/parts_list.html",
+        {"parts": parts, "q": q, "low_only": low_only, "stock_value": int(value),
+         "low_count": len(services.low_stock_parts())},
+    )
+
+
+@login_required
+def part_edit(request, pk=None):
+    part = get_object_or_404(Part, pk=pk) if pk else None
+    if request.method == "POST":
+        form = PartForm(request.POST, instance=part)
+        if form.is_valid():
+            part = form.save()
+            messages.success(request, "قطعه ذخیره شد.")
+            return redirect("crm:part_detail", pk=part.pk)
+    else:
+        form = PartForm(instance=part)
+    return render(request, "crm/part_form.html", {"form": form, "part": part})
+
+
+@login_required
+def part_detail(request, pk):
+    part = get_object_or_404(services.parts_with_stock(), pk=pk)
+    in_form = StockInForm(prefix="in")
+    adjust_form = StockAdjustForm(prefix="adj")
+    if request.method == "POST":
+        if "in-qty" in request.POST:
+            in_form = StockInForm(request.POST, prefix="in")
+            if in_form.is_valid():
+                in_form.save(part)
+                messages.success(request, "خرید ثبت شد.")
+                return redirect("crm:part_detail", pk=pk)
+        else:
+            adjust_form = StockAdjustForm(request.POST, prefix="adj")
+            if adjust_form.is_valid():
+                adjust_form.save(part)
+                messages.success(request, "موجودی اصلاح شد.")
+                return redirect("crm:part_detail", pk=pk)
+    return render(
+        request, "crm/part_detail.html",
+        {"part": part, "moves": part.moves.select_related("line__visit")[:50],
+         "in_form": in_form, "adjust_form": adjust_form},
+    )
+
+
+# ---------------------------------------------------------------------------
+# بدهکاران و منو
+
+
+@login_required
+def debtors(request):
+    shop = ShopSettings.load()
+    rows = [
+        {"customer": c, "balance": b, "sms": services.debt_message(c, b, shop)}
+        for c, b in services.debtors()
+    ]
+    return render(request, "crm/debtors.html", {"rows": rows, "total": sum(r["balance"] for r in rows)})
+
+
+@login_required
+def more(request):
+    return render(
+        request, "crm/more.html",
+        {"low_count": len(services.low_stock_parts()), "pending": len(services.pending_groups())},
     )

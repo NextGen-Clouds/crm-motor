@@ -1,0 +1,30 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}بدهکاران{% endblock %}
+{% block content %}
+<h1>بدهکاران</h1>
+<div class="stats">
+  <div class="stat accent"><div class="label">جمع طلب از مشتریان</div><div class="value" style="font-size:1.2rem">{{ total|money }} ت</div></div>
+  <div class="stat"><div class="label">تعداد بدهکار</div><div class="value">{{ rows|length|fa }}</div></div>
+</div>
+<div class="card">
+  {% if rows %}
+  <ul class="list">
+    {% for r in rows %}
+    <li class="row">
+      <div class="grow">
+        <a class="strong" href="{% url 'crm:customer_detail' r.customer.pk %}">{{ r.customer.full_name|default:r.customer.phone|fa }}</a>
+        <div class="muted" dir="ltr" style="text-align:right">{{ r.customer.phone|fa }}</div>
+      </div>
+      <div class="strong">{{ r.balance|money }} <span class="muted">ت</span></div>
+      <div class="actions">
+        <a class="btn secondary small" href="tel:{{ r.customer.phone }}">📞</a>
+        <a class="btn small" href="{% sms_link r.customer.phone r.sms %}">✉️ یادآوری</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">هیچ مشتری بدهکاری نیست. 👌</div>{% endif %}
+</div>
+<p class="muted">بدهی = جمع کارهای «تحویل‌شده» منهای پرداخت‌ها. برای ثبت پرداخت، کارت کار همان مشتری را باز کنید.</p>
+{% endblock %}

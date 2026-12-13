@@ -1,0 +1,18 @@
+{% extends "crm/base.html" %}
+{% block title %}بیشتر{% endblock %}
+{% block content %}
+<h1>بخش‌های دیگر</h1>
+<div class="menu-grid">
+  <a href="{% url 'crm:visit_new' %}"><span class="ico">⚡</span><span class="strong">ثبت سریع سرویس</span><span class="muted">تعویض روغن و کار کوتاه</span></a>
+  <a href="{% url 'crm:due_list' %}"><span class="ico">🔔</span><span class="strong">یادآوری سرویس</span><span class="muted">مشتریانی که وقت سرویسشان است</span>{% if pending %}<span class="badge">{{ pending }}</span>{% endif %}</a>
+  <a href="{% url 'crm:parts_list' %}"><span class="ico">📦</span><span class="strong">انبار قطعات</span><span class="muted">موجودی، خرید، قیمت</span>{% if low_count %}<span class="badge">{{ low_count }}</span>{% endif %}</a>
+  <a href="{% url 'crm:debtors' %}"><span class="ico">💳</span><span class="strong">بدهکاران</span><span class="muted">طلب از مشتریان</span></a>
+  <a href="{% url 'crm:report' %}"><span class="ico">📊</span><span class="strong">گزارش ماهانه</span><span class="muted">درآمد، سود قطعه، پورسانت</span></a>
+  <a href="{% url 'crm:customer_list' %}"><span class="ico">👥</span><span class="strong">مشتریان</span><span class="muted">جستجو و سابقه</span></a>
+  {% if user.is_staff %}
+  <a href="{% url 'admin:crm_servicetype_changelist' %}"><span class="ico">🏷</span><span class="strong">تعرفه اجرت</span><span class="muted">قیمت و فاصله سرویس هر خدمت</span></a>
+  <a href="{% url 'admin:crm_technician_changelist' %}"><span class="ico">🧑‍🔧</span><span class="strong">تعمیرکاران</span><span class="muted">شاگردها و درصد پورسانت</span></a>
+  <a href="{% url 'admin:crm_shopsettings_change' 1 %}"><span class="ico">⚙️</span><span class="strong">تنظیمات مغازه</span><span class="muted">نام، تلفن، کارت، متن پیامک‌ها</span></a>
+  {% endif %}
+</div>
+{% endblock %}

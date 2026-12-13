@@ -1,8 +1,13 @@
 {% extends "crm/base.html" %}
 {% load crm_tags %}
-{% block title %}ثبت مراجعه{% endblock %}
+{% block title %}{% if quick %}ثبت سریع سرویس{% else %}پذیرش موتور{% endif %}{% endblock %}
 {% block content %}
-<h1>ثبت مراجعه</h1>
+<div class="card-head">
+  <h1 style="margin:0">{% if quick %}ثبت سریع سرویس{% else %}پذیرش موتور{% endif %}</h1>
+  {% if quick %}<a class="btn secondary small" href="{% url 'crm:job_new' %}">پذیرش برای تعمیر ←</a>
+  {% else %}<a class="btn secondary small" href="{% url 'crm:visit_new' %}">⚡ ثبت سریع (کار تمام‌شده)</a>{% endif %}
+</div>
+<p class="muted">{% if quick %}برای کارهای کوتاه مثل تعویض روغن که همان لحظه انجام و تحویل می‌شود.{% else %}موتور برای تعمیر تحویل گرفته می‌شود. قطعه، اجرت و پرداخت بعداً در کارت کار اضافه می‌شود.{% endif %}</p>
 <form method="post" id="visit-form" novalidate data-selected-bike="{{ form.motorcycle.value|default:'' }}">
   {% csrf_token %}
   {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
@@ -46,37 +51,83 @@
     <datalist id="bike-models">{% for m in bike_models %}<option value="{{ m }}">{% endfor %}</datalist>
   </div>
 
+  {% if not quick %}
+  <div class="card">
+    <div class="section-title">۳. مشکل و کار درخواستی</div>
+    <div class="field"><label for="id_complaint">{{ form.complaint.label }}</label>{{ form.complaint }}</div>
+    <div class="section-title" style="margin-top:.9rem">{{ form.services.label }}</div>
+    <div class="service-grid">
+      {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
+    </div>
+    {% if form.technician.field.queryset.exists %}
+    <div class="field" style="margin-top:.9rem"><label for="id_technician">{{ form.technician.label }}</label>{{ form.technician }}</div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="section-title">۴. {{ form.checklist.label }}</div>
+    <div class="service-grid">
+      {% for cb in form.checklist %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
+    </div>
+    <div class="field" style="margin-top:.9rem;max-width:260px">
+      <label for="id_date">{{ form.date.label }}</label>{{ form.date }}
+      {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+    </div>
+  </div>
+  {% else %}
   <div class="card">
     <div class="section-title">۳. چه کاری انجام شد؟</div>
-    <div class="service-grid">
+    <div class="service-grid" id="service-grid">
       {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
     {% for e in form.services.errors %}<div class="errors" style="color:var(--danger);margin-top:.4rem">حداقل یک خدمت را انتخاب کنید.</div>{% endfor %}
     <div class="form-grid two" style="margin-top:.9rem">
       <div class="field {% if form.total_price.errors %}has-error{% endif %}">
         <label for="id_total_price">{{ form.total_price.label }}</label>{{ form.total_price }}
+        <div class="help" id="price-help">{{ form.total_price.help_text }}</div>
         {% for e in form.total_price.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
       <div class="field {% if form.date.errors %}has-error{% endif %}">
         <label for="id_date">{{ form.date.label }}</label>{{ form.date }}
         {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
+      <label class="check">{{ form.paid }} {{ form.paid.label }}</label>
+      <div class="field"><label for="id_pay_method">{{ form.pay_method.label }}</label>{{ form.pay_method }}</div>
     </div>
     <div class="field" style="margin-top:.9rem"><label for="id_notes">{{ form.notes.label }}</label>{{ form.notes }}</div>
   </div>
+  {% endif %}
 
   <div class="card">
     <div class="form-grid">
-      <label class="check">{{ form.sms_consent }} {{ form.sms_consent.label }}</label>
+      <label class="check">{{ form.sms_consent }} {{ form.sms_consent.label }} (یادآوری سرویس و اطلاع از وضعیت تعمیر)</label>
       <div class="field"><label for="id_reminder_code">{{ form.reminder_code.label }}</label>{{ form.reminder_code }}</div>
     </div>
   </div>
 
-  <div class="sticky-submit"><button class="btn block" type="submit">ذخیره مراجعه</button></div>
+  <div class="sticky-submit"><button class="btn block" type="submit">{% if quick %}ذخیره سرویس{% else %}ثبت پذیرش و رفتن به کارت کار{% endif %}</button></div>
 </form>
 {% endblock %}
 
 {% block scripts %}
+{{ prices|json_script:"service-prices" }}
+<script>
+(function () {
+  const grid = document.getElementById("service-grid");
+  const help = document.getElementById("price-help");
+  if (!grid || !help) return;
+  const prices = JSON.parse(document.getElementById("service-prices").textContent);
+  const fa = (n) => n.toLocaleString("fa-IR");
+  function update() {
+    let sum = 0, missing = false;
+    grid.querySelectorAll("input:checked").forEach((i) => {
+      const p = prices[i.value] || 0; sum += p; if (!p) missing = true;
+    });
+    help.textContent = sum ? "طبق تعرفه: " + fa(sum) + " تومان" + (missing ? " (بعضی خدمات قیمت ندارند)" : "") : "اگر خالی بماند، از تعرفه خدمات حساب می‌شود.";
+    document.getElementById("id_total_price").placeholder = sum ? fa(sum) : "";
+  }
+  grid.addEventListener("change", update); update();
+})();
+</script>
 <script>
 (function () {
   const form = document.getElementById("visit-form");

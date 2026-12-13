@@ -1,0 +1,40 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}انبار قطعات{% endblock %}
+{% block content %}
+<div class="card-head">
+  <h1 style="margin:0">انبار قطعات</h1>
+  <a class="btn" href="{% url 'crm:part_new' %}">+ قطعه جدید</a>
+</div>
+<div class="stats" style="margin-top:1rem">
+  <div class="stat"><div class="label">تعداد قطعه</div><div class="value">{{ parts|length|fa }}</div></div>
+  <div class="stat"><div class="label">ارزش موجودی (قیمت خرید)</div><div class="value" style="font-size:1.1rem">{{ stock_value|money }} ت</div></div>
+  <a class="stat {% if low_count %}accent{% endif %}" href="?low=1" style="color:inherit"><div class="label">رو به اتمام</div><div class="value">{{ low_count|fa }}</div></a>
+</div>
+<form class="search" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="نام قطعه، کد، یا مدل موتور" aria-label="جستجوی قطعه">
+  <button class="btn secondary" type="submit">جستجو</button>
+  {% if low_only or q %}<a class="btn secondary" href="{% url 'crm:parts_list' %}">همه</a>{% endif %}
+</form>
+<div class="card">
+  {% if parts %}
+  <table class="lines">
+    <thead><tr><th>قطعه</th><th class="num">موجودی</th><th class="num">خرید</th><th class="num">فروش</th></tr></thead>
+    <tbody>
+      {% for p in parts %}
+      <tr {% if not p.is_active %}style="opacity:.5"{% endif %}>
+        <td><a class="strong" href="{% url 'crm:part_detail' p.pk %}">{{ p.name }}</a>{% if p.fits %}<div class="muted">{{ p.fits }}</div>{% endif %}</td>
+        <td class="num">
+          <span class="{% if p.stock <= 0 %}tag overdue{% elif p.min_stock and p.stock <= p.min_stock %}tag soon{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>
+        </td>
+        <td class="num">{{ p.buy_price|money }}</td>
+        <td class="num">{{ p.sell_price|money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">{% if q or low_only %}قطعه‌ای پیدا نشد.{% else %}هنوز قطعه‌ای ثبت نشده. قطعه‌های پرمصرف مثل روغن، لنت، شمع و زنجیر را اول ثبت کنید.{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}
