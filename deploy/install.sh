@@ -51,7 +51,7 @@ esac
 say "۱/۸ نصب پیش‌نیازها"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv python3-pip nginx sqlite3 git curl ca-certificates >/dev/null
+apt-get install -y -qq python3 python3-venv python3-pip nginx sqlite3 git curl ca-certificates cron >/dev/null
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
   || fail "پایتون ۳.۱۰ یا جدیدتر لازم است. سیستم‌عامل سرور را اوبونتو ۲۲.۰۴ یا ۲۴.۰۴ بگذارید."
 timedatectl set-timezone Asia/Tehran 2>/dev/null || true
