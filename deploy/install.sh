@@ -109,6 +109,7 @@ if [ "$IS_IP" = 1 ]; then
 fi
 chown crm:crm "$ENVF"
 chmod 600 "$ENVF"
+printf 'HOST=%q\nBRANCH=%q\n' "$HOST" "$BRANCH" > "$CONF"
 ok "آدرس: $HOST"
 
 run_manage() { as_crm bash -c "cd '$APP' && set -a && . ./.env && set +a && .venv/bin/python manage.py $*"; }
@@ -117,7 +118,7 @@ say "۶/۸ دیتابیس و فایل‌های ظاهری"
 run_manage migrate --noinput -v0
 run_manage collectstatic --noinput -v0
 ADMIN_PASS=""
-if ! run_manage shell -c "'import sys; from django.contrib.auth.models import User; sys.exit(0 if User.objects.filter(is_superuser=True).exists() else 1)'"; then
+if ! run_manage shell -v0 -c "'import sys; from django.contrib.auth.models import User; sys.exit(0 if User.objects.filter(is_superuser=True).exists() else 1)'"; then
   ADMIN_PASS=$(python3 -c 'import secrets; print(secrets.token_urlsafe(9))')
   as_crm bash -c "cd '$APP' && set -a && . ./.env && set +a && DJANGO_SUPERUSER_PASSWORD='$ADMIN_PASS' .venv/bin/python manage.py createsuperuser --noinput --username admin --email ''" >/dev/null
   ok "کاربر مدیر «admin» ساخته شد"
@@ -155,8 +156,6 @@ ok "سرویس motor-crm روشن است"
 say "۸/۸ کارهای زمان‌بندی‌شده (یادآوری روزانه و بکاپ شبانه)"
 crontab -u crm "$APP/deploy/crontab"
 ok "ثبت شد"
-
-printf 'HOST=%q\nBRANCH=%q\n' "$HOST" "$BRANCH" > "$CONF"
 
 # بررسی نهایی
 sleep 2
