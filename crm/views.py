@@ -4,6 +4,7 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Max, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -11,16 +12,18 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import accounting, services, sms
+from . import accounting, activity, services, sms
 from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
     RecommendationForm, StockAdjustForm, StockInForm,
 )
 from .models import (
-    INTAKE_CHECKLIST, Appointment, Customer, JobLine, JobPhoto, Motorcycle, Part, Payment, Recommendation,
-    Reminder, ServiceType, ShopSettings, Visit, VisitItem,
+    INTAKE_CHECKLIST, Appointment, CashClosing, Customer, JobLine, JobPhoto, Motorcycle, Part,
+    Payment, Recommendation, Reminder, ServiceType, ShopSettings, Visit, VisitItem,
 )
+from .photos import ERROR_NOT_IMAGE, set_photo
+from .templatetags.crm_tags import jdate, qty
 from .utils import normalize_phone, to_en_digits
 
 
@@ -83,6 +86,10 @@ def visit_new(request):
         if form.is_valid():
             visit = form.save()
             customer = visit.motorcycle.customer
+            activity.record(
+                request, activity.JOB, f"سرویس سریع: کار #{visit.pk} – {customer.full_name or customer.phone}",
+                amount=visit.total_price, url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
+            )
             msg = "سرویس ثبت شد."
             returned = visit.attributed_reminders.filter(status=Reminder.STATUS_SENT).exists()
             if returned:
@@ -338,6 +345,11 @@ def job_new(request):
             if appt:
                 appt.status, appt.visit, appt.customer = Appointment.STATUS_ARRIVED, visit, visit.customer
                 appt.save(update_fields=["status", "visit", "customer"])
+            customer = visit.customer
+            activity.record(
+                request, activity.JOB, f"پذیرش موتور: کار #{visit.pk} – {customer.full_name or customer.phone}",
+                url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
+            )
             messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.pk}")
             return redirect("crm:job_detail", pk=visit.pk)
     else:
@@ -363,9 +375,12 @@ def _public_link(request, visit):
 @login_required
 def job_detail(request, pk):
     visit = get_object_or_404(
-        _job_qs().prefetch_related("lines__part", "payments", "items__service_type", "photos", "recommendations"), pk=pk
+        _job_qs().select_related("warranty_of").prefetch_related(
+            "lines__part", "payments", "items__service_type", "photos", "recommendations", "comebacks",
+        ), pk=pk,
     )
     shop = ShopSettings.load()
+    owner = is_owner(request.user)
     link = _public_link(request, visit)
     customer = visit.customer
     parts = services.parts_with_stock().filter(is_active=True)
@@ -394,6 +409,10 @@ def job_detail(request, pk):
                 motorcycle=visit.motorcycle, status=Recommendation.STATUS_OPEN
             ).exclude(visit=visit),
             "auto_send": sms.auto_send_enabled(),
+            "warranty": visit.warranty_info(shop),
+            "in_warranty": visit.in_warranty(shop=shop),
+            "warranty_source": visit.warranty_source(shop) if visit.is_open and not visit.warranty_of_id else None,
+            "history": visit.activity.all()[:15] if owner else [],
         },
     )
 
@@ -409,6 +428,13 @@ def job_status(request, pk):
         previous = visit.status
         visit.set_status(status)
         messages.success(request, f"وضعیت: {visit.get_status_display()}")
+        if previous != status:
+            activity.record(
+                request, activity.JOB,
+                f"وضعیت کار #{pk}: از «{dict(Visit.STATUS_CHOICES)[previous]}» به «{visit.get_status_display()}»",
+                url=reverse("crm:job_detail", args=[pk]), visit=visit,
+                sensitive=status == Visit.STATUS_CANCELLED or previous == Visit.STATUS_DELIVERED,
+            )
         if status == Visit.STATUS_READY and previous != status:
             _auto_ready_sms(request, visit)
     return redirect("crm:job_detail", pk=pk)
@@ -432,11 +458,30 @@ def _auto_ready_sms(request, visit):
 @require_POST
 def job_update(request, pk):
     visit = get_object_or_404(Visit, pk=pk)
+    old_discount, old_warranty = visit.discount, visit.warranty_days
     form = JobEditForm(request.POST, instance=visit)
     if form.is_valid():
         form.save()
         visit.recalc()
         messages.success(request, "ذخیره شد.")
+        url = reverse("crm:job_detail", args=[pk])
+        if visit.discount != old_discount:
+            activity.record(
+                request, activity.MONEY,
+                f"تخفیف کار #{pk}: از {activity.toman(old_discount)} به {activity.toman(visit.discount)}",
+                amount=visit.discount, url=url, visit=visit, sensitive=visit.discount > old_discount,
+            )
+        if visit.warranty_days != old_warranty:
+            days = "پیش‌فرض مغازه" if visit.warranty_days is None else f"{visit.warranty_days} روز"
+            activity.record(
+                request, activity.JOB, f"گارانتی کار #{pk}: {days}", url=url, visit=visit,
+                sensitive=(visit.warranty_days or 0) > ShopSettings.load().warranty_days,
+            )
+        others = [form.fields[f].label for f in form.changed_data if f not in ("discount", "warranty_days")]
+        if others:
+            activity.record(
+                request, activity.JOB, f"ویرایش کار #{pk}: {'، '.join(others)}", url=url, visit=visit,
+            )
     else:
         messages.error(request, "اطلاعات کار ذخیره نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
     return redirect("crm:job_detail", pk=pk)
@@ -449,6 +494,17 @@ def job_line_add(request, pk):
     form = JobLineForm(request.POST)
     if form.is_valid():
         line = form.save(visit)
+        reference = (
+            line.part.sell_price if line.part_id
+            else line.service_type.default_price if line.service_type_id else 0
+        )
+        below = bool(reference and line.unit_price < reference)
+        activity.record(
+            request, activity.JOB,
+            f"ردیف «{line.description}» به کار #{pk} اضافه شد"
+            + (f" (کمتر از قیمت {activity.toman(reference)})" if below else ""),
+            amount=int(line.amount), url=reverse("crm:job_detail", args=[pk]), visit=visit, sensitive=below,
+        )
         if line.part_id:
             stock = services.parts_with_stock().get(pk=line.part_id).stock
             if stock < 0:
@@ -463,8 +519,13 @@ def job_line_add(request, pk):
 def job_line_delete(request, pk, line_id):
     line = get_object_or_404(JobLine, pk=line_id, visit_id=pk)
     visit = line.visit
+    text, amount = f"ردیف «{line.description}» از کار #{pk} حذف شد", int(line.amount)
     line.delete()
     visit.recalc()
+    activity.record(
+        request, activity.JOB, text, amount=amount, url=reverse("crm:job_detail", args=[pk]), visit=visit,
+        sensitive=not visit.is_open or visit.payments.exists(),
+    )
     return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
 
 
@@ -478,6 +539,12 @@ def job_payment_add(request, pk):
         payment.visit = visit
         payment.save()
         messages.success(request, "پرداخت ثبت شد.")
+        customer = visit.customer
+        activity.record(
+            request, activity.MONEY,
+            f"دریافت {payment.get_method_display()} از {customer.full_name or customer.phone} برای کار #{pk}",
+            amount=payment.amount, url=reverse("crm:job_detail", args=[pk]), visit=visit,
+        )
     else:
         messages.error(request, "پرداخت ثبت نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
     return redirect(reverse("crm:job_detail", args=[pk]) + "#payments")
@@ -486,8 +553,92 @@ def job_payment_add(request, pk):
 @login_required
 @require_POST
 def job_payment_delete(request, pk, payment_id):
-    get_object_or_404(Payment, pk=payment_id, visit_id=pk).delete()
-    return redirect(reverse("crm:job_detail", args=[pk]) + "#payments")
+    payment = get_object_or_404(Payment.objects.select_related("visit"), pk=payment_id, visit_id=pk)
+    back = reverse("crm:job_detail", args=[pk]) + "#payments"
+    closed_until = CashClosing.objects.aggregate(d=Max("date"))["d"]
+    if closed_until and payment.date <= closed_until and not is_owner(request.user):
+        messages.error(request, "صندوق آن روز بسته شده. فقط مدیر می‌تواند این پرداخت را حذف کند.")
+        return redirect(back)
+    payment.delete()
+    messages.success(request, "پرداخت حذف شد.")
+    activity.record(
+        request, activity.MONEY,
+        f"حذف دریافت {payment.get_method_display()} (تاریخ {jdate(payment.date)}) از کار #{pk}",
+        amount=payment.amount, url=reverse("crm:job_detail", args=[pk]), visit=payment.visit, sensitive=True,
+    )
+    return redirect(back)
+
+
+# ---------------------------------------------------------------------------
+# گارانتی و برگشتی
+
+
+@login_required
+@require_POST
+def job_comeback(request, pk):
+    """موتور برای ایراد همان تعمیر برگشته: کار جدید ساخته و به کار اصلی وصل می‌شود."""
+    original = get_object_or_404(Visit.objects.select_related("warranty_of", "technician", "motorcycle"), pk=pk)
+    root = original.warranty_of or original
+    if root.status != Visit.STATUS_DELIVERED:
+        messages.error(request, "برگشتی فقط برای کار تحویل‌شده ثبت می‌شود.")
+        return redirect("crm:job_detail", pk=pk)
+    km_text = to_en_digits(request.POST.get("km", "")).replace(",", "").replace("٬", "").strip()
+    km = int(km_text) if km_text.isdigit() else None
+    today = timezone.localdate()
+    covered = root.in_warranty(today, km)
+    tech = root.technician if root.technician and root.technician.is_active else None
+    complaint = request.POST.get("complaint", "").strip()[:1000]
+    with transaction.atomic():
+        visit = Visit.objects.create(
+            motorcycle=root.motorcycle, date=today, km=km, technician=tech,
+            complaint=complaint or f"برگشتی کار #{root.pk}", warranty_of=root, warranty_covered=covered,
+        )
+        if km and (not root.motorcycle.current_km or km > root.motorcycle.current_km):
+            Motorcycle.objects.filter(pk=root.motorcycle_id).update(current_km=km)
+    activity.record(
+        request, activity.JOB,
+        f"برگشتی کار #{root.pk} پذیرش شد: کار #{visit.pk}"
+        + (" – رایگان (در گارانتی)" if covered else " – خارج از گارانتی، پولی"),
+        url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
+    )
+    if covered:
+        messages.success(request, f"برگشتی ثبت شد (کار #{visit.pk}). در گارانتی است و برای مشتری رایگان حساب می‌شود.")
+    else:
+        messages.warning(request, f"برگشتی ثبت شد (کار #{visit.pk}). گارانتی تمام شده؛ هزینه با مشتری است مگر رایگانش کنید.")
+    return redirect("crm:job_detail", pk=visit.pk)
+
+
+@login_required
+@require_POST
+def job_warranty(request, pk):
+    """وصل کردن کار به کار قبلی به‌عنوان برگشتی، جدا کردن، یا رایگان/پولی کردن آن."""
+    visit = get_object_or_404(Visit, pk=pk)
+    action = request.POST.get("action")
+    url = reverse("crm:job_detail", args=[pk])
+    if action == "link":
+        source = visit.warranty_source()
+        if not source:
+            messages.error(request, "کار قبلیِ در گارانتی برای این موتور پیدا نشد.")
+            return redirect(url)
+        visit.warranty_of, visit.warranty_covered = source, True
+        text, sensitive = f"کار #{pk} برگشتی گارانتی کار #{source.pk} شد (رایگان)", True
+    elif action == "unlink" and visit.warranty_of_id:
+        visit.warranty_of, visit.warranty_covered = None, False
+        text, sensitive = f"کار #{pk} دیگر برگشتی حساب نمی‌شود", False
+    elif action in ("cover", "charge") and visit.warranty_of_id:
+        visit.warranty_covered = action == "cover"
+        text = f"کار #{pk} رایگان (گارانتی) شد" if visit.warranty_covered else f"کار #{pk} پولی شد (بدون گارانتی)"
+        sensitive = visit.warranty_covered
+    else:
+        messages.error(request, "درخواست نامعتبر است.")
+        return redirect(url)
+    with transaction.atomic():
+        visit.save(update_fields=["warranty_of", "warranty_covered"])
+        visit.recalc()
+    activity.record(request, activity.JOB, text, amount=visit.warranty_waived or None, url=url, visit=visit,
+                    sensitive=sensitive)
+    messages.success(request, "ذخیره شد.")
+    return redirect(url)
 
 
 # ---------------------------------------------------------------------------
@@ -500,7 +651,7 @@ def _visit_by_token(token):
     except ValueError:
         raise Http404
     return get_object_or_404(
-        Visit.objects.select_related("motorcycle__customer").prefetch_related("lines", "payments"),
+        Visit.objects.select_related("motorcycle__customer", "warranty_of").prefetch_related("lines", "payments"),
         token=uid,
     )
 
@@ -524,9 +675,10 @@ def public_job(request, token):
             "job": visit, "shop": shop,
             "steps": [(label, i <= current) for i, (_, label) in enumerate(steps)],
             "can_approve": visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED)
-            and not visit.approved_at and visit.lines.exists(),
+            and not visit.approved_at and visit.lines.exists() and not visit.warranty_covered,
             "photos": visit.photos.all(),
             "recos": visit.recommendations.filter(status=Recommendation.STATUS_OPEN),
+            "warranty": visit.warranty_info(shop),
         },
     )
 
@@ -538,6 +690,10 @@ def public_job_approve(request, token):
         visit.approved_at = timezone.now()
         visit.save(update_fields=["approved_at"])
         visit.set_status(Visit.STATUS_IN_PROGRESS)
+        activity.record(
+            request, activity.JOB, f"مشتری برآورد کار #{visit.pk} را از لینک خودش تأیید کرد",
+            amount=visit.grand_total, url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
+        )
     return redirect("crm:public_job", token=token)
 
 
@@ -574,13 +730,31 @@ def parts_list(request):
 def part_edit(request, pk=None):
     part = get_object_or_404(Part, pk=pk) if pk else None
     if request.method == "POST":
-        form = PartForm(request.POST, instance=part)
+        old = {"sell_price": part.sell_price, "buy_price": part.buy_price} if part else {}
+        form = PartForm(request.POST, request.FILES, instance=part, owner=is_owner(request.user))
         if form.is_valid():
             part = form.save()
             messages.success(request, "قطعه ذخیره شد.")
+            url = reverse("crm:part_detail", args=[part.pk])
+            if not old:
+                activity.record(request, activity.STOCK, f"قطعه جدید «{part.name}»", url=url)
+            else:
+                changes = [
+                    f"{form.fields[f].label} از {activity.toman(old[f])} به {activity.toman(getattr(part, f))}"
+                    for f in ("sell_price", "buy_price") if f in form.fields and old[f] != getattr(part, f)
+                ]
+                others = [form.fields[f].label for f in form.changed_data if f not in old and f != "photo"]
+                if changes or others:
+                    activity.record(
+                        request, activity.STOCK, f"ویرایش قطعه «{part.name}»: " + "، ".join(changes + others),
+                        url=url, sensitive=part.sell_price < old["sell_price"],
+                    )
+            photo = request.FILES.get("photo")
+            if photo and not set_photo(part, photo):
+                messages.warning(request, "قطعه ذخیره شد ولی " + ERROR_NOT_IMAGE)
             return redirect("crm:part_detail", pk=part.pk)
     else:
-        form = PartForm(instance=part)
+        form = PartForm(instance=part, owner=is_owner(request.user))
     return render(request, "crm/part_form.html", {"form": form, "part": part, "categories": services.part_categories()})
 
 
@@ -596,14 +770,26 @@ def part_detail(request, pk):
                 return redirect("crm:part_detail", pk=pk)
             in_form = StockInForm(request.POST, prefix="in")
             if in_form.is_valid():
-                in_form.save(part)
+                invoice = in_form.save(part)
                 messages.success(request, "خرید ثبت شد.")
+                activity.record(
+                    request, activity.STOCK,
+                    f"خرید {qty(in_form.cleaned_data['qty'])} {part.unit} «{part.name}» (فاکتور #{invoice.pk})",
+                    amount=invoice.total, url=reverse("crm:purchase_detail", args=[invoice.pk]),
+                )
                 return redirect("crm:part_detail", pk=pk)
         else:
             adjust_form = StockAdjustForm(request.POST, prefix="adj")
             if adjust_form.is_valid():
-                adjust_form.save(part)
+                before = part.stock
+                diff = adjust_form.save(part)
                 messages.success(request, "موجودی اصلاح شد.")
+                if diff:
+                    activity.record(
+                        request, activity.STOCK,
+                        f"اصلاح موجودی «{part.name}»: از {qty(before)} به {qty(adjust_form.cleaned_data['counted'])} {part.unit}",
+                        url=reverse("crm:part_detail", args=[pk]), sensitive=diff < 0,
+                    )
                 return redirect("crm:part_detail", pk=pk)
     return render(
         request, "crm/part_detail.html",

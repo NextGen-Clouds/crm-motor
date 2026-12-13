@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from . import accounting, services
 from .models import (
-    Appointment, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
+    ActivityLog, Appointment, CashClosing, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
     Payment, PurchaseInvoice, Recommendation, Sale, ServiceType, ShopSettings, StockMove, Supplier,
     SupplierPayment, Technician, Visit,
 )
@@ -558,3 +558,282 @@ class SettingsSectionTests(Base):
         self.assertEqual(checklist["total"], 7)
         self.assertFalse(checklist["complete"])
         self.assertContains(self.client.get(reverse("crm:dashboard")), "راه‌اندازی برنامه")
+
+
+# ---------------------------------------------------------------------------
+# بستن صندوق، گزارش کارها، گارانتی و عکس رکوردها
+
+
+class CashClosingTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.worker = User.objects.create_user("shagerd", password="pass-12345")
+        self.visit = self.job()
+        self.payment = Payment.objects.create(visit=self.visit, amount=300000, method="cash", date=self.today)
+
+    def test_shortage_is_recorded_and_cash_book_matches_count(self):
+        page = self.client.get(reverse("crm:cash_close"))
+        self.assertEqual(page.context["expected"], 300000)
+        resp = self.client.post(reverse("crm:cash_close"), {"counted": "۲۵۰٬۰۰۰", "note": "خرد"})
+        self.assertRedirects(resp, reverse("crm:cash_close"))
+        closing = CashClosing.objects.get()
+        self.assertEqual((closing.expected, closing.counted, closing.difference), (300000, 250000, -50000))
+        self.assertEqual(accounting.balances()["cash"], 250000)
+        kinds = [e.kind for e in accounting.entries(self.today, self.today)]
+        self.assertEqual(kinds[-1], "closing")
+        start, end, _ = services.month_bounds()
+        pnl = accounting.profit_and_loss(services.monthly_report(start, end))
+        self.assertEqual(pnl["cash_diff"], -50000)
+        self.assertContains(self.client.get(reverse("crm:cash_close")), "کسری")
+        self.assertContains(self.client.get(reverse("crm:money")), "صندوق امروز بسته شد")
+        # بستن دوباره همان روز: حالا برنامه و صندوق یکی‌اند
+        self.client.post(reverse("crm:cash_close"), {"counted": "250000"})
+        self.assertEqual(CashClosing.objects.first().difference, 0)
+        self.assertTrue(ActivityLog.objects.filter(text__contains="بستن صندوق").exists())
+
+    def test_worker_cannot_close_or_delete_payment_of_closed_day(self):
+        self.client.post(reverse("crm:cash_close"), {"counted": "300000"})
+        self.client.force_login(self.worker)
+        self.assertRedirects(self.client.get(reverse("crm:cash_close")), reverse("crm:dashboard"))
+        self.client.post(reverse("crm:job_payment_delete", args=[self.visit.pk, self.payment.pk]))
+        self.assertTrue(Payment.objects.filter(pk=self.payment.pk).exists())
+        self.client.force_login(self.user)
+        self.client.post(reverse("crm:job_payment_delete", args=[self.visit.pk, self.payment.pk]))
+        self.assertFalse(Payment.objects.filter(pk=self.payment.pk).exists())
+
+    def test_counted_is_required(self):
+        resp = self.client.post(reverse("crm:cash_close"), {"counted": ""})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(CashClosing.objects.exists())
+
+
+class ActivityLogTests(Base):
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+        self.worker = User.objects.create_user("shagerd", password="pass-12345")
+
+    def test_worker_sensitive_actions_are_flagged_for_owner(self):
+        visit = self.job()
+        payment = Payment.objects.create(visit=visit, amount=150000, method="cash", date=self.today)
+        self.client.force_login(self.worker)
+        self.client.post(reverse("crm:job_payment_delete", args=[visit.pk, payment.pk]))
+        self.client.post(reverse("crm:job_update", args=[visit.pk]), {"discount": "۵۰٬۰۰۰", "km": "1000"})
+        self.client.post(reverse("crm:job_line_add", args=[visit.pk]), {
+            "kind": "part", "part": self.pad.pk, "qty": "1", "unit_price": "100000",
+        })
+        logs = ActivityLog.objects.filter(user=self.worker)
+        texts = " | ".join(logs.values_list("text", flat=True))
+        self.assertIn("حذف دریافت", texts)
+        self.assertIn("تخفیف کار", texts)
+        self.assertIn("کمتر از قیمت", texts)
+        self.assertEqual(logs.filter(important=True).count(), 3)
+        # شاگرد گزارش را نمی‌بیند
+        self.assertRedirects(self.client.get(reverse("crm:activity")), reverse("crm:dashboard"))
+        # مدیر می‌بیند، نشان جدید دارد و بعد از دیدن صفر می‌شود
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("crm:dashboard")), reverse("crm:activity"))
+        page = self.client.get(reverse("crm:activity"), {"important": "1"})
+        self.assertContains(page, "حذف دریافت")
+        self.assertEqual(page.context["new_count"], 3)
+        self.assertFalse(ActivityLog.objects.filter(important=True, seen=False).exists())
+        job_page = self.client.get(reverse("crm:job_detail", args=[visit.pk]))
+        self.assertContains(job_page, "چه کسی چه کرد")
+        self.assertEqual(len(job_page.context["history"]), 3)
+
+    def test_owner_actions_are_not_flagged(self):
+        visit = self.job()
+        payment = Payment.objects.create(visit=visit, amount=150000, method="cash", date=self.today)
+        self.client.post(reverse("crm:job_payment_delete", args=[visit.pk, payment.pk]))
+        entry = ActivityLog.objects.exclude(area="login").get()
+        self.assertFalse(entry.important)
+        self.assertEqual((entry.username, entry.amount, entry.visit), ("javid", 150000, visit))
+
+    def test_login_and_lockout_are_logged(self):
+        self.client.logout()
+        url = reverse("login")
+        self.client.post(url, {"username": "shagerd", "password": "pass-12345"})
+        self.assertTrue(ActivityLog.objects.filter(area="login", user=self.worker, text="ورود به برنامه").exists())
+        self.client.logout()
+        for _ in range(5):
+            self.client.post(url, {"username": "shagerd", "password": "wrong"})
+        lock = ActivityLog.objects.get(important=True)
+        self.assertIn("قفل شد", lock.text)
+        self.assertEqual(lock.area, "login")
+
+    def test_log_failure_never_breaks_the_action(self):
+        visit = self.job()
+        with mock.patch("crm.activity.ActivityLog.objects.create", side_effect=RuntimeError("disk full")), \
+                self.assertLogs("crm.activity", level="ERROR"):
+            self.client.post(reverse("crm:job_payment_add", args=[visit.pk]), {"amount": "100000", "method": "cash"})
+        self.assertEqual(visit.payments.count(), 1)
+
+
+class WarrantyTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.tech = Technician.objects.create(name="رضا", commission_percent=Decimal(30))
+        self.original = self.job(tech=self.tech)
+        self.original.set_status(Visit.STATUS_DELIVERED)
+
+    def test_warranty_terms_and_free_comeback(self):
+        info = self.original.warranty_info()
+        self.assertEqual(info["until"], self.today + datetime.timedelta(days=30))
+        self.assertEqual(info["km_until"], 2000)
+        page = self.client.get(reverse("crm:job_detail", args=[self.original.pk]))
+        self.assertContains(page, "گارانتی تعمیر")
+        self.assertTrue(page.context["in_warranty"])
+        resp = self.client.post(reverse("crm:job_comeback", args=[self.original.pk]), {
+            "complaint": "دوباره صدا می‌دهد", "km": "۱٬۵۰۰",
+        })
+        comeback = Visit.objects.exclude(pk=self.original.pk).get()
+        self.assertRedirects(resp, reverse("crm:job_detail", args=[comeback.pk]))
+        self.assertEqual((comeback.warranty_of, comeback.warranty_covered, comeback.km), (self.original, True, 1500))
+        self.assertEqual(comeback.technician, self.tech)
+        JobLine.objects.create(visit=comeback, kind="labor", description="تنظیم زنجیر", unit_price=100000)
+        JobLine.objects.create(visit=comeback, kind="part", part=self.pad, description="لنت", unit_price=220000, unit_cost=150000)
+        comeback.recalc()
+        comeback = Visit.objects.get(pk=comeback.pk)
+        self.assertEqual((comeback.grand_total, comeback.balance, comeback.total_price), (0, 0, 0))
+        self.assertEqual(comeback.warranty_waived, 320000)
+        self.assertEqual(comeback.commission_labor, 0)
+        comeback.set_status(Visit.STATUS_DELIVERED)
+        start, end, _ = services.month_bounds()
+        month = services.monthly_report(start, end)
+        self.assertEqual(month["warranty"], 320000)
+        self.assertEqual(month["revenue"], 200000)
+        self.assertEqual(month["comebacks"]["count"], 1)
+        self.assertEqual(month["comebacks"]["per_tech"][0]["tech"], self.tech)
+        self.assertEqual(month["comebacks"]["cost"], 150000)
+        tech_row = next(r for r in accounting.technician_accounts(start, end) if r["tech"] == self.tech)
+        self.assertEqual(tech_row["earned"], 60000)  # فقط کار اول؛ برگشتی پورسانت ندارد
+        self.assertContains(self.client.get(reverse("crm:report")), "برگشتی‌های گارانتی")
+        public = self.client.get(reverse("crm:public_job", args=[comeback.token.hex]))
+        self.assertContains(public, "رایگان")
+
+    def test_comeback_after_km_limit_is_charged(self):
+        self.client.post(reverse("crm:job_comeback", args=[self.original.pk]), {"km": "3000"})
+        comeback = Visit.objects.exclude(pk=self.original.pk).get()
+        self.assertFalse(comeback.warranty_covered)
+        self.assertEqual(comeback.warranty_of, self.original)
+
+    def test_new_intake_suggests_warranty_and_links(self):
+        worker = User.objects.create_user("shagerd", password="pass-12345")
+        self.client.force_login(worker)
+        new = Visit.objects.create(motorcycle=self.bike, date=self.today, km=1200)
+        page = self.client.get(reverse("crm:job_detail", args=[new.pk]))
+        self.assertEqual(page.context["warranty_source"], self.original)
+        self.assertContains(page, "هنوز در گارانتی")
+        self.client.post(reverse("crm:job_warranty", args=[new.pk]), {"action": "link"})
+        new.refresh_from_db()
+        self.assertEqual((new.warranty_of, new.warranty_covered), (self.original, True))
+        self.assertTrue(ActivityLog.objects.filter(visit=new, important=True).exists())
+        self.client.post(reverse("crm:job_warranty", args=[new.pk]), {"action": "charge"})
+        new.refresh_from_db()
+        self.assertFalse(new.warranty_covered)
+        self.client.post(reverse("crm:job_warranty", args=[new.pk]), {"action": "unlink"})
+        new.refresh_from_db()
+        self.assertIsNone(new.warranty_of)
+
+    def test_no_warranty_when_disabled_or_expired(self):
+        shop = ShopSettings.load()
+        shop.warranty_days = 0
+        shop.save()
+        self.assertIsNone(self.original.warranty_info())
+        shop.warranty_days = 30
+        shop.save()
+        Visit.objects.filter(pk=self.original.pk).update(delivered_at=timezone.now() - datetime.timedelta(days=40))
+        self.original.refresh_from_db()
+        self.assertFalse(self.original.in_warranty())
+        new = Visit.objects.create(motorcycle=self.bike, date=self.today)
+        self.assertIsNone(new.warranty_source())
+        # برای یک کار، گارانتی جدا
+        self.client.post(reverse("crm:job_update", args=[self.original.pk]), {"km": "1000", "warranty_days": "۹۰"})
+        self.original.refresh_from_db()
+        self.assertEqual(self.original.warranty_days, 90)
+        self.assertTrue(self.original.in_warranty())
+
+    def test_shop_warranty_settings(self):
+        resp = self.client.post(reverse("crm:settings_shop"), {
+            "name": "تعمیرگاه جاوید", "phone": "", "address": "", "card_number": "", "card_owner": "",
+            "opening_cash": "", "opening_bank": "", "receipt_note": "",
+            "warranty_days": "۶۰", "warranty_km": "۲٬۰۰۰", "warranty_note": "",
+        })
+        self.assertRedirects(resp, reverse("crm:settings_shop"))
+        shop = ShopSettings.load()
+        self.assertEqual((shop.warranty_days, shop.warranty_km), (60, 2000))
+
+
+class RecordPhotoTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        self.worker = User.objects.create_user("shagerd", password="pass-12345")
+
+    def png(self, name="a.png"):
+        return SimpleUploadedFile(name, PNG, "image/png")
+
+    def test_purchase_photo_upload_replace_and_delete(self):
+        with override_settings(MEDIA_ROOT=self.media):
+            self.client.post(reverse("crm:purchase_new"), {
+                "date": self.jtoday, "account": "cash", "paid": "",
+                "line_part": [self.part.pk], "line_desc": [""], "line_qty": ["2"], "line_price": ["300000"],
+                "photo": self.png(),
+            })
+            invoice = PurchaseInvoice.objects.get()
+            first = invoice.photo.name
+            self.assertTrue(first.startswith("purchases/") and invoice.photo.storage.exists(first))
+            self.assertContains(self.client.get(reverse("crm:purchase_detail", args=[invoice.pk])), invoice.photo.url)
+            url = reverse("crm:record_photo", args=["purchase", invoice.pk])
+            self.client.post(url, {"photo": self.png("b.png")})
+            invoice.refresh_from_db()
+            self.assertNotEqual(invoice.photo.name, first)
+            self.assertFalse(invoice.photo.storage.exists(first))
+            self.client.post(url, {"photo": SimpleUploadedFile("x.png", b"not an image", "image/png")})
+            invoice.refresh_from_db()
+            self.assertTrue(invoice.photo)
+            second = invoice.photo.name
+            self.client.post(url, {"action": "delete"})
+            invoice.refresh_from_db()
+            self.assertFalse(invoice.photo)
+            self.assertFalse(invoice.photo.storage.exists(second))
+
+    def test_expense_photo_owner_only_and_part_photo_for_worker(self):
+        cat = ExpenseCategory.objects.first()
+        with override_settings(MEDIA_ROOT=self.media):
+            self.client.post(reverse("crm:expenses"), {
+                "category": cat.pk, "amount": "50000", "date": self.jtoday, "account": "cash", "photo": self.png(),
+            })
+            expense = Expense.objects.get()
+            self.assertTrue(expense.photo.name.startswith("expenses/"))
+            self.client.force_login(self.worker)
+            resp = self.client.post(reverse("crm:record_photo", args=["expense", expense.pk]), {"action": "delete"})
+            self.assertRedirects(resp, reverse("crm:dashboard"))
+            expense.refresh_from_db()
+            self.assertTrue(expense.photo)
+            self.client.post(reverse("crm:record_photo", args=["part", self.part.pk]), {"photo": self.png()})
+            self.part.refresh_from_db()
+            name = self.part.photo.name
+            self.assertTrue(name.startswith("parts/"))
+            self.assertContains(self.client.get(reverse("crm:parts_list")), self.part.photo.url)
+            self.assertEqual(self.client.post(reverse("crm:record_photo", args=["nope", 1])).status_code, 404)
+            self.part.delete()
+            from django.core.files.storage import default_storage
+
+            self.assertFalse(default_storage.exists(name))
+
+    def test_worker_part_form_hides_buy_price(self):
+        self.client.force_login(self.worker)
+        page = self.client.get(reverse("crm:part_edit", args=[self.part.pk]))
+        self.assertNotIn("buy_price", page.context["form"].fields)
+        self.client.post(reverse("crm:part_edit", args=[self.part.pk]), {
+            "name": self.part.name, "unit": "عدد", "sell_price": "۳۹۰٬۰۰۰", "is_active": "on",
+        })
+        self.part.refresh_from_db()
+        self.assertEqual((self.part.buy_price, self.part.sell_price), (300000, 390000))
+        log = ActivityLog.objects.exclude(area="login").get(user=self.worker)
+        self.assertTrue(log.important)
+        self.assertIn("قیمت فروش", log.text)

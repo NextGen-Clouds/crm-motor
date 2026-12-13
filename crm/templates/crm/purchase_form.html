@@ -11,7 +11,7 @@
     <div class="sub">قطعه‌هایی که خریدید را وارد کنید. موجودی انبار و قیمت خرید خودکار به‌روز می‌شود.</div>
   </div>
 </div>
-<form method="post" novalidate>{% csrf_token %}
+<form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
   <div class="card">
     <div class="form-grid four">
@@ -20,6 +20,7 @@
       <div class="field"><label for="id_number">{{ form.number.label }}</label>{{ form.number }}</div>
       <div class="field"><label for="id_note">{{ form.note.label }}</label>{{ form.note }}</div>
     </div>
+    <div style="margin-top:.8rem">{% include "crm/_photo_input.html" with label="عکس فاکتور فروشنده (اختیاری)" hint="از فاکتور کاغذی عکس بگیرید تا بعداً پیدا کردنش راحت باشد." %}</div>
   </div>
   <div class="card">
     <div class="section-title">{% icon "box" "sm" %}قطعه‌ها</div>

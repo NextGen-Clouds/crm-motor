@@ -27,4 +27,8 @@
     <form method="post" action="{% url 'crm:purchase_delete' invoice.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('فاکتور خرید حذف شود؟')">{% icon "trash" "sm" %}حذف فاکتور</button></form>
   </div>
 </div>
+<div class="card">
+  <div class="card-head"><h2><span class="h-ico c-violet">{% icon "camera" %}</span>عکس فاکتور فروشنده</h2></div>
+  {% include "crm/_record_photo.html" with obj=invoice kind="purchase" label="از فاکتور کاغذی عکس بگیرید" %}
+</div>
 {% endblock %}

@@ -4,21 +4,28 @@ import datetime
 import jdatetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import accounting, services
+from django.contrib.auth.models import User
+from django.core.paginator import Paginator
+from django.utils import timezone
+
+from . import accounting, activity, services
 from .permissions import is_owner, owner_required, safe_next
 from .forms import (
-    CashMoveForm, ExpenseForm, PurchaseForm, SaleForm, SupplierForm, SupplierPaymentForm,
+    CashClosingForm, CashMoveForm, ExpenseForm, PurchaseForm, SaleForm, SupplierForm, SupplierPaymentForm,
     TechnicianPayoutForm,
 )
 from .models import (
-    ACCOUNT_BANK, ACCOUNT_CASH, CashMove, Expense, Part, PurchaseInvoice, Sale, ShopSettings,
-    Supplier, SupplierPayment, Technician,
+    ACCOUNT_BANK, ACCOUNT_CASH, ActivityLog, CashClosing, CashMove, Expense, Part, PurchaseInvoice, Sale,
+    ShopSettings, Supplier, SupplierPayment, Technician,
 )
+from .photos import ERROR_NOT_IMAGE, set_photo
+from .templatetags.crm_tags import jdate
 
 
 def _errors(form):
@@ -54,8 +61,10 @@ def money(request):
     if request.method == "POST":
         move_form = CashMoveForm(request.POST, prefix="mv")
         if move_form.is_valid():
-            move_form.save()
+            move = move_form.save()
             messages.success(request, "ثبت شد.")
+            activity.record(request, activity.MONEY, f"{move.get_kind_display()}" + (f" – {move.note}" if move.note else ""),
+                            amount=move.amount, url=reverse("crm:money"))
             return redirect("crm:money")
         messages.error(request, "ثبت نشد: " + _errors(move_form))
     return render(request, "crm/money.html", {
@@ -67,15 +76,109 @@ def money(request):
         "move_form": move_form,
         "shop": ShopSettings.load(),
         "nav_extra": f"acc={account}" if account else "",
+        "closed_today": CashClosing.objects.filter(date=timezone.localdate()).first(),
     })
 
 
 @owner_required
 @require_POST
 def cashmove_delete(request, pk):
-    get_object_or_404(CashMove, pk=pk).delete()
+    move = get_object_or_404(CashMove, pk=pk)
+    move.delete()
     messages.success(request, "حذف شد.")
+    activity.record(request, activity.MONEY, f"حذف «{move.get_kind_display()}» (تاریخ {jdate(move.date)})",
+                    amount=move.amount, url=reverse("crm:money"))
     return redirect("crm:money")
+
+
+# ---------------------------------------------------------------------------
+# بستن صندوق آخر روز
+
+
+@owner_required
+def cash_close(request):
+    today = timezone.localdate()
+    expected = accounting.cash_expected(today)
+    form = CashClosingForm()
+    if request.method == "POST":
+        form = CashClosingForm(request.POST)
+        if form.is_valid():
+            closing = CashClosing.objects.create(
+                date=today, expected=expected, counted=form.cleaned_data["counted"],
+                note=form.cleaned_data.get("note", ""), user=request.user, username=request.user.get_username(),
+            )
+            diff = closing.difference
+            if diff == 0:
+                messages.success(request, "صندوق بسته شد. پول صندوق با برنامه یکی است. ✔")
+                result = "درست بود"
+            elif diff < 0:
+                messages.warning(request, f"صندوق بسته شد. کسری: {activity.toman(-diff)}. در دفتر صندوق ثبت شد.")
+                result = f"کسری {activity.toman(-diff)}"
+            else:
+                messages.warning(request, f"صندوق بسته شد. اضافه: {activity.toman(diff)}. در دفتر صندوق ثبت شد.")
+                result = f"اضافه {activity.toman(diff)}"
+            activity.record(
+                request, activity.MONEY,
+                f"بستن صندوق: شمرده‌شده {activity.toman(closing.counted)}، طبق برنامه {activity.toman(expected)} – {result}",
+                amount=diff or None, url=reverse("crm:cash_close"),
+            )
+            return redirect("crm:cash_close")
+    rows = accounting.cash_day_rows(today)
+    flows = [e for e in rows if e.kind != "closing"]
+    closings = list(CashClosing.objects.all()[:30])
+    return render(request, "crm/cash_close.html", {
+        "form": form, "expected": expected, "rows": rows,
+        "cash_in": sum(e.amount for e in flows if e.amount > 0),
+        "cash_out": -sum(e.amount for e in flows if e.amount < 0),
+        "adjusted": sum(e.amount for e in rows if e.kind == "closing"),
+        "opening": expected - sum(e.amount for e in rows),
+        "today": today, "closings": closings,
+        "closed_today": next((c for c in closings if c.date == today), None),
+        "shortage_30": -sum(c.difference for c in closings if c.difference < 0),
+    })
+
+
+# ---------------------------------------------------------------------------
+# گزارش کارها (چه کسی چه کرد)
+
+
+@owner_required
+def activity_log(request):
+    qs = ActivityLog.objects.select_related("user")
+    area = request.GET.get("area", "")
+    if area in dict(ActivityLog.AREA_CHOICES):
+        qs = qs.filter(area=area)
+    else:
+        area = ""
+    user_id = request.GET.get("user", "")
+    if user_id.isdigit():
+        qs = qs.filter(user_id=user_id)
+    else:
+        user_id = ""
+    job = request.GET.get("job", "")
+    if job.isdigit():
+        qs = qs.filter(visit_id=job)
+    else:
+        job = ""
+    important = request.GET.get("important") == "1"
+    if important:
+        qs = qs.filter(important=True)
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    rows = list(page.object_list)
+    # فقط ردیف‌هایی که همین الان روی صفحه دیده شدند «دیده‌شده» می‌شوند
+    unseen = [r.pk for r in rows if r.important and not r.seen]
+    for r in rows:
+        r.is_new = r.pk in unseen
+    if unseen:
+        ActivityLog.objects.filter(pk__in=unseen).update(seen=True)
+    query = "&".join(f"{k}={v}" for k, v in [("area", area), ("user", user_id), ("job", job)] if v)
+    if important:
+        query += ("&" if query else "") + "important=1"
+    return render(request, "crm/activity.html", {
+        "page": page, "rows": rows, "areas": ActivityLog.AREA_CHOICES, "area": area,
+        "users": User.objects.order_by("-is_active", "username"), "user_id": user_id,
+        "job": job, "important": important, "query": query, "new_count": len(unseen),
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -89,8 +192,17 @@ def expenses(request):
     if request.method == "POST":
         form = ExpenseForm(request.POST)
         if form.is_valid():
-            form.save()
+            expense = form.save()
             messages.success(request, "هزینه ثبت شد.")
+            photo = request.FILES.get("photo")
+            if photo and not set_photo(expense, photo):
+                messages.warning(request, "هزینه ثبت شد ولی " + ERROR_NOT_IMAGE)
+            activity.record(
+                request, activity.MONEY,
+                f"هزینه «{expense.category}»" + (f" – {expense.note}" if expense.note else "")
+                + (f" (پرداخت به {expense.technician})" if expense.technician_id else ""),
+                amount=expense.amount, url=reverse("crm:expenses"),
+            )
             return redirect("crm:expenses")
     rows = Expense.objects.filter(date__gte=month["start"], date__lte=month["end"]).select_related("category", "technician")
     by_cat = accounting.expenses_by_category(month["start"], month["end"])
@@ -105,8 +217,11 @@ def expenses(request):
 @owner_required
 @require_POST
 def expense_delete(request, pk):
-    get_object_or_404(Expense, pk=pk).delete()
+    expense = get_object_or_404(Expense.objects.select_related("category"), pk=pk)
+    expense.delete()
     messages.success(request, "هزینه حذف شد.")
+    activity.record(request, activity.MONEY, f"حذف هزینه «{expense.category}» (تاریخ {jdate(expense.date)})",
+                    amount=expense.amount, url=reverse("crm:expenses"))
     return redirect(safe_next(request, reverse("crm:expenses")))
 
 
@@ -121,8 +236,10 @@ def technicians(request):
     if request.method == "POST":
         form = TechnicianPayoutForm(request.POST)
         if form.is_valid():
-            form.save()
+            payout = form.save()
             messages.success(request, "پرداخت به تعمیرکار ثبت شد.")
+            activity.record(request, activity.MONEY, f"پرداخت به تعمیرکار «{payout.technician}»",
+                            amount=payout.amount, url=reverse("crm:technicians"))
             return redirect("crm:technicians")
     payouts = Expense.objects.filter(technician__isnull=False).select_related("technician", "category")[:30]
     return render(request, "crm/technicians.html", {
@@ -144,6 +261,8 @@ def suppliers(request):
         if form.is_valid():
             supplier = form.save()
             messages.success(request, "فروشنده ثبت شد.")
+            activity.record(request, activity.STOCK, f"فروشنده جدید «{supplier.name}»",
+                            url=reverse("crm:supplier_detail", args=[supplier.pk]))
             return redirect("crm:supplier_detail", pk=supplier.pk)
     rows = accounting.supplier_rows()
     recent = PurchaseInvoice.objects.select_related("supplier").prefetch_related("lines", "payments")[:15]
@@ -166,6 +285,8 @@ def supplier_detail(request, pk):
                 payment.supplier = supplier
                 payment.save()
                 messages.success(request, "پرداخت ثبت شد.")
+                activity.record(request, activity.MONEY, f"پرداخت به فروشنده «{supplier.name}»",
+                                amount=payment.amount, url=reverse("crm:supplier_detail", args=[pk]))
                 return redirect("crm:supplier_detail", pk=pk)
         else:
             edit_form = SupplierForm(request.POST, instance=supplier, prefix="ed")
@@ -194,6 +315,11 @@ def supplier_payment_delete(request, pk):
     )
     payment.delete()
     messages.success(request, "پرداخت حذف شد.")
+    activity.record(
+        request, activity.MONEY,
+        f"حذف پرداخت به {payment.supplier.name if payment.supplier_id else 'خرید آزاد'} (تاریخ {jdate(payment.date)})",
+        amount=payment.amount, url=back,
+    )
     return redirect(back)
 
 
@@ -219,6 +345,15 @@ def purchase_new(request):
         if form.is_valid():
             invoice = form.save()
             messages.success(request, f"خرید ثبت شد و {len(form.lines)} قلم به انبار اضافه شد.")
+            photo = request.FILES.get("photo")
+            if photo and not set_photo(invoice, photo):
+                messages.warning(request, "خرید ثبت شد ولی " + ERROR_NOT_IMAGE)
+            activity.record(
+                request, activity.STOCK,
+                f"فاکتور خرید #{invoice.pk} از {invoice.supplier.name if invoice.supplier_id else 'خرید آزاد'} "
+                f"({len(form.lines)} قلم)",
+                amount=invoice.total, url=reverse("crm:purchase_detail", args=[invoice.pk]),
+            )
             return redirect("crm:purchase_detail", pk=invoice.pk)
     elif request.GET.get("part"):
         prefill = [{"part": request.GET["part"], "qty": "1"}]
@@ -259,10 +394,14 @@ def purchase_detail(request, pk):
 @owner_required
 @require_POST
 def purchase_delete(request, pk):
-    invoice = get_object_or_404(PurchaseInvoice, pk=pk)
-    invoice.payments.all().delete()
-    invoice.delete()
+    invoice = get_object_or_404(PurchaseInvoice.objects.select_related("supplier"), pk=pk)
+    text = f"حذف فاکتور خرید #{pk} از {invoice.supplier.name if invoice.supplier_id else 'خرید آزاد'}"
+    total = invoice.total
+    with transaction.atomic():
+        invoice.payments.all().delete()
+        invoice.delete()
     messages.success(request, "فاکتور خرید حذف شد و موجودی انبار برگشت.")
+    activity.record(request, activity.STOCK, text, amount=total, url=reverse("crm:suppliers"))
     return redirect("crm:suppliers")
 
 
@@ -286,6 +425,13 @@ def sale_new(request):
         if form.is_valid():
             sale = form.save()
             messages.success(request, "فروش ثبت شد.")
+            activity.record(
+                request, activity.MONEY,
+                f"فروش مستقیم #{sale.pk} ({sale.lines.count()} قلم، {sale.get_method_display()})"
+                + (f" با تخفیف {activity.toman(sale.discount)}" if sale.discount else ""),
+                amount=sale.grand_total, url=reverse("crm:sale_detail", args=[sale.pk]),
+                sensitive=bool(sale.discount),
+            )
             low = [l.part.name for l in sale.lines.select_related("part") if l.part and l.part.stock < 0]
             if low:
                 messages.warning(request, "موجودی این قطعه‌ها منفی شد: " + "، ".join(low))
@@ -309,8 +455,12 @@ def sale_detail(request, pk):
 @owner_required
 @require_POST
 def sale_delete(request, pk):
-    get_object_or_404(Sale, pk=pk).delete()
+    sale = get_object_or_404(Sale.objects.prefetch_related("lines"), pk=pk)
+    total, date = sale.grand_total, sale.date
+    sale.delete()
     messages.success(request, "فروش حذف شد و قطعه‌ها به انبار برگشت.")
+    activity.record(request, activity.MONEY, f"حذف فروش مستقیم #{pk} (تاریخ {jdate(date)})", amount=total,
+                    url=reverse("crm:sales"))
     return redirect("crm:sales")
 
 
@@ -332,6 +482,7 @@ def shopping(request):
 @require_POST
 def part_delete(request, pk):
     part = get_object_or_404(Part, pk=pk)
+    name = part.name
     try:
         part.delete()
     except ProtectedError:
@@ -340,6 +491,7 @@ def part_delete(request, pk):
         messages.warning(request, "این قطعه در کار یا خرید استفاده شده؛ به‌جای حذف، غیرفعال شد.")
         return redirect("crm:part_detail", pk=pk)
     messages.success(request, "قطعه حذف شد.")
+    activity.record(request, activity.STOCK, f"قطعه «{name}» حذف شد", url=reverse("crm:parts_list"))
     return redirect("crm:parts_list")
 
 

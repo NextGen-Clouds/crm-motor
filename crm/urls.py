@@ -22,6 +22,8 @@ urlpatterns = [
     path("jobs/<int:pk>/photos/add/", views_extra.job_photo_add, name="job_photo_add"),
     path("jobs/<int:pk>/photos/<int:photo_id>/delete/", views_extra.job_photo_delete, name="job_photo_delete"),
     path("jobs/<int:pk>/recos/add/", views_extra.reco_add, name="reco_add"),
+    path("jobs/<int:pk>/comeback/", views.job_comeback, name="job_comeback"),
+    path("jobs/<int:pk>/warranty/", views.job_warranty, name="job_warranty"),
     path("recos/<int:pk>/", views_extra.reco_update, name="reco_update"),
     # صفحه عمومی مشتری
     path("j/<str:token>/", views.public_job, name="public_job"),
@@ -52,6 +54,9 @@ urlpatterns = [
     # حساب‌ها
     path("money/", views_money.money, name="money"),
     path("money/moves/<int:pk>/delete/", views_money.cashmove_delete, name="cashmove_delete"),
+    path("money/close/", views_money.cash_close, name="cash_close"),
+    path("activity/", views_money.activity_log, name="activity"),
+    path("photo/<str:kind>/<int:pk>/", views_extra.record_photo, name="record_photo"),
     path("expenses/", views_money.expenses, name="expenses"),
     path("expenses/<int:pk>/delete/", views_money.expense_delete, name="expense_delete"),
     path("technicians/", views_money.technicians, name="technicians"),

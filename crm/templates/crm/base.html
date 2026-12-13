@@ -41,6 +41,7 @@
       {% if user.is_staff %}
       <a class="nav-item {% if nav == 'techs' %}active{% endif %}" href="{% url 'crm:technicians' %}">{% icon "user" %}حساب تعمیرکاران</a>
       <a class="nav-item {% if nav == 'report' %}active{% endif %}" href="{% url 'crm:report' %}">{% icon "chart" %}گزارش و سود</a>
+      <a class="nav-item {% if nav == 'activity' %}active{% endif %}" href="{% url 'crm:activity' %}">{% icon "history" %}چه کسی چه کرد{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
       {% endif %}
     </div>
     {% if user.is_staff %}
@@ -100,6 +101,32 @@
 </nav>
 {% block scripts %}{% endblock %}
 <script>
+/* عکس قبل از ارسال در خود گوشی کوچک می‌شود (حداکثر ۱۶۰۰ پیکسل، JPG) تا سریع آپلود شود و جای کمی بگیرد */
+window.shrinkImage = function (file) {
+  return new Promise(function (resolve) {
+    if (!file.type || !file.type.startsWith("image/") || !window.createImageBitmap) return resolve(file);
+    createImageBitmap(file).then(function (bmp) {
+      var max = 1600, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      var c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      c.toBlob(function (b) { resolve(b ? new File([b], "photo.jpg", { type: "image/jpeg" }) : file); }, "image/jpeg", 0.82);
+    }).catch(function () { resolve(file); });
+  });
+};
+document.querySelectorAll('input[type=file][data-shrink]').forEach(function (input) {
+  var label = input.closest('label'), nameEl = label && label.querySelector('.file-name');
+  input.addEventListener('change', function () {
+    var file = input.files[0];
+    if (!file) return;
+    if (nameEl) nameEl.textContent = 'در حال آماده‌سازی عکس…';
+    window.shrinkImage(file).then(function (small) {
+      try { var dt = new DataTransfer(); dt.items.add(small); input.files = dt.files; } catch (e) { /* مرورگر قدیمی: همان فایل اصلی */ }
+      if (nameEl) nameEl.textContent = '✔ عکس انتخاب شد';
+      if (input.dataset.autosubmit !== undefined) input.form.submit();
+    });
+  });
+});
 /* اعداد فارسی در فیلدهای عددی پذیرفته می‌شوند؛ این فقط جداکننده هزارگان را هنگام تایپ نشان می‌دهد */
 document.querySelectorAll('input[data-money]').forEach(function (el) {
   function fmt() {

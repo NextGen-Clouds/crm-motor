@@ -49,7 +49,7 @@ tech company. Zero starting capital, very small team.
 - Django 5.2, SQLite (WAL), jdatetime, whitenoise, gunicorn
 - Server-rendered templates, RTL, Vazirmatn font, mobile-first
 - App: `crm/`. Logic in `crm/services.py`, forms in `crm/forms.py`
-- Tests: `python manage.py test crm` (71 tests: `crm/tests.py` + `crm/tests_v3.py`, all passing)
+- Tests: `python manage.py test crm` (86 tests: `crm/tests.py` + `crm/tests_v3.py`, all passing)
 - QR codes: `segno` (pure Python). Photos: plain FileField, no Pillow.
 - Demo data: `python manage.py seed_demo`
 - Deployment: `deploy/` and `README.md`
@@ -84,6 +84,20 @@ tech company. Zero starting capital, very small team.
      collectstatic with DEBUG=0, `bash -n` on scripts, leftover debug/secrets). It found that HSTS was missing;
      now `SECURE_HSTS_SECONDS` is 30 days when HTTPS is on (W005/W021 silenced on purpose).
    - Project skills `.claude/skills/piston-verify` and `.claude/skills/piston-review`, plus `CLAUDE.md` with the rules.
+
+10. Staff and money control, warranty, more photos (migration `0009`):
+   - **Cash closing** (`CashClosing`, `/money/close/`, owner only): counted vs expected cash; the difference is an
+     entry of kind `closing` in `accounting.entries` (so the cash book matches the drawer) and `cash_diff` in P&L.
+     Non-owners cannot delete payments dated on or before the last closing.
+   - **Activity log** (`ActivityLog`, `crm/activity.py`, `/activity/`, owner only): explicit `activity.record(...)`
+     calls in views with readable Persian text, plus logins via the `user_logged_in` signal and lockouts in
+     `auth.py`. `important=True` only when a non-owner does something sensitive; the menu badge counts unseen ones.
+     Recording never breaks the action (savepoint + log). Read-only in the admin.
+   - **Warranty/comebacks**: `ShopSettings.warranty_days/km/note`, `Visit.warranty_days` (per job), `warranty_of`
+     (comeback of) and `warranty_covered` (free: `grand_total` 0, `commission_labor` 0). `Visit.warranty_info`,
+     `in_warranty`, `warranty_source`. Views `job_comeback`, `job_warranty`. `services.comeback_report` per technician.
+   - **Photos** on `PurchaseInvoice`, `Expense`, `Part` (`crm/photos.py`, generic `record_photo` view; magic-byte check;
+     browser shrink via `input[data-shrink]` in `base.html`). Workers no longer see buy price in the part form.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).

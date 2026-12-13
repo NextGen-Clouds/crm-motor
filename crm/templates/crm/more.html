@@ -32,6 +32,8 @@
     {% if user.is_staff %}
     <a class="c-blue" href="{% url 'crm:technicians' %}"><span class="bubble">{% icon "user" %}</span><span class="strong">تعمیرکاران</span><span class="muted">پورسانت و پرداختی</span></a>
     <a class="c-green" href="{% url 'crm:report' %}"><span class="bubble">{% icon "chart" %}</span><span class="strong">گزارش و سود</span><span class="muted">سود و زیان ماهانه</span></a>
+    <a class="c-violet" href="{% url 'crm:cash_close' %}"><span class="bubble">{% icon "lock" %}</span><span class="strong">بستن صندوق</span><span class="muted">شمارش پول آخر روز</span></a>
+    <a class="c-slate" href="{% url 'crm:activity' %}"><span class="bubble">{% icon "history" %}</span><span class="strong">چه کسی چه کرد</span><span class="muted">گزارش کارهای کاربران</span>{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
     {% endif %}
   </div>
 </div>

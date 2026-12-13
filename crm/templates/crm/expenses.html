@@ -24,6 +24,7 @@
         <li class="row">
           <span class="h-ico c-rose">{% icon "receipt" %}</span>
           <div class="grow"><div class="strong">{{ e.category }}{% if e.technician %} · {{ e.technician }}{% endif %}</div><div class="muted">{{ e.date|jdate }} · {{ e.get_account_display }}{% if e.note %} · {{ e.note }}{% endif %}</div></div>
+          {% if e.photo %}<a href="{{ e.photo.url }}" target="_blank" title="عکس رسید"><img class="thumb" src="{{ e.photo.url }}" alt="عکس رسید" loading="lazy"></a>{% endif %}
           <span class="money-out">{{ e.amount|money }}</span>
           <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این هزینه حذف شود؟')">{% icon "trash" "sm" %}</button></form>
         </li>
@@ -34,7 +35,7 @@
   </div>
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-rose">{% icon "plus" %}</span>ثبت هزینه</h2></div>
-    <form method="post" class="form-grid" novalidate>{% csrf_token %}
+    <form method="post" class="form-grid" enctype="multipart/form-data" novalidate>{% csrf_token %}
       {% for f in form %}
       <div class="field {% if f.errors %}has-error{% endif %}" {% if f.name == "technician" %}id="tech-field"{% endif %}>
         <label for="{{ f.id_for_label }}">{{ f.label }}</label>
@@ -43,6 +44,7 @@
         {% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
       {% endfor %}
+      {% include "crm/_photo_input.html" with label="عکس رسید یا قبض (اختیاری)" %}
       <button class="btn primary" type="submit">{% icon "check" "sm" %}ثبت هزینه</button>
     </form>
     <p class="muted" style="margin:.8rem 0 0">پرداخت به تعمیرکار را می‌توانید از <a href="{% url 'crm:technicians' %}">حساب تعمیرکاران</a> هم ثبت کنید.</p>

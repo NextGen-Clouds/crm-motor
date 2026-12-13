@@ -21,6 +21,7 @@ NAV = {
     "settings_technicians": "settings", "settings_expense_categories": "settings", "settings_bikes": "settings",
     "settings_bike_brand": "settings", "settings_users": "settings", "settings_password": "settings",
     "settings_backup": "settings",
+    "cash_close": "money", "activity": "activity",
 }
 
 
@@ -32,6 +33,12 @@ def _badges():
         "low": len(services.low_stock_parts()),
         "recos": services.recommendations_due(extra_days=0).count(),
     }
+
+
+def _activity_badge():
+    from .activity import unseen_count
+
+    return unseen_count()
 
 
 def shop(request):
@@ -49,6 +56,7 @@ def shop(request):
         "shop": ShopSettings.load(),
         "nav": NAV.get(match.url_name if match else "", ""),
         "badges": SimpleLazyObject(_badges),
+        "activity_new": SimpleLazyObject(_activity_badge) if request.user.is_staff else 0,
         "app_version": app_version(),
     })
     return ctx

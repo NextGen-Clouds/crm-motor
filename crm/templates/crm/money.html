@@ -4,11 +4,14 @@
 {% block content %}
 <div class="page-head">
   <div><h1><span class="h-ico c-violet">{% icon "wallet" %}</span>صندوق و بانک</h1><div class="sub">همه پول‌هایی که آمد و رفت: پرداخت مشتری، فروش قطعه، خرید، هزینه‌ها</div></div>
-  <div class="actions">{% include "crm/_month_nav.html" with extra=nav_extra %}</div>
+  <div class="actions">
+    <a class="btn {% if closed_today %}secondary{% else %}primary{% endif %} sm" href="{% url 'crm:cash_close' %}">{% icon "lock" "sm" %}{% if closed_today %}صندوق امروز بسته شد ✔{% else %}بستن صندوق امروز{% endif %}</a>
+    {% include "crm/_month_nav.html" with extra=nav_extra %}
+  </div>
 </div>
 
 <div class="tiles">
-  <div class="tile solid"><div class="top"><span class="label">موجودی صندوق (نقد)</span><span class="bubble">{% icon "cash" %}</span></div><span class="value money">{{ balances.cash|money }} <small style="color:#ffedd5">تومان</small></span><span class="hint">با پول داخل کشو مقایسه کنید</span></div>
+  <div class="tile solid"><div class="top"><span class="label">موجودی صندوق (نقد)</span><span class="bubble">{% icon "cash" %}</span></div><span class="value money">{{ balances.cash|money }} <small style="color:#ffedd5">تومان</small></span><a class="hint" style="color:#fff;text-decoration:underline" href="{% url 'crm:cash_close' %}">شمردن و بستن صندوق</a></div>
   <div class="tile c-blue"><div class="top"><span class="label">موجودی حساب بانکی</span><span class="bubble">{% icon "card" %}</span></div><span class="value money">{{ balances.bank|money }} <small>تومان</small></span><span class="hint">کارت‌خوان و کارت‌به‌کارت</span></div>
   <div class="tile c-green"><div class="top"><span class="label">ورودی امروز</span><span class="bubble">{% icon "arrow-down" %}</span></div><span class="value money">{{ today.in|money }}</span><span class="hint">نقد: {{ today.cash_in|money }}</span></div>
   <div class="tile c-rose"><div class="top"><span class="label">خروجی امروز</span><span class="bubble">{% icon "arrow-up" %}</span></div><span class="value money">{{ today.out|money }}</span></div>
@@ -34,7 +37,7 @@
     <ul class="list pad">
       {% for e in book.rows %}
       <li class="row">
-        <span class="h-ico {% if e.amount >= 0 %}c-green{% else %}c-rose{% endif %}">{% if e.kind == "job" %}{% icon "wrench" %}{% elif e.kind == "sale" %}{% icon "store" %}{% elif e.kind == "supplier" %}{% icon "truck" %}{% elif e.kind == "expense" %}{% icon "receipt" %}{% else %}{% icon "swap" %}{% endif %}</span>
+        <span class="h-ico {% if e.amount >= 0 %}c-green{% else %}c-rose{% endif %}">{% if e.kind == "job" %}{% icon "wrench" %}{% elif e.kind == "sale" %}{% icon "store" %}{% elif e.kind == "supplier" %}{% icon "truck" %}{% elif e.kind == "expense" %}{% icon "receipt" %}{% elif e.kind == "closing" %}{% icon "lock" %}{% else %}{% icon "swap" %}{% endif %}</span>
         <div class="grow">
           <div class="strong ellipsis">{% if e.url %}<a href="{{ e.url }}" style="color:inherit">{{ e.title|fa }}</a>{% else %}{{ e.title }}{% endif %}</div>
           <div class="muted ellipsis">{{ e.date|jdate }} · {{ e.account_label }}{% if e.sub %} · {{ e.sub|fa }}{% endif %}</div>

@@ -25,14 +25,34 @@ class BlankRowMixin:
 class ShopInfoForm(forms.ModelForm):
     opening_cash = FlexibleIntegerField(money=True, label="موجودی اول صندوق (تومان)", required=False)
     opening_bank = FlexibleIntegerField(money=True, label="موجودی اول حساب بانکی (تومان)", required=False)
+    warranty_days = FlexibleIntegerField(
+        label="گارانتی تعمیر (روز)", required=False,
+        help_text="از روز تحویل. صفر یعنی گارانتی نمی‌دهیم. برای هر کار جدا هم قابل تغییر است.",
+    )
+    warranty_km = FlexibleIntegerField(
+        label="یا تا چند کیلومتر", required=False,
+        help_text="هرکدام زودتر تمام شود. صفر یعنی محدودیت کیلومتر ندارد.",
+    )
 
     class Meta:
         model = ShopSettings
-        fields = ["name", "phone", "address", "card_number", "card_owner", "opening_cash", "opening_bank", "receipt_note"]
-        widgets = {"receipt_note": forms.Textarea(attrs={"rows": 3})}
+        fields = [
+            "name", "phone", "address", "card_number", "card_owner", "opening_cash", "opening_bank", "receipt_note",
+            "warranty_days", "warranty_km", "warranty_note",
+        ]
+        widgets = {"receipt_note": forms.Textarea(attrs={"rows": 3}), "warranty_note": forms.Textarea(attrs={"rows": 2})}
         help_texts = {
             "card_number": "روی فاکتور، لینک مشتری و پیامک بدهی نشان داده می‌شود.",
         }
+
+    def clean_warranty_days(self):
+        days = self.cleaned_data.get("warranty_days") or 0
+        if days > 3650:
+            raise forms.ValidationError("حداکثر ۳۶۵۰ روز.")
+        return days
+
+    def clean_warranty_km(self):
+        return self.cleaned_data.get("warranty_km") or 0
 
     def clean_opening_cash(self):
         return self.cleaned_data.get("opening_cash") or 0

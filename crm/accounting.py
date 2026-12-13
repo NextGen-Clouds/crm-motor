@@ -8,12 +8,13 @@ import datetime
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from django.db import models
 from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
-    ACCOUNT_BANK, ACCOUNT_CASH, CashMove, Expense, Payment, PurchaseInvoice, Sale, ShopSettings,
+    ACCOUNT_BANK, ACCOUNT_CASH, CashClosing, CashMove, Expense, Payment, PurchaseInvoice, Sale, ShopSettings,
     Supplier, SupplierPayment, Technician, Visit, account_for_method,
 )
 
@@ -26,7 +27,7 @@ class Entry:
     account: str
     amount: int  # مثبت = ورود پول، منفی = خروج پول
     title: str
-    kind: str  # job | sale | supplier | expense | move
+    kind: str  # job | sale | supplier | expense | move | closing
     url: str = ""
     sub: str = ""
     order: int = 0
@@ -85,7 +86,14 @@ def entries(start=None, end=None):
             )
             rows.append(Entry(m.date, src, -m.amount, label, "move", "", m.note, m.pk))
             rows.append(Entry(m.date, dst, m.amount, label, "move", "", m.note, m.pk))
-    rows.sort(key=lambda r: (r.date, r.kind, r.order))
+    for c in _in_range(CashClosing.objects.exclude(counted=models.F("expected")), start, end):
+        diff = c.difference
+        rows.append(Entry(
+            c.date, ACCOUNT_CASH, diff, "اضافه صندوق" if diff > 0 else "کسری صندوق", "closing",
+            reverse("crm:cash_close"), " – ".join(x for x in [c.username, c.note] if x), c.pk,
+        ))
+    # بستن صندوق آخر همان روز است، پس بعد از همه ردیف‌های آن روز می‌آید
+    rows.sort(key=lambda r: (r.date, r.kind == "closing", r.kind, r.order))
     return rows
 
 
@@ -120,6 +128,22 @@ def cashbook(start, end, account=None):
         rows.append(e)
     rows.reverse()  # جدیدترین بالا
     return {"opening": opening, "rows": rows, "total_in": total_in, "total_out": total_out, "closing": running}
+
+
+def cash_expected(day=None):
+    """پولی که طبق برنامه باید الان در صندوق (کشو) باشد."""
+    return balances(day or timezone.localdate())[ACCOUNT_CASH]
+
+
+def cash_day_rows(day=None):
+    """ورود و خروج‌های نقدی یک روز (برای صفحه بستن صندوق)."""
+    day = day or timezone.localdate()
+    return [e for e in entries(day, day) if e.account == ACCOUNT_CASH]
+
+
+def closing_difference_total(start, end):
+    """جمع کسری (منفی) و اضافه (مثبت) صندوق در یک دوره، برای سود و زیان."""
+    return sum(c.difference for c in CashClosing.objects.filter(date__gte=start, date__lte=end))
 
 
 def day_summary(day=None):
@@ -176,6 +200,7 @@ def profit_and_loss(month):
     revenue = month["revenue"] + sales["revenue"]
     cogs = month["parts_cost"] + sales["cost"]
     gross = revenue - cogs
+    cash_diff = closing_difference_total(start, end)
     return {
         "sales": sales,
         "revenue": revenue,
@@ -183,7 +208,8 @@ def profit_and_loss(month):
         "gross": gross,
         "expenses": expenses,
         "expense_total": expense_total,
-        "net": gross - expense_total,
+        "cash_diff": cash_diff,
+        "net": gross - expense_total + cash_diff,
     }
 
 
@@ -192,7 +218,7 @@ def profit_and_loss(month):
 
 
 def _commission(visit, tech):
-    return int(Decimal(visit.labor_total) * tech.commission_percent / 100)
+    return int(Decimal(visit.commission_labor) * tech.commission_percent / 100)
 
 
 def technician_accounts(start=None, end=None):

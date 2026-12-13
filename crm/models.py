@@ -4,6 +4,7 @@ import random
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -86,6 +87,19 @@ class ShopSettings(models.Model):
     )
     opening_bank = models.BigIntegerField(
         "موجودی اول حساب بانکی (تومان)", default=0,
+    )
+    warranty_days = models.PositiveIntegerField(
+        "گارانتی تعمیر (روز)", default=30,
+        help_text="از روز تحویل. صفر یعنی گارانتی نمی‌دهیم. برای هر کار جدا هم قابل تغییر است.",
+    )
+    warranty_km = models.PositiveIntegerField(
+        "گارانتی تعمیر (کیلومتر)", default=1000,
+        help_text="هرکدام زودتر تمام شود. صفر یعنی محدودیت کیلومتر ندارد.",
+    )
+    warranty_note = models.TextField(
+        "شرایط گارانتی", blank=True,
+        default="خرابی ناشی از تصادف، دستکاری یا استفاده نادرست شامل گارانتی نمی‌شود.",
+        help_text="زیر فاکتور و در لینک مشتری نشان داده می‌شود.",
     )
 
     class Meta:
@@ -319,6 +333,18 @@ class Visit(models.Model):
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     approved_at = models.DateTimeField("زمان تأیید مشتری", null=True, blank=True)
     delivered_at = models.DateTimeField("زمان تحویل", null=True, blank=True)
+    warranty_days = models.PositiveIntegerField(
+        "گارانتی (روز)", null=True, blank=True, help_text="خالی یعنی پیش‌فرض مغازه.",
+    )
+    warranty_of = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="comebacks",
+        verbose_name="برگشتی کار",
+        help_text="اگر موتور برای ایراد همان تعمیر برگشته، کار اصلی این‌جاست.",
+    )
+    warranty_covered = models.BooleanField(
+        "رایگان (گارانتی)", default=False,
+        help_text="مشتری بابت این کار پولی نمی‌دهد و پورسانتی هم حساب نمی‌شود.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -357,8 +383,69 @@ class Visit(models.Model):
         return self._sum()
 
     @property
+    def warranty_waived(self):
+        """مبلغی که به‌خاطر گارانتی از مشتری گرفته نمی‌شود."""
+        return max(0, self.subtotal - self.discount) if self.warranty_covered else 0
+
+    @property
     def grand_total(self):
-        return max(0, self.subtotal - self.discount)
+        return max(0, self.subtotal - self.discount - self.warranty_waived)
+
+    @property
+    def commission_labor(self):
+        """اجرتی که پورسانت تعمیرکار از آن حساب می‌شود. کار گارانتی پورسانت ندارد."""
+        return 0 if self.warranty_covered else self.labor_total
+
+    # --- گارانتی -------------------------------------------------------
+
+    def warranty_info(self, shop=None):
+        """
+        گارانتی این کار: {"days", "until", "km_until"} یا None.
+        فقط کار تحویل‌شده گارانتی دارد. کار برگشتی گارانتی جدا ندارد؛ گارانتی کار اصلی حساب است.
+        """
+        if self.status != self.STATUS_DELIVERED or not self.delivered_at or self.warranty_of_id:
+            return None
+        shop = shop or ShopSettings.load()
+        days = shop.warranty_days if self.warranty_days is None else self.warranty_days
+        if not days:
+            return None
+        start = timezone.localdate(self.delivered_at)
+        km_until = self.km + shop.warranty_km if (self.km and shop.warranty_km) else None
+        return {"days": days, "until": start + datetime.timedelta(days=days), "km_until": km_until}
+
+    def in_warranty(self, day=None, km=None, shop=None):
+        info = self.warranty_info(shop)
+        if not info:
+            return False
+        day = day or timezone.localdate()
+        if day > info["until"]:
+            return False
+        return not (km and info["km_until"] and km > info["km_until"])
+
+    def warranty_source(self, shop=None):
+        """
+        کار قبلی همین موتور که هنوز در گارانتی است (برای پیشنهاد «برگشتی گارانتی»).
+        تاریخ و کیلومتر همین کار ملاک است.
+        """
+        shop = shop or ShopSettings.load()
+        if not shop.warranty_days and not Visit.objects.filter(
+            motorcycle_id=self.motorcycle_id, warranty_days__gt=0
+        ).exists():
+            return None
+        candidates = (
+            Visit.objects.filter(
+                motorcycle_id=self.motorcycle_id, status=self.STATUS_DELIVERED,
+                warranty_of__isnull=True, delivered_at__isnull=False,
+            )
+            .exclude(pk=self.pk)
+            .order_by("-delivered_at")[:5]
+        )
+        for c in candidates:
+            if self.created_at and c.delivered_at > self.created_at:
+                continue
+            if c.in_warranty(self.date, self.km, shop):
+                return c
+        return None
 
     @property
     def paid(self):
@@ -397,6 +484,23 @@ class Visit(models.Model):
         self.sync_service_items()
 
 
+def _photo_path(folder, filename):
+    ext = (filename.rsplit(".", 1)[-1] if "." in filename else "jpg").lower()[:5]
+    return f"{folder}/{uuid.uuid4().hex}.{ext}"
+
+
+def part_photo_path(instance, filename):
+    return _photo_path("parts", filename)
+
+
+def purchase_photo_path(instance, filename):
+    return _photo_path("purchases", filename)
+
+
+def expense_photo_path(instance, filename):
+    return _photo_path("expenses", filename)
+
+
 class Part(models.Model):
     name = models.CharField("نام قطعه", max_length=100)
     code = models.CharField("کد / بارکد", max_length=50, blank=True)
@@ -408,6 +512,7 @@ class Part(models.Model):
     buy_price = models.PositiveIntegerField("آخرین قیمت خرید (تومان)", default=0)
     sell_price = models.PositiveIntegerField("قیمت فروش (تومان)", default=0)
     min_stock = models.DecimalField("حداقل موجودی (هشدار)", max_digits=10, decimal_places=2, default=0)
+    photo = models.FileField("عکس قطعه", upload_to=part_photo_path, blank=True)
     is_active = models.BooleanField("فعال", default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -701,6 +806,7 @@ class PurchaseInvoice(models.Model):
     date = models.DateField("تاریخ", default=datetime.date.today)
     number = models.CharField("شماره فاکتور فروشنده", max_length=30, blank=True)
     note = models.CharField("توضیح", max_length=150, blank=True)
+    photo = models.FileField("عکس فاکتور", upload_to=purchase_photo_path, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -802,6 +908,7 @@ class Expense(models.Model):
         help_text="برای حقوق، پورسانت یا مساعده تعمیرکار.",
     )
     note = models.CharField("توضیح", max_length=150, blank=True)
+    photo = models.FileField("عکس رسید", upload_to=expense_photo_path, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1003,7 +1110,96 @@ class Appointment(models.Model):
         return f"{self.name or self.phone} - {self.date}"
 
 
+# ---------------------------------------------------------------------------
+# بستن صندوق و گزارش کارها
+
+
+class CashClosing(models.Model):
+    """
+    بستن صندوق آخر روز: پول داخل کشو شمرده می‌شود و با حساب برنامه مقایسه می‌شود.
+    اختلاف (کسری یا اضافه) در دفتر صندوق ثبت می‌شود تا مانده برنامه با پول واقعی یکی شود.
+    """
+
+    date = models.DateField("تاریخ")
+    expected = models.BigIntegerField("موجودی طبق برنامه (تومان)")
+    counted = models.BigIntegerField("پول شمرده‌شده (تومان)")
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="کاربر",
+    )
+    username = models.CharField("نام کاربر", max_length=150, blank=True)
+    created_at = models.DateTimeField("زمان", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "بستن صندوق"
+        verbose_name_plural = "بستن‌های صندوق"
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"بستن صندوق {self.date}"
+
+    @property
+    def difference(self):
+        """مثبت = پول اضافه، منفی = کسری"""
+        return self.counted - self.expected
+
+
+class ActivityLog(models.Model):
+    """گزارش کارها: چه کسی، کی، چه کاری کرد. فقط مدیر می‌بیند و از داخل برنامه پاک نمی‌شود."""
+
+    AREA_JOB = "job"
+    AREA_MONEY = "money"
+    AREA_STOCK = "stock"
+    AREA_SETTINGS = "settings"
+    AREA_LOGIN = "login"
+    AREA_CHOICES = [
+        (AREA_JOB, "کارها"),
+        (AREA_MONEY, "پول"),
+        (AREA_STOCK, "انبار"),
+        (AREA_SETTINGS, "تنظیمات"),
+        (AREA_LOGIN, "ورود"),
+    ]
+
+    created_at = models.DateTimeField("زمان", default=timezone.now, db_index=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name="کاربر",
+    )
+    username = models.CharField("نام کاربر", max_length=150, blank=True)
+    area = models.CharField("بخش", max_length=10, choices=AREA_CHOICES)
+    text = models.CharField("شرح", max_length=300)
+    amount = models.BigIntegerField("مبلغ (تومان)", null=True, blank=True)
+    url = models.CharField("لینک", max_length=200, blank=True)
+    visit = models.ForeignKey(
+        Visit, on_delete=models.SET_NULL, null=True, blank=True, related_name="activity",
+        verbose_name="کار",
+    )
+    important = models.BooleanField(
+        "حساس", default=False, help_text="کار حساسی که شاگرد انجام داده (حذف پرداخت، تخفیف و …).",
+    )
+    seen = models.BooleanField("دیده شد", default=False)
+    ip = models.CharField("آی‌پی", max_length=45, blank=True)
+
+    class Meta:
+        verbose_name = "گزارش کار"
+        verbose_name_plural = "گزارش کارها"
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["important", "seen"], name="crm_activity_unseen")]
+
+    def __str__(self):
+        return self.text
+
+
 @receiver(post_delete, sender=JobPhoto)
 def _delete_photo_file(sender, instance, **kwargs):
     if instance.image:
         instance.image.delete(save=False)
+
+
+@receiver(post_delete, sender=Part)
+@receiver(post_delete, sender=PurchaseInvoice)
+@receiver(post_delete, sender=Expense)
+def _delete_record_photo(sender, instance, **kwargs):
+    if instance.photo:
+        instance.photo.delete(save=False)

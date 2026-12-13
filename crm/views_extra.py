@@ -3,34 +3,24 @@ import datetime
 
 import jdatetime
 import segno
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.files.base import ContentFile
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from . import services
+from . import activity, services
 from .permissions import is_owner, safe_next
+from .photos import ERROR_NOT_IMAGE, clear_photo, read_image, set_photo
 from .forms import AppointmentForm, RecommendationForm
-from .models import Appointment, JobPhoto, Recommendation, ShopSettings, Visit
+from .models import Appointment, Expense, JobPhoto, Part, PurchaseInvoice, Recommendation, ShopSettings, Visit
 from .templatetags.crm_tags import jdate
 
 # ---------------------------------------------------------------------------
 # عکس
-
-
-def _image_ext(head):
-    if head.startswith(b"\xff\xd8\xff"):
-        return "jpg"
-    if head.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
-        return "webp"
-    return None
 
 
 @login_required
@@ -42,20 +32,19 @@ def job_photo_add(request, pk):
         stage = JobPhoto.STAGE_BEFORE
     saved = rejected = 0
     for upload in request.FILES.getlist("photos")[:10]:
-        if upload.size > settings.PHOTO_MAX_BYTES:
+        content, ext = read_image(upload)
+        if content is None:
             rejected += 1
             continue
-        head = upload.read(16)
-        ext = _image_ext(head)
-        if not ext:
-            rejected += 1
-            continue
-        upload.seek(0)
         photo = JobPhoto(visit=visit, stage=stage, caption=request.POST.get("caption", "")[:100])
-        photo.image.save(f"photo.{ext}", ContentFile(upload.read()), save=True)
+        photo.image.save(f"photo.{ext}", content, save=True)
         saved += 1
     if saved:
         messages.success(request, f"{saved} عکس ذخیره شد.")
+        activity.record(
+            request, activity.JOB, f"{saved} عکس به کار #{pk} اضافه شد",
+            url=reverse("crm:job_detail", args=[pk]), visit=visit,
+        )
     if rejected:
         messages.error(request, f"{rejected} فایل عکس نبود یا خیلی بزرگ بود.")
     return redirect(reverse("crm:job_detail", args=[pk]) + "#photos")
@@ -64,8 +53,47 @@ def job_photo_add(request, pk):
 @login_required
 @require_POST
 def job_photo_delete(request, pk, photo_id):
-    get_object_or_404(JobPhoto, pk=photo_id, visit_id=pk).delete()
+    photo = get_object_or_404(JobPhoto.objects.select_related("visit"), pk=photo_id, visit_id=pk)
+    stage = photo.get_stage_display()
+    photo.delete()
+    activity.record(
+        request, activity.JOB, f"یک عکس «{stage}» از کار #{pk} حذف شد",
+        url=reverse("crm:job_detail", args=[pk]), visit=photo.visit, sensitive=True,
+    )
     return redirect(reverse("crm:job_detail", args=[pk]) + "#photos")
+
+
+# عکس فاکتور خرید، رسید هزینه و قطعه. فاکتور و هزینه فقط برای مدیر است.
+PHOTO_TARGETS = {
+    "purchase": (PurchaseInvoice, True, "عکس فاکتور خرید #{pk}", "crm:purchase_detail", activity.STOCK),
+    "expense": (Expense, True, "عکس رسید هزینه #{pk}", "crm:expenses", activity.MONEY),
+    "part": (Part, False, "عکس قطعه «{obj.name}»", "crm:part_detail", activity.STOCK),
+}
+
+
+@login_required
+@require_POST
+def record_photo(request, kind, pk):
+    if kind not in PHOTO_TARGETS:
+        raise Http404
+    model, owner_only, label, url_name, area = PHOTO_TARGETS[kind]
+    if owner_only and not is_owner(request.user):
+        messages.error(request, "این بخش فقط برای مدیر تعمیرگاه است.")
+        return redirect("crm:dashboard")
+    obj = get_object_or_404(model, pk=pk)
+    default = reverse(url_name, args=[pk]) if url_name != "crm:expenses" else reverse(url_name)
+    title = label.format(pk=pk, obj=obj)
+    if request.POST.get("action") == "delete":
+        if obj.photo:
+            clear_photo(obj)
+            messages.success(request, "عکس حذف شد.")
+            activity.record(request, area, f"{title} حذف شد", url=default, sensitive=True)
+    elif set_photo(obj, request.FILES.get("photo")):
+        messages.success(request, "عکس ذخیره شد.")
+        activity.record(request, area, f"{title} ثبت شد", url=default)
+    else:
+        messages.error(request, ERROR_NOT_IMAGE)
+    return redirect(safe_next(request, default))
 
 
 # ---------------------------------------------------------------------------

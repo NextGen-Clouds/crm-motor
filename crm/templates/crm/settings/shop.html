@@ -30,6 +30,15 @@
       <div class="section-title">{% icon "receipt" "sm" %}رسید پذیرش</div>
       {% include "crm/settings/_field.html" with field=form.receipt_note %}
     </div>
+    <div class="card">
+      <div class="section-title">{% icon "shield" "sm" %}گارانتی تعمیر</div>
+      <p class="muted">اگر موتور در این مدت برای ایراد همان تعمیر برگشت، با یک دکمه «برگشتی» ثبت می‌شود و برای مشتری رایگان است.</p>
+      <div class="form-grid two">
+        {% include "crm/settings/_field.html" with field=form.warranty_days %}
+        {% include "crm/settings/_field.html" with field=form.warranty_km %}
+      </div>
+      {% include "crm/settings/_field.html" with field=form.warranty_note %}
+    </div>
   </div>
   <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button></div>
 </form>

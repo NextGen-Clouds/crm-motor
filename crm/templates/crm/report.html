@@ -25,12 +25,14 @@
       <li><span>فروش قطعه روی کارها</span><span>{{ month.parts|money }}</span></li>
       {% if month.other %}<li><span>سایر</span><span>{{ month.other|money }}</span></li>{% endif %}
       {% if month.discount %}<li><span>تخفیف</span><span class="money-out">−{{ month.discount|money }}</span></li>{% endif %}
+      {% if month.warranty %}<li><span>کار رایگان (گارانتی)</span><span class="money-out">−{{ month.warranty|money }}</span></li>{% endif %}
       <li><span>فروش مستقیم قطعه</span><span>{{ pnl.sales.revenue|money }}</span></li>
       <li class="strong"><span>جمع فروش</span><span>{{ pnl.revenue|money }}</span></li>
       <li><span>قیمت خرید قطعه‌های فروخته‌شده</span><span class="money-out">−{{ pnl.cogs|money }}</span></li>
       <li class="strong"><span>سود ناخالص</span><span>{{ pnl.gross|money }}</span></li>
       {% for e in pnl.expenses %}<li class="sub"><span>{{ e.name }}</span><span class="money-out">−{{ e.amount|money }}</span></li>{% endfor %}
       {% if not pnl.expenses %}<li class="sub"><span>هزینه‌ای ثبت نشده</span><span>۰</span></li>{% endif %}
+      {% if pnl.cash_diff %}<li class="sub"><a href="{% url 'crm:cash_close' %}">{% if pnl.cash_diff < 0 %}کسری صندوق{% else %}اضافه صندوق{% endif %}</a><span class="{% if pnl.cash_diff < 0 %}money-out{% else %}money-in{% endif %}">{{ pnl.cash_diff|money }}</span></li>{% endif %}
       <li class="total {% if pnl.net >= 0 %}good{% else %}bad{% endif %}"><span>سود خالص (تومان)</span><span>{{ pnl.net|money }}</span></li>
     </ul>
     <p class="muted" style="margin:.7rem 0 0">پورسانت تعمیرکار وقتی پرداخت شود، در هزینه‌ها حساب می‌شود.</p>
@@ -58,6 +60,20 @@
     {% endif %}
   </div>
 </div>
+
+{% if month.comebacks.count %}
+<div class="card">
+  <div class="card-head"><h2><span class="h-ico c-teal">{% icon "shield" %}</span>برگشتی‌های گارانتی</h2>
+    <span class="pill {% if month.comebacks.rate and month.comebacks.rate > 5 %}c-rose{% else %}c-gray{% endif %}">{{ month.comebacks.count|fa }} برگشتی{% if month.comebacks.rate is not None %} · {{ month.comebacks.rate|fa }}٪ کارها{% endif %}</span></div>
+  <p class="muted">موتورهایی که برای ایراد همان تعمیر برگشتند. هرچه کمتر، کیفیت کار بهتر. به نام تعمیرکارِ کار اول حساب می‌شود.</p>
+  <ul class="hbar-list">
+    {% with top=month.comebacks.per_tech.0.count %}{% for r in month.comebacks.per_tech %}
+    <li><div class="row"><span>{{ r.tech|default:"بدون تعمیرکار" }}</span><span class="strong">{{ r.count|fa }}</span></div><div class="meter c-rose"><span style="width:{% widthratio r.count top 100 %}%"></span></div></li>
+    {% endfor %}{% endwith %}
+  </ul>
+  {% if month.comebacks.cost %}<p class="muted" style="margin:.6rem 0 0">هزینه قطعه‌های کارهای رایگان: {{ month.comebacks.cost|money }} تومان (در قیمت خرید قطعه‌ها حساب شده).</p>{% endif %}
+</div>
+{% endif %}
 
 {% if month.technicians %}
 <div class="card">

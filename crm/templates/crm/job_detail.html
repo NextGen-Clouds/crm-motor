@@ -21,6 +21,36 @@
         {% if code == "cancelled" %}onclick="return confirm('این کار لغو شود؟')"{% endif %}>{% icon code|status_icon %}{{ label }}</button>
     {% endfor %}
   </form>
+  {% if job.warranty_of %}
+    <div class="note {% if job.warranty_covered %}{% else %}warn{% endif %}" style="margin:.8rem 0 0">
+      <div class="warranty-box">
+        <span class="h-ico c-teal">{% icon "shield" %}</span>
+        <div class="grow">
+          <div class="strong">برگشتی کار <a href="{% url 'crm:job_detail' job.warranty_of.pk %}">#{{ job.warranty_of.pk|fa }}</a> (تحویل {{ job.warranty_of.delivered_at|jdate }})</div>
+          <div>{% if job.warranty_covered %}رایگان: مشتری بابت این کار پولی نمی‌دهد و پورسانت حساب نمی‌شود.{% else %}پولی: گارانتی شامل این کار نشد.{% endif %}</div>
+        </div>
+      </div>
+      <form method="post" action="{% url 'crm:job_warranty' job.pk %}" class="inline-form no-print">{% csrf_token %}
+        {% if job.warranty_covered %}
+          <button class="btn secondary sm" name="action" value="charge" type="submit">{% icon "wallet" "sm" %}پولی شود</button>
+        {% else %}
+          <button class="btn soft c-teal sm" name="action" value="cover" type="submit" onclick="return confirm('این کار برای مشتری رایگان شود؟')">{% icon "shield" "sm" %}رایگان شود (گارانتی)</button>
+        {% endif %}
+        <button class="btn ghost sm" name="action" value="unlink" type="submit" onclick="return confirm('این کار دیگر برگشتی حساب نشود؟')">{% icon "undo" "sm" %}برگشتی نیست</button>
+      </form>
+    </div>
+  {% elif warranty_source %}
+    <div class="note warn no-print" style="margin:.8rem 0 0">
+      <div class="warranty-box">
+        <span class="h-ico c-teal">{% icon "shield" %}</span>
+        <div class="grow">این موتور هنوز در گارانتی <a href="{% url 'crm:job_detail' warranty_source.pk %}">کار #{{ warranty_source.pk|fa }}</a> است (تحویل {{ warranty_source.delivered_at|jdate }}).
+          اگر برای ایراد همان تعمیر برگشته، برگشتی ثبت کنید تا رایگان حساب شود و در آمار کیفیت تعمیرکار بیاید.</div>
+      </div>
+      <form method="post" action="{% url 'crm:job_warranty' job.pk %}" class="inline-form">{% csrf_token %}
+        <button class="btn soft c-teal sm" name="action" value="link" type="submit">{% icon "shield" "sm" %}بله، برگشتی گارانتی است</button>
+      </form>
+    </div>
+  {% endif %}
   {% if customer_balance > 0 and customer_balance != job.balance %}
     <p class="note warn" style="margin:.8rem 0 0">{% icon "alert" "sm" %} این مشتری از قبل {{ customer_balance|money }} تومان بدهی دارد.</p>
   {% endif %}
@@ -59,6 +89,7 @@
         <tr><td colspan="3" class="muted">اجرت</td><td class="num">{{ job.labor_total|money }}</td><td></td></tr>
         <tr><td colspan="3" class="muted">قطعه</td><td class="num">{{ job.parts_total|money }}</td><td></td></tr>
         {% if job.discount %}<tr><td colspan="3" class="muted">تخفیف</td><td class="num">−{{ job.discount|money }}</td><td></td></tr>{% endif %}
+        {% if job.warranty_waived %}<tr><td colspan="3" class="muted">گارانتی (رایگان)</td><td class="num">−{{ job.warranty_waived|money }}</td><td></td></tr>{% endif %}
         <tr class="grand"><td colspan="3">جمع کل (تومان)</td><td class="num">{{ job.grand_total|money }}</td><td></td></tr>
       </tfoot>
     </table>
@@ -136,10 +167,36 @@
 </div>
 
 <div>
+  {% if warranty %}
+  <div class="card" id="warranty">
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "shield" %}</span>گارانتی تعمیر</h2>
+      {% if in_warranty %}<span class="pill c-green">{% icon "check" %}فعال</span>{% else %}<span class="pill c-gray">تمام شده</span>{% endif %}</div>
+    <dl class="kv">
+      <dt>تا تاریخ</dt><dd>{{ warranty.until|jdate }} <span class="muted small">({{ warranty.until|days_from_today }})</span></dd>
+      {% if warranty.km_until %}<dt>یا تا کیلومتر</dt><dd>{{ warranty.km_until|money }}</dd>{% endif %}
+    </dl>
+    {% if shop.warranty_note %}<p class="muted small" style="margin:.5rem 0 0">{{ shop.warranty_note|linebreaksbr }}</p>{% endif %}
+    {% if job.comebacks.all %}
+      <div class="muted" style="margin-top:.7rem">برگشتی‌ها:
+        {% for c in job.comebacks.all %}<a class="chip" href="{% url 'crm:job_detail' c.pk %}">کار #{{ c.pk|fa }} · {{ c.date|jdate }}{% if c.warranty_covered %} · رایگان{% endif %}</a>{% endfor %}
+      </div>
+    {% endif %}
+    <details class="fold no-print" style="margin-top:.8rem">
+      <summary class="btn soft c-teal block">{% icon "undo" "sm" %}موتور برگشته؟ ثبت برگشتی</summary>
+      <form method="post" action="{% url 'crm:job_comeback' job.pk %}" class="form-grid" style="margin-top:.7rem">{% csrf_token %}
+        <div class="field"><label for="cb-complaint">ایراد چیست؟</label><textarea name="complaint" id="cb-complaint" rows="2" placeholder="مثلاً: دوباره صدای زنجیر می‌دهد"></textarea></div>
+        <div class="field"><label for="cb-km">کیلومتر الان</label><input type="text" name="km" id="cb-km" inputmode="numeric" data-money placeholder="{% if warranty.km_until %}گارانتی تا {{ warranty.km_until|money }}{% endif %}"></div>
+        <button class="btn primary" type="submit">{% icon "plus" "sm" %}پذیرش برگشتی</button>
+        <p class="muted small" style="margin:0">{% if in_warranty %}در گارانتی است؛ کار جدید برای مشتری رایگان حساب می‌شود (اگر کیلومتر از حد گذشته باشد، پولی).{% else %}گارانتی تمام شده؛ کار جدید پولی است، ولی می‌توانید رایگانش کنید.{% endif %}</p>
+      </form>
+    </details>
+  </div>
+  {% endif %}
+
   <div class="card no-print">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "message" %}</span>ارتباط با مشتری</h2></div>
     <div class="form-grid">
-      {% if job.lines.all %}
+      {% if job.lines.all and not job.warranty_covered %}
       <a class="btn primary" href="{% sms_link customer.phone estimate_sms %}">{% icon "send" "sm" %}پیامک برآورد هزینه + لینک تأیید</a>
       {% endif %}
       {% if job.status == "ready" or job.status == "delivered" %}
@@ -193,10 +250,28 @@
         <div class="field"><label for="id_technician">تعمیرکار</label>{{ edit_form.technician }}</div>
         <div class="field"><label for="id_km">کیلومتر</label>{{ edit_form.km }}</div>
         <div class="field"><label for="id_discount">تخفیف (تومان)</label>{{ edit_form.discount }}</div>
+        {% if not job.warranty_of %}<div class="field"><label for="id_warranty_days">گارانتی (روز)</label>{{ edit_form.warranty_days }}<div class="help muted small">خالی = پیش‌فرض مغازه ({{ shop.warranty_days|fa }} روز). صفر = بدون گارانتی.</div></div>{% endif %}
       </div>
       <button class="btn secondary no-print" type="submit">{% icon "check" "sm" %}ذخیره مشخصات</button>
     </form>
   </div>
+
+  {% if user.is_staff %}
+  <div class="card no-print" id="history">
+    <div class="card-head"><h2><span class="h-ico c-slate">{% icon "history" %}</span>چه کسی چه کرد</h2>
+      {% if history %}<a class="more" href="{% url 'crm:activity' %}?job={{ job.pk }}">همه{% icon "chev-left" "sm" %}</a>{% endif %}</div>
+    {% if history %}
+    <ul class="list">
+      {% for r in history %}
+      <li class="row log-row {% if r.important %}important{% endif %}" style="padding:.5rem .4rem">
+        <div class="grow"><div class="small">{{ r.text|fa }}</div><div class="when">{{ r.username|default:"مشتری" }} · {{ r.created_at|jdate }} {{ r.created_at|date:"H:i"|fa }}</div></div>
+        {% if r.amount is not None %}<div class="small strong">{{ r.amount|money }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted" style="margin:0">برای این کار هنوز چیزی ثبت نشده.</p>{% endif %}
+  </div>
+  {% endif %}
 </div>
 </div>
 {% endblock %}
@@ -239,24 +314,12 @@
   const input = document.getElementById("photo-input");
   const photoForm = document.getElementById("photo-form");
   const status = document.getElementById("photo-status");
-  function shrink(file) {
-    return new Promise((resolve) => {
-      if (!file.type.startsWith("image/") || !window.createImageBitmap) return resolve(file);
-      createImageBitmap(file).then((bmp) => {
-        const max = 1600, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
-        const c = document.createElement("canvas");
-        c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-        c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-        c.toBlob((b) => resolve(b ? new File([b], "photo.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.82);
-      }).catch(() => resolve(file));
-    });
-  }
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
     status.textContent = "در حال آماده‌سازی و ارسال " + fa(input.files.length) + " عکس…";
     const data = new FormData(photoForm);
     data.delete("photos");
-    for (const f of input.files) data.append("photos", await shrink(f));
+    for (const f of input.files) data.append("photos", await window.shrinkImage(f));
     try {
       const res = await fetch(photoForm.action, { method: "POST", body: data });
       window.location.href = res.url || window.location.href;

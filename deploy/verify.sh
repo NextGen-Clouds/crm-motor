@@ -49,9 +49,16 @@ echo "== ۵. اسکریپت‌های سرور"
 for f in deploy/*.sh; do bash -n "$f" && pass "سینتکس $f" || bad "سینتکس $f"; done
 
 echo "== ۶. چیزهای جامانده در تغییرات"
-DIFF=$(git diff HEAD -- '*.py' '*.html' '*.js' 2>/dev/null; git diff --cached -- '*.py' '*.html' 2>/dev/null)
+# تغییرات نسبت به آخرین commit، به‌اضافه فایل‌های تازه‌ای که هنوز در git نیستند
+changes() {
+  git diff HEAD -- '*.py' '*.html' '*.js' "$@" 2>/dev/null
+  git ls-files --others --exclude-standard -- '*.py' '*.html' '*.js' "$@" 2>/dev/null | while read -r f; do sed 's/^/+/' "$f"; done
+}
+DIFF=$(changes)
+# رمزهای ساختگی داخل تست‌ها (مثل pass-12345) رمز واقعی نیستند
+CODE_DIFF=$(changes ':(exclude)*tests*.py')
 echo "$DIFF" | grep -E "^\+.*(import pdb|breakpoint\(\)|DEBUG *= *True)" && bad "دیباگ جامانده" || pass "دیباگ جامانده نیست"
-echo "$DIFF" | grep -iE "^\+.*(api_key|secret_key|password) *= *['\"][^'\"]{6,}" && bad "احتمال رمز/کلید در کد" || pass "رمز یا کلیدی در تغییرات نیست"
+echo "$CODE_DIFF" | grep -iE "^\+.*(api_key|secret_key|password) *= *['\"][^'\"]{6,}" && bad "احتمال رمز/کلید در کد" || pass "رمز یا کلیدی در تغییرات نیست"
 git status --porcelain | grep -E "\.env$|db\.sqlite3|\.pem$|id_ed25519" && bad "فایل حساس در شرف commit" || pass "فایل حساسی در کار نیست"
 
 echo

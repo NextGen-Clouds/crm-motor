@@ -1,0 +1,19 @@
+{% load crm_tags %}{# عکس یک رکورد (فاکتور خرید، رسید هزینه، قطعه) با دکمه گرفتن/عوض کردن/حذف #}
+<div class="record-photo">
+  {% if obj.photo %}<a class="shot" href="{{ obj.photo.url }}" target="_blank" title="دیدن عکس در اندازه کامل"><img src="{{ obj.photo.url }}" alt="{{ label }}" loading="lazy"></a>{% endif %}
+  <div class="grow no-print">
+    <form method="post" enctype="multipart/form-data" action="{% url 'crm:record_photo' kind obj.pk %}">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <label class="upload-box sm">{% icon "camera" %} <span class="strong">{% if obj.photo %}عوض کردن عکس{% else %}{{ label }}{% endif %}</span>{% if hint and not obj.photo %}<span class="small" style="display:block">{{ hint }}</span>{% endif %}
+        <input type="file" name="photo" accept="image/*" data-shrink data-autosubmit><span class="file-name"></span>
+      </label>
+      <noscript><button class="btn secondary sm" type="submit">ارسال عکس</button></noscript>
+    </form>
+    {% if obj.photo %}
+    <form method="post" action="{% url 'crm:record_photo' kind obj.pk %}" style="margin-top:.4rem">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn ghost sm" type="submit" name="action" value="delete" onclick="return confirm('عکس حذف شود؟')">{% icon "trash" "sm" %}حذف عکس</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

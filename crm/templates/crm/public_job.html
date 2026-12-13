@@ -46,6 +46,7 @@
       <tbody>{% for l in job.lines.all %}<tr><td>{{ l.description }}</td><td class="num">{{ l.qty|qty }}</td><td class="num">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
       <tfoot>
         {% if job.discount %}<tr><td colspan="2" class="muted">تخفیف</td><td class="num">−{{ job.discount|money }}</td></tr>{% endif %}
+        {% if job.warranty_waived %}<tr><td colspan="2" class="muted">گارانتی (رایگان)</td><td class="num">−{{ job.warranty_waived|money }}</td></tr>{% endif %}
         <tr class="grand"><td colspan="2">جمع کل</td><td class="num">{{ job.grand_total|money }}</td></tr>
         {% if job.paid %}<tr><td colspan="2" class="muted">پرداخت‌شده</td><td class="num">{{ job.paid|money }}</td></tr>
         <tr><td colspan="2" class="strong">مانده</td><td class="num strong">{{ job.balance|money }}</td></tr>{% endif %}
@@ -64,6 +65,23 @@
     <p class="pill c-green lg" style="margin-top:.8rem">{% icon "check" %}شما این هزینه را در {{ job.approved_at|jdate }} تأیید کردید.</p>
     {% endif %}
   </div>
+
+  {% if warranty or job.warranty_of %}
+  <div class="card">
+    <div class="warranty-box">
+      <span class="h-ico c-teal">{% icon "shield" %}</span>
+      <div class="grow">
+        {% if job.warranty_of %}
+          <div class="strong">{% if job.warranty_covered %}این کار در گارانتی تعمیر قبلی و رایگان انجام می‌شود.{% else %}این کار مربوط به تعمیر قبلی (کار #{{ job.warranty_of.pk|fa }}) است.{% endif %}</div>
+        {% else %}
+          <div class="strong">گارانتی تعمیر: تا {{ warranty.until|jdate }}{% if warranty.km_until %} یا {{ warranty.km_until|money }} کیلومتر، هرکدام زودتر{% endif %}</div>
+          <div class="muted small">اگر در این مدت ایراد همین تعمیر برگشت، با تعمیرگاه تماس بگیرید.</div>
+        {% endif %}
+        {% if shop.warranty_note and not job.warranty_of %}<div class="muted small">{{ shop.warranty_note|linebreaksbr }}</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   {% if photos %}
   <div class="card no-print">

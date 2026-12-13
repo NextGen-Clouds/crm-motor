@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import services
+from . import activity, services
 from .forms_settings import (
     PLACEHOLDER_LABELS, ROLE_OWNER, SMS_FIELDS, BikeBrandFormSet, BikeModelFormSet, CustomerEditForm,
     ExpenseCategoryFormSet, MotorcycleFormSet, PasswordResetByOwnerForm, ServiceFormSet, ShopInfoForm,
@@ -27,8 +27,11 @@ from .permissions import owner_required
 from .version import app_version
 
 
-def _saved(request, text="ذخیره شد."):
+def _saved(request, text="ذخیره شد.", log=None, area=activity.SETTINGS):
+    """پیام «ذخیره شد» + یک ردیف در گزارش کارها."""
     messages.success(request, text)
+    if log:
+        activity.record(request, area, log)
 
 
 @owner_required
@@ -66,7 +69,8 @@ def settings_shop(request):
     form = ShopInfoForm(request.POST or None, instance=shop)
     if request.method == "POST" and form.is_valid():
         form.save()
-        _saved(request)
+        _saved(request, log="تنظیمات «اطلاعات مغازه» عوض شد: " + "، ".join(
+            str(form.fields[f].label) for f in form.changed_data) if form.changed_data else None)
         return redirect("crm:settings_shop")
     return render(request, "crm/settings/shop.html", {"form": form})
 
@@ -77,7 +81,7 @@ def settings_sms(request):
     form = SmsSettingsForm(request.POST or None, instance=shop)
     if request.method == "POST" and form.is_valid():
         form.save()
-        _saved(request, "متن پیامک‌ها ذخیره شد.")
+        _saved(request, "متن پیامک‌ها ذخیره شد.", log="متن پیامک‌ها ویرایش شد" if form.changed_data else None)
         return redirect("crm:settings_sms")
     sample = {
         "name": "علی", "service": "تعویض روغن موتور", "bike": "هوندا کلیک ۱۶۰", "code": "۴۸۲", "shop": shop.name,
@@ -92,13 +96,14 @@ def settings_sms(request):
     return render(request, "crm/settings/sms.html", {"form": form, "blocks": blocks, "sample": sample})
 
 
-def _formset_page(request, formset_class, queryset, template, success, extra_ctx=None):
+def _formset_page(request, formset_class, queryset, template, success, extra_ctx=None, log=None):
     formset = formset_class(request.POST or None, queryset=queryset)
     if request.method == "POST":
         if formset.is_valid():
             with transaction.atomic():
-                formset.save()  # فقط ردیف‌های تغییرکرده؛ ردیف خالی آخر نادیده گرفته می‌شود
-            _saved(request, success)
+                saved = formset.save()  # فقط ردیف‌های تغییرکرده؛ ردیف خالی آخر نادیده گرفته می‌شود
+            names = "، ".join(str(obj) for obj in saved[:8])
+            _saved(request, success, log=f"{log}: {names}" if log and saved else None)
             return redirect(request.path)
         messages.error(request, "بعضی ردیف‌ها خطا دارند؛ قرمزها را درست کنید.")
     ctx = {"formset": formset}
@@ -109,19 +114,21 @@ def _formset_page(request, formset_class, queryset, template, success, extra_ctx
 @owner_required
 def settings_services(request):
     return _formset_page(request, ServiceFormSet, ServiceType.objects.all(), "crm/settings/services.html",
-                         "تعرفه‌ها ذخیره شد.")
+                         "تعرفه‌ها ذخیره شد.", log="تعرفه اجرت ویرایش شد")
 
 
 @owner_required
 def settings_technicians(request):
     return _formset_page(request, TechnicianFormSet, Technician.objects.order_by("-is_active", "name"),
-                         "crm/settings/technicians.html", "تعمیرکاران ذخیره شد.")
+                         "crm/settings/technicians.html", "تعمیرکاران ذخیره شد.",
+                         log="تعمیرکاران / پورسانت ویرایش شد")
 
 
 @owner_required
 def settings_expense_categories(request):
     return _formset_page(request, ExpenseCategoryFormSet, ExpenseCategory.objects.all(),
-                         "crm/settings/expense_categories.html", "دسته‌ها ذخیره شد.")
+                         "crm/settings/expense_categories.html", "دسته‌ها ذخیره شد.",
+                         log="دسته‌های هزینه ویرایش شد")
 
 
 @owner_required
@@ -158,7 +165,8 @@ def settings_users(request):
     form = UserCreateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
-        _saved(request, f"کاربر «{user.username}» ساخته شد. نام کاربری و رمز را به او بدهید.")
+        _saved(request, f"کاربر «{user.username}» ساخته شد. نام کاربری و رمز را به او بدهید.",
+               log=f"کاربر جدید «{user.username}» ({'مدیر' if user.is_staff else 'شاگرد'})")
         return redirect("crm:settings_users")
     users = User.objects.order_by("-is_active", "-is_staff", "username")
     return render(request, "crm/settings/users.html", {"form": form, "users": users})
@@ -175,15 +183,17 @@ def settings_user_action(request, pk):
     if action in (ROLE_OWNER, "worker"):
         target.is_staff = action == ROLE_OWNER
         target.save(update_fields=["is_staff"])
-        _saved(request, f"دسترسی «{target.username}» عوض شد.")
+        _saved(request, f"دسترسی «{target.username}» عوض شد.",
+               log=f"دسترسی «{target.username}»: {'مدیر' if target.is_staff else 'شاگرد'}")
     elif action == "deactivate":
         target.is_active = False
         target.save(update_fields=["is_active"])
-        _saved(request, f"حساب «{target.username}» غیرفعال شد و دیگر نمی‌تواند وارد شود.")
+        _saved(request, f"حساب «{target.username}» غیرفعال شد و دیگر نمی‌تواند وارد شود.",
+               log=f"حساب «{target.username}» غیرفعال شد")
     elif action == "activate":
         target.is_active = True
         target.save(update_fields=["is_active"])
-        _saved(request, f"حساب «{target.username}» فعال شد.")
+        _saved(request, f"حساب «{target.username}» فعال شد.", log=f"حساب «{target.username}» فعال شد")
     elif action == "password":
         form = PasswordResetByOwnerForm(target, request.POST)
         if form.is_valid():
@@ -191,7 +201,7 @@ def settings_user_action(request, pk):
             target.save(update_fields=["password"])
             if target == request.user:
                 update_session_auth_hash(request, target)
-            _saved(request, f"رمز «{target.username}» عوض شد.")
+            _saved(request, f"رمز «{target.username}» عوض شد.", log=f"رمز «{target.username}» را مدیر عوض کرد")
         else:
             messages.error(request, "رمز قبول نشد: " + "؛ ".join(form.errors.get("password", [])))
     return redirect("crm:settings_users")
@@ -204,7 +214,7 @@ def settings_password(request):
     if request.method == "POST" and form.is_valid():
         user = form.save()
         update_session_auth_hash(request, user)
-        _saved(request, "رمز عبور شما عوض شد.")
+        _saved(request, "رمز عبور شما عوض شد.", log="رمز خودش را عوض کرد", area=activity.LOGIN)
         return redirect("crm:dashboard")
     return render(request, "crm/settings/password.html", {"form": form})
 
@@ -224,7 +234,8 @@ def settings_backup(request):
     src.close()
     dst.close()
     handle = open(path, "rb")
-    os.unlink(path)  # فایل تا وقتی باز است خوانده می‌شود
+    os.unlink(path)
+    activity.record(request, activity.SETTINGS, "نسخه پشتیبان (بکاپ) کامل دانلود شد")  # فایل تا وقتی باز است خوانده می‌شود
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     return FileResponse(handle, as_attachment=True, filename=f"piston-backup-{stamp}.sqlite3")
 
@@ -238,7 +249,9 @@ def customer_edit(request, pk):
         with transaction.atomic():
             form.save()
             bikes.save()
-        _saved(request)
+        changed = form.changed_data or any(f.has_changed() for f in bikes.forms)
+        _saved(request, log=f"ویرایش اطلاعات مشتری «{customer.full_name or customer.phone}»" if changed else None,
+               area=activity.JOB)
         return redirect("crm:customer_detail", pk=pk)
     return render(request, "crm/customer_edit.html", {
         "customer": customer, "form": form, "bikes": bikes, "catalog": services.bike_catalog(),

@@ -8,7 +8,7 @@
     <h1><span class="h-ico c-brand">{% icon "box" %}</span>{% if part %}ویرایش «{{ part.name }}»{% else %}قطعه جدید{% endif %}</h1>
   </div>
 </div>
-<form method="post" class="card">{% csrf_token %}
+<form method="post" class="card" enctype="multipart/form-data">{% csrf_token %}
   {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
   <div class="form-grid three">
     {% for f in form %}{% if f.name != "is_active" %}
@@ -19,6 +19,7 @@
     </div>
     {% endif %}{% endfor %}
   </div>
+  {% if not part %}<div style="margin-top:.8rem">{% include "crm/_photo_input.html" with label="عکس قطعه (اختیاری)" hint="برای شناختن راحت‌تر قطعه موقع فروش و انبارگردانی" %}</div>{% endif %}
   <datalist id="part-categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
   <label class="check" style="margin:1rem 0">{{ form.is_active }} {{ form.is_active.label }}</label>
   <button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button>

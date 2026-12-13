@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    ActivityLog, CashClosing,
     Appointment, BikeBrand, BikeModel, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
     Payment, PurchaseInvoice, PurchaseLine, Recommendation, Reminder, Sale, SaleLine, ServiceType,
     ShopSettings, StockMove, Supplier, SupplierPayment, Technician, Visit, VisitItem,
@@ -219,3 +220,28 @@ class BikeBrandAdmin(admin.ModelAdmin):
     list_editable = ("name_fa", "order", "is_active")
     search_fields = ("name", "name_fa", "models__name")
     inlines = [BikeModelInline]
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """گزارش‌ها فقط خواندنی‌اند؛ حتی از پنل فنی هم ویرایش یا حذف نمی‌شوند."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ActivityLog)
+class ActivityLogAdmin(ReadOnlyAdmin):
+    list_display = ("created_at", "username", "area", "text", "amount", "important")
+    list_filter = ("area", "important")
+    search_fields = ("text", "username")
+
+
+@admin.register(CashClosing)
+class CashClosingAdmin(ReadOnlyAdmin):
+    list_display = ("date", "expected", "counted", "username", "note")

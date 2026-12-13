@@ -4,7 +4,8 @@
 {% block content %}
 <div class="card">
   <div class="job-hero">
-    <span class="avatar lg c-brand" style="background:var(--brand-50);color:var(--brand-600)">{% icon "box" "lg" %}</span>
+    {% if part.photo %}<a href="{{ part.photo.url }}" target="_blank"><img class="thumb" style="width:64px;height:64px;border-radius:16px" src="{{ part.photo.url }}" alt=""></a>
+    {% else %}<span class="avatar lg c-brand" style="background:var(--brand-50);color:var(--brand-600)">{% icon "box" "lg" %}</span>{% endif %}
     <div class="grow">
       <div class="crumb"><a href="{% url 'crm:parts_list' %}">انبار</a>{% if part.category %}{% icon "chev-left" "sm" %}{{ part.category }}{% endif %}</div>
       <h1 style="margin:0">{{ part.name }}</h1>
@@ -51,6 +52,10 @@
       {% endfor %}
       <button class="btn secondary" type="submit">اصلاح موجودی</button>
     </form>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-violet">{% icon "camera" %}</span>عکس قطعه</h2></div>
+    {% include "crm/_record_photo.html" with obj=part kind="part" label="از قطعه یا جعبه‌اش عکس بگیرید" hint="شاگرد موقع فروش و انبارگردانی راحت‌تر پیدایش می‌کند." %}
   </div>
 </div>
 

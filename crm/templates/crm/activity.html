@@ -1,0 +1,68 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}چه کسی چه کرد{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1><span class="h-ico c-slate">{% icon "history" %}</span>چه کسی چه کرد</h1>
+    <div class="sub">همه کارهای مهم با نام کاربر و ساعت: پرداخت، تخفیف، حذف، انبار، تنظیمات و ورود. از داخل برنامه پاک نمی‌شود.</div>
+  </div>
+</div>
+
+{% if new_count %}
+<div class="note warn" style="margin-bottom:1rem">{% icon "alert" "sm" %} {{ new_count|fa }} کار حساس جدید از طرف شاگردها (ردیف‌های قرمز با نقطه).</div>
+{% endif %}
+
+<div class="card">
+  <form method="get" class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end">
+    <div class="field"><label for="f-area">بخش</label>
+      <select name="area" id="f-area" onchange="this.form.submit()">
+        <option value="">همه</option>
+        {% for v, label in areas %}<option value="{{ v }}" {% if v == area %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="f-user">کاربر</label>
+      <select name="user" id="f-user" onchange="this.form.submit()">
+        <option value="">همه</option>
+        {% for u in users %}<option value="{{ u.pk }}" {% if u.pk|stringformat:"s" == user_id %}selected{% endif %}>{{ u.get_username }}{% if not u.is_active %} (غیرفعال){% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <label class="check" style="align-self:center"><input type="checkbox" name="important" value="1" {% if important %}checked{% endif %} onchange="this.form.submit()"> فقط کارهای حساس</label>
+    {% if job %}<input type="hidden" name="job" value="{{ job }}"><a class="btn secondary sm" href="?">{% icon "x" "sm" %}فقط کار #{{ job|fa }} — همه را نشان بده</a>{% endif %}
+    <noscript><button class="btn secondary" type="submit">نمایش</button></noscript>
+  </form>
+</div>
+
+<div class="card flush">
+  {% if rows %}
+  <ul class="list pad">
+    {% for r in rows %}
+    <li class="row log-row {% if r.important %}important{% endif %}">
+      <span class="h-ico {% if r.important %}c-rose{% elif r.area == 'money' %}c-green{% elif r.area == 'stock' %}c-blue{% elif r.area == 'settings' %}c-slate{% elif r.area == 'login' %}c-teal{% else %}c-brand{% endif %}">{% if r.area == "money" %}{% icon "wallet" %}{% elif r.area == "stock" %}{% icon "box" %}{% elif r.area == "settings" %}{% icon "sliders" %}{% elif r.area == "login" %}{% icon "user" %}{% else %}{% icon "wrench" %}{% endif %}</span>
+      <div class="grow">
+        <div class="strong">{% if r.url %}<a href="{{ r.url }}" style="color:inherit">{{ r.text|fa }}</a>{% else %}{{ r.text|fa }}{% endif %}{% if r.is_new %}<span class="new-dot" title="جدید"></span>{% endif %}</div>
+        <div class="muted small">
+          {% if r.username %}{{ r.username }}{% elif r.area == "job" %}مشتری (از لینک خودش){% else %}—{% endif %}
+          {% if r.important %} · <span style="color:var(--rose)">حساس</span>{% endif %}
+        </div>
+      </div>
+      <div class="end">
+        {% if r.amount is not None %}<div class="strong money">{{ r.amount|money }}</div>{% endif %}
+        <div class="when">{{ r.created_at|jdate }} · {{ r.created_at|date:"H:i"|fa }}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icon "history" %}هنوز چیزی ثبت نشده{% if area or user_id or important or job %} (با این فیلتر){% endif %}.</div>
+  {% endif %}
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<div class="pagination">
+  {% if page.has_previous %}<a class="btn secondary sm" href="?{{ query }}&page={{ page.previous_page_number }}">جدیدتر</a>{% endif %}
+  <span class="muted">صفحه {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+  {% if page.has_next %}<a class="btn secondary sm" href="?{{ query }}&page={{ page.next_page_number }}">قدیمی‌تر</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

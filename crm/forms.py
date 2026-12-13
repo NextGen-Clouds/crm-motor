@@ -381,10 +381,11 @@ class PaymentForm(forms.ModelForm):
 class JobEditForm(forms.ModelForm):
     discount = FlexibleIntegerField(money=True, label="تخفیف (تومان)", required=False)
     km = FlexibleIntegerField(label="کیلومتر", required=False)
+    warranty_days = FlexibleIntegerField(label="گارانتی (روز)", required=False)
 
     class Meta:
         model = Visit
-        fields = ["complaint", "notes", "technician", "km", "discount"]
+        fields = ["complaint", "notes", "technician", "km", "discount", "warranty_days"]
         widgets = {
             "complaint": forms.Textarea(attrs={"rows": 2}),
             "notes": forms.Textarea(attrs={"rows": 3}),
@@ -397,6 +398,12 @@ class JobEditForm(forms.ModelForm):
 
     def clean_discount(self):
         return self.cleaned_data.get("discount") or 0
+
+    def clean_warranty_days(self):
+        days = self.cleaned_data.get("warranty_days")
+        if days is not None and not 0 <= days <= 3650:
+            raise forms.ValidationError("گارانتی باید بین ۰ تا ۳۶۵۰ روز باشد.")
+        return days
 
 
 class PartForm(forms.ModelForm):
@@ -413,10 +420,12 @@ class PartForm(forms.ModelForm):
         ]
         widgets = {"category": forms.TextInput(attrs={"list": "part-categories"})}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, owner=True, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             del self.fields["initial_stock"]
+        if not owner:
+            del self.fields["buy_price"]  # قیمت خرید فقط برای مدیر است
 
     def clean_buy_price(self):
         return self.cleaned_data.get("buy_price") or 0
@@ -575,6 +584,23 @@ class CashMoveForm(TodayInitialMixin, forms.ModelForm):
         if not amount or amount <= 0:
             raise forms.ValidationError("مبلغ باید بیشتر از صفر باشد.")
         return amount
+
+
+class CashClosingForm(forms.Form):
+    counted = FlexibleIntegerField(
+        money=True, label="پول داخل صندوق (شمرده‌شده، تومان)",
+        help_text="همه اسکناس‌ها و پول خرد داخل کشو را بشمارید. پول کارت‌خوان را حساب نکنید.",
+    )
+    note = forms.CharField(
+        label="توضیح (اختیاری)", max_length=150, required=False,
+        widget=forms.TextInput(attrs={"placeholder": "مثلاً: ۵۰ هزار تومان پول خرد به همسایه قرض داده شد"}),
+    )
+
+    def clean_counted(self):
+        counted = self.cleaned_data.get("counted")
+        if counted is None or counted < 0:
+            raise forms.ValidationError("مبلغ شمرده‌شده را وارد کنید (صفر هم قبول است).")
+        return counted
 
 
 class SupplierForm(forms.ModelForm):

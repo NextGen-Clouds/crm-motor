@@ -330,22 +330,22 @@ def monthly_report(start, end):
         .select_related("technician")
         .prefetch_related("lines")
     )
-    labor = parts = other = parts_cost = discount = 0
+    labor = parts = other = parts_cost = discount = warranty = 0
     cycle_days = []
     per_tech = {}
     for v in visits:
-        v_labor = v.labor_total
-        labor += v_labor
+        labor += v.labor_total
         parts += v.parts_total
         other += v._sum(JobLine.KIND_OTHER)
         discount += v.discount
+        warranty += v.warranty_waived
         parts_cost += int(sum(l.qty * l.unit_cost for l in v.lines.all() if l.kind == JobLine.KIND_PART))
         if v.delivered_at:
             cycle_days.append((timezone.localdate(v.delivered_at) - v.date).days)
         if v.technician_id:
             t = per_tech.setdefault(v.technician_id, {"tech": v.technician, "jobs": 0, "labor": 0})
             t["jobs"] += 1
-            t["labor"] += v_labor
+            t["labor"] += v.commission_labor
     for t in per_tech.values():
         t["commission"] = int(t["labor"] * t["tech"].commission_percent / 100)
     received = Payment.objects.filter(date__gte=start, date__lte=end).aggregate(s=Sum("amount"))["s"] or 0
@@ -357,7 +357,9 @@ def monthly_report(start, end):
         "parts": parts,
         "other": other,
         "discount": discount,
-        "revenue": labor + parts + other - discount,
+        "warranty": warranty,
+        "revenue": labor + parts + other - discount - warranty,
+        "comebacks": comeback_report(start, end, len(visits)),
         "parts_cost": parts_cost,
         "parts_profit": parts - parts_cost,
         "received": received,
@@ -367,6 +369,33 @@ def monthly_report(start, end):
         "receivable": sum(b for _, b in debtors()),
         "low_stock": len(low_stock_parts()),
         "technicians_exist": Technician.objects.exists(),
+    }
+
+
+def comeback_report(start, end, delivered_jobs):
+    """
+    برگشتی‌های گارانتی که در این دوره پذیرش شدند، به تفکیک تعمیرکارِ کار اصلی
+    (کسی که کار اول را انجام داد). درصد برگشتی معیار کیفیت کار است.
+    """
+    comebacks = list(
+        Visit.objects.filter(warranty_of__isnull=False, date__gte=start, date__lte=end)
+        .exclude(status=Visit.STATUS_CANCELLED)
+        .select_related("warranty_of__technician")
+        .prefetch_related("lines")
+    )
+    per_tech = {}
+    for c in comebacks:
+        tech = c.warranty_of.technician
+        row = per_tech.setdefault(tech.pk if tech else 0, {"tech": tech, "count": 0})
+        row["count"] += 1
+    cost = sum(
+        int(sum(l.qty * l.unit_cost for l in c.lines.all())) for c in comebacks if c.warranty_covered
+    )
+    return {
+        "count": len(comebacks),
+        "rate": round(100 * len(comebacks) / delivered_jobs) if delivered_jobs else None,
+        "cost": cost,
+        "per_tech": sorted(per_tech.values(), key=lambda r: -r["count"]),
     }
 
 

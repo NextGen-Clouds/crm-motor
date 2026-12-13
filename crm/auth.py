@@ -28,6 +28,16 @@ class ThrottledLoginView(LoginView):
         key = self._key()
         failures = cache.get(key, 0) + 1
         cache.set(key, failures, settings.LOGIN_LOCK_SECONDS)
+        if failures == settings.LOGIN_MAX_FAILURES:
+            from . import activity
+
+            username = (self.request.POST.get("username") or "")[:40]
+            activity.record(
+                self.request, activity.LOGIN,
+                f"{failures} بار رمز اشتباه با نام کاربری «{username}»؛ ورود از این دستگاه "
+                f"{settings.LOGIN_LOCK_SECONDS // 60} دقیقه قفل شد",
+                sensitive=True,
+            )
         return self.render_to_response(self.get_context_data(form=form, locked=failures >= settings.LOGIN_MAX_FAILURES))
 
     def form_valid(self, form):

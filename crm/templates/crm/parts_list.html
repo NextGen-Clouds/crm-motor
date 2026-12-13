@@ -34,8 +34,9 @@
     <tbody>
       {% for p in parts %}
       <tr {% if not p.is_active %}style="opacity:.5"{% endif %}>
-        <td><a class="strong" href="{% url 'crm:part_detail' p.pk %}">{{ p.name }}</a>
-          <div class="muted">{% if p.brand %}{{ p.brand }} · {% endif %}{{ p.fits }}{% if p.location %} · قفسه {{ p.location|fa }}{% endif %}</div></td>
+        <td><div class="row" style="justify-content:flex-start">{% if p.photo %}<img class="thumb" src="{{ p.photo.url }}" alt="" loading="lazy">{% endif %}<div>
+          <a class="strong" href="{% url 'crm:part_detail' p.pk %}">{{ p.name }}</a>
+          <div class="muted">{% if p.brand %}{{ p.brand }} · {% endif %}{{ p.fits }}{% if p.location %} · قفسه {{ p.location|fa }}{% endif %}</div></div></div></td>
         <td class="muted">{{ p.category|default:"—" }}</td>
         <td class="num">
           <span class="pill {% if p.stock <= 0 %}c-rose{% elif p.min_stock and p.stock <= p.min_stock %}c-amber{% else %}c-green{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>

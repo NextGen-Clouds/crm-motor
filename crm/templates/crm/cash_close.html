@@ -1,0 +1,106 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}بستن صندوق{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:money' %}">صندوق و بانک</a>{% icon "chev-left" "sm" %}بستن صندوق</div>
+    <h1><span class="h-ico c-violet">{% icon "lock" %}</span>بستن صندوق {{ today|jdate }}</h1>
+    <div class="sub">آخر روز پول داخل کشو را بشمارید و این‌جا بزنید. اگر کم یا زیاد بود، معلوم می‌شود و در دفتر ثبت می‌شود.</div>
+  </div>
+</div>
+
+{% if closed_today %}
+<div class="note" style="margin-bottom:1rem">{% icon "check-circle" "sm" %}
+  صندوق امروز ساعت {{ closed_today.created_at|date:"H:i"|fa }} بسته شد
+  {% if closed_today.difference == 0 %}و درست بود.{% elif closed_today.difference < 0 %}با <span class="money-out">{{ closed_today.difference|absval|money }} تومان کسری</span>.{% else %}با <span class="money-in">{{ closed_today.difference|money }} تومان اضافه</span>.{% endif %}
+  اگر بعد از آن پولی آمد یا رفت، دوباره ببندید.
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div>
+    <div class="card accent">
+      <div class="card-head"><h2><span class="h-ico c-violet">{% icon "cash" %}</span>الان در صندوق باید باشد</h2></div>
+      <div class="big-number money">{{ expected|money }} <small class="muted" style="font-size:1rem">تومان</small></div>
+      <ul class="pnl" style="margin-top:.6rem">
+        <li><span>مانده صندوق اول امروز</span><span>{{ opening|money }}</span></li>
+        <li><span>نقد ورودی امروز</span><span class="money-in">+{{ cash_in|money }}</span></li>
+        <li><span>نقد خروجی امروز</span><span class="money-out">−{{ cash_out|money }}</span></li>
+        {% if adjusted %}<li><span>{% if adjusted < 0 %}کسری{% else %}اضافه{% endif %} ثبت‌شده در بستن قبلی امروز</span><span class="{% if adjusted < 0 %}money-out{% else %}money-in{% endif %}">{{ adjusted|money }}</span></li>{% endif %}
+      </ul>
+      <form method="post" class="form-grid" style="margin-top:1rem" novalidate>{% csrf_token %}
+        <div class="field">
+          <label for="id_counted">{{ form.counted.label }}</label>{{ form.counted }}
+          <div class="help muted">{{ form.counted.help_text }}</div>
+          {% for e in form.counted.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+        </div>
+        <div class="note" id="close-diff" hidden></div>
+        <div class="field"><label for="id_note">{{ form.note.label }}</label>{{ form.note }}</div>
+        <button class="btn primary lg" type="submit">{% icon "lock" "sm" %}بستن صندوق</button>
+      </form>
+    </div>
+    <p class="muted">پول کارت‌خوان و کارت‌به‌کارت به بانک می‌رود و در این شمارش نیست. برای بردن پول صندوق به بانک، در
+      <a href="{% url 'crm:money' %}">صندوق و بانک</a> «واریز صندوق به بانک» بزنید.</p>
+  </div>
+
+  <div>
+    <div class="card flush">
+      <div class="card-head"><h2>گردش نقدی امروز</h2><span class="muted">{{ rows|length|fa }} مورد</span></div>
+      {% if rows %}
+      <ul class="list pad">
+        {% for e in rows %}
+        <li class="row">
+          <div class="grow"><div class="strong ellipsis">{% if e.url %}<a href="{{ e.url }}" style="color:inherit">{{ e.title|fa }}</a>{% else %}{{ e.title }}{% endif %}</div>{% if e.sub %}<div class="muted ellipsis">{{ e.sub|fa }}</div>{% endif %}</div>
+          <div class="{% if e.amount >= 0 %}money-in{% else %}money-out{% endif %}" dir="ltr">{% if e.amount >= 0 %}+{% else %}−{% endif %}{{ e.amount|absval|money }}</div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">{% icon "cash" %}امروز پول نقدی نیامده و نرفته.</div>{% endif %}
+    </div>
+
+    <div class="card flush">
+      <div class="card-head"><h2><span class="h-ico c-slate">{% icon "history" %}</span>بستن‌های قبلی</h2>
+        {% if shortage_30 %}<span class="pill c-rose">جمع کسری: {{ shortage_30|money }}</span>{% endif %}</div>
+      {% if closings %}
+      <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>روز</th><th class="num">طبق برنامه</th><th class="num">شمرده‌شده</th><th class="num">اختلاف</th><th>کاربر</th></tr></thead>
+        <tbody>
+          {% for c in closings %}
+          <tr>
+            <td>{{ c.date|jdate }} <span class="muted small">{{ c.created_at|date:"H:i"|fa }}</span>{% if c.note %}<div class="muted small">{{ c.note }}</div>{% endif %}</td>
+            <td class="num">{{ c.expected|money }}</td>
+            <td class="num">{{ c.counted|money }}</td>
+            <td class="num">{% if c.difference == 0 %}<span class="pill c-green">{% icon "check" %}درست</span>{% elif c.difference < 0 %}<span class="pill c-rose">کسری {{ c.difference|absval|money }}</span>{% else %}<span class="pill c-amber">اضافه {{ c.difference|money }}</span>{% endif %}</td>
+            <td class="muted">{{ c.username }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<div class="empty">{% icon "lock" %}هنوز صندوق بسته نشده. از امشب شروع کنید.</div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  /* همان لحظه تایپ، کسری یا اضافه را نشان می‌دهد */
+  var input = document.getElementById("id_counted"), box = document.getElementById("close-diff");
+  var expected = {{ expected }};
+  function num(v) { return Number(String(v).replace(/[۰-۹]/g, function (c) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(c); }).replace(/\D/g, "")); }
+  function fa(n) { return Math.abs(n).toLocaleString("fa-IR"); }
+  function show() {
+    if (!input.value.trim()) { box.hidden = true; return; }
+    var diff = num(input.value) - expected;
+    box.hidden = false;
+    box.className = "note" + (diff === 0 ? "" : " warn");
+    box.textContent = diff === 0 ? "✔ درست است؛ پول صندوق با برنامه یکی است."
+      : diff < 0 ? "کسری: " + fa(diff) + " تومان" : "اضافه: " + fa(diff) + " تومان";
+  }
+  input.addEventListener("input", show); show();
+})();
+</script>
+{% endblock %}
