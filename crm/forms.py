@@ -51,7 +51,7 @@ class FlexibleDecimalField(forms.CharField):
         value = super().to_python(value)
         if value in ("", None):
             return None
-        text = to_en_digits(value).replace("٫", ".").replace("/", ".").replace(",", "").strip()
+        text = to_en_digits(value).replace("٫", ".").replace("/", ".").replace(",", "").replace("\u066c", "").strip()
         try:
             number = Decimal(text)
         except InvalidOperation:
@@ -589,7 +589,7 @@ class SupplierPaymentForm(TodayInitialMixin, forms.ModelForm):
 
 
 def _decimal(text):
-    text = to_en_digits(text or "").replace("٫", ".").replace("/", ".").replace(",", "").strip()
+    text = to_en_digits(text or "").replace("٫", ".").replace("/", ".").replace(",", "").replace("\u066c", "").strip()
     if not text:
         return None
     try:

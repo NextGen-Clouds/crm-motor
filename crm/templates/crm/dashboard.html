@@ -46,7 +46,7 @@
   </a>
   <a class="tile c-amber" href="{% url 'crm:due_list' %}">
     <div class="top"><span class="label">یادآوری و پیگیری</span><span class="bubble">{% icon "bell" %}</span></div>
-    <div class="value">{{ pending|length|add:recos_due|fa }}</div>
+    <div class="value">{{ stats.pending|add:recos_due|fa }}</div>
   </a>
   {% endif %}
 </div>

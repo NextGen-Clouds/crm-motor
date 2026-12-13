@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import accounting, services, sms
-from .permissions import is_owner, owner_required
+from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
     RecommendationForm, StockAdjustForm, StockInForm,
@@ -251,7 +251,7 @@ def reminder_mark_sent(request, pk):
     if request.headers.get("x-requested-with") == "fetch":
         return JsonResponse({"ok": True})
     messages.success(request, "به‌عنوان «ارسال‌شده» ثبت شد.")
-    return redirect(request.POST.get("next") or "crm:due_list")
+    return redirect(safe_next(request, reverse("crm:due_list")))
 
 
 @login_required
@@ -335,8 +335,8 @@ def job_new(request):
         if form.is_valid():
             visit = form.save()
             if appt:
-                appt.status, appt.visit = Appointment.STATUS_ARRIVED, visit
-                appt.save(update_fields=["status", "visit"])
+                appt.status, appt.visit, appt.customer = Appointment.STATUS_ARRIVED, visit, visit.customer
+                appt.save(update_fields=["status", "visit", "customer"])
             messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.pk}")
             return redirect("crm:job_detail", pk=visit.pk)
     else:

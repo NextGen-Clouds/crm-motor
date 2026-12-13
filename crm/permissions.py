@@ -8,6 +8,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
+from django.utils.http import url_has_allowed_host_and_scheme
 
 
 def is_owner(user):
@@ -24,3 +25,11 @@ def owner_required(view):
         return view(request, *args, **kwargs)
 
     return wrapped
+
+
+def safe_next(request, default):
+    """آدرس next فقط اگر داخل همین سایت باشد."""
+    target = request.POST.get("next") or request.GET.get("next")
+    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
+        return target
+    return default

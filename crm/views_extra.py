@@ -14,6 +14,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
 from . import services
+from .permissions import is_owner, safe_next
 from .forms import AppointmentForm, RecommendationForm
 from .models import Appointment, JobPhoto, Recommendation, ShopSettings, Visit
 from .templatetags.crm_tags import jdate
@@ -123,7 +124,7 @@ def reco_update(request, pk):
         from django.http import JsonResponse
 
         return JsonResponse({"ok": True})
-    return redirect(request.POST.get("next") or reverse("crm:due_list"))
+    return redirect(safe_next(request, reverse("crm:due_list")))
 
 
 # ---------------------------------------------------------------------------
@@ -196,6 +197,8 @@ def appointment_status(request, pk):
 def search(request):
     q = request.GET.get("q", "").strip()
     results = services.search_all(q) if q else {}
+    if results and not is_owner(request.user):
+        results["suppliers"] = []
     total = sum(len(v) for v in results.values())
     if total == 1:
         if results["customers"]:

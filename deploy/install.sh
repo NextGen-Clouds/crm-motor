@@ -102,7 +102,9 @@ SMS_SENDER=
 EOF
   ok "فایل .env با کلید تصادفی ساخته شد"
 fi
-set_env DJANGO_ALLOWED_HOSTS "$HOST"
+HOSTS="$HOST"
+if [ "$IS_IP" = 0 ] && getent hosts "www.$HOST" >/dev/null; then HOSTS="$HOST,www.$HOST"; fi
+set_env DJANGO_ALLOWED_HOSTS "$HOSTS"
 if [ "$IS_IP" = 1 ]; then
   set_env DJANGO_HTTPS 0
   set_env DJANGO_CSRF_TRUSTED_ORIGINS "http://$HOST"
@@ -130,7 +132,7 @@ cp "$APP/deploy/motor-crm.service" /etc/systemd/system/motor-crm.service
 systemctl daemon-reload
 systemctl enable -q motor-crm
 systemctl restart motor-crm
-sed "s|^\(\s*server_name\).*|\1 $HOST;|" "$APP/deploy/nginx.conf" > /etc/nginx/sites-available/motor-crm
+sed "s|^\(\s*server_name\).*|\1 ${HOSTS//,/ };|" "$APP/deploy/nginx.conf" > /etc/nginx/sites-available/motor-crm
 ln -sf /etc/nginx/sites-available/motor-crm /etc/nginx/sites-enabled/motor-crm
 [ -L /etc/nginx/sites-enabled/default ] && rm -f /etc/nginx/sites-enabled/default
 nginx -t -q || fail "تنظیمات nginx خطا دارد."
@@ -139,10 +141,10 @@ systemctl reload nginx
 SCHEME=http
 if [ "$IS_IP" = 0 ]; then
   apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
-  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall -d "$HOST" >/dev/null 2>&1; then
+  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall -d "$HOST" $([ "$HOSTS" != "$HOST" ] && echo "-d www.$HOST") >/dev/null 2>&1; then
     SCHEME=https
     set_env DJANGO_HTTPS 1
-    set_env DJANGO_CSRF_TRUSTED_ORIGINS "https://$HOST"
+    set_env DJANGO_CSRF_TRUSTED_ORIGINS "$(echo "$HOSTS" | sed 's|[^,]*|https://&|g')"
     ok "گواهی HTTPS گرفته شد"
   else
     set_env DJANGO_HTTPS 0

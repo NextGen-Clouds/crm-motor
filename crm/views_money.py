@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import accounting, services
-from .permissions import is_owner, owner_required
+from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     CashMoveForm, ExpenseForm, PurchaseForm, SaleForm, SupplierForm, SupplierPaymentForm,
     TechnicianPayoutForm,
@@ -107,7 +107,7 @@ def expenses(request):
 def expense_delete(request, pk):
     get_object_or_404(Expense, pk=pk).delete()
     messages.success(request, "هزینه حذف شد.")
-    return redirect(request.POST.get("next") or "crm:expenses")
+    return redirect(safe_next(request, reverse("crm:expenses")))
 
 
 # ---------------------------------------------------------------------------

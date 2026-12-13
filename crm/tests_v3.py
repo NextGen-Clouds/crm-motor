@@ -406,3 +406,18 @@ class LaunchSafetyTests(Base):
             self.assertTrue(cfg.SESSION_COOKIE_SECURE)
             self.assertTrue(cfg.SECURE_SSL_REDIRECT)
         importlib.reload(cfg)
+
+
+class ReviewFixTests(Base):
+    def test_next_redirect_stays_on_site(self):
+        visit = self.job()
+        reco = Recommendation.objects.create(visit=visit, motorcycle=self.bike, description="x")
+        resp = self.client.post(reverse("crm:reco_update", args=[reco.pk]), {"action": "done", "next": "https://evil.example/"})
+        self.assertRedirects(resp, reverse("crm:due_list"))
+
+    def test_persian_thousands_separator_in_quantity(self):
+        self.client.post(reverse("crm:purchase_new"), {
+            "date": self.jtoday, "account": "cash",
+            "line_part": [self.part.pk], "line_desc": [""], "line_qty": ["۱٬۲۰۰"], "line_price": ["۱۰"],
+        })
+        self.assertEqual(stock(self.part), 1200)

@@ -7,3 +7,4 @@ staticfiles/
 backups/
 *.zip
 media/
+cache/

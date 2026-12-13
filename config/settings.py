@@ -146,6 +146,14 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = HTTPS and env_bool("DJANGO_SSL_REDIRECT", True)
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
+# کش مشترک بین workerهای gunicorn (برای قفل ورود). کنار دیتابیس نگه داشته می‌شود.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": str(DATABASES["default"]["NAME"].parent / "cache"),
+    }
+}
+
 # قفل ورود: بعد از این تعداد رمز اشتباه از یک IP، ورود تا چند دقیقه بسته می‌شود
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 15 * 60
