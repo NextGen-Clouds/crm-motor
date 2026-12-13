@@ -2,29 +2,31 @@
 {% load crm_tags %}
 {% block title %}بدهکاران{% endblock %}
 {% block content %}
-<h1>بدهکاران</h1>
-<div class="stats">
-  <div class="stat accent"><div class="label">جمع طلب از مشتریان</div><div class="value" style="font-size:1.2rem">{{ total|money }} ت</div></div>
-  <div class="stat"><div class="label">تعداد بدهکار</div><div class="value">{{ rows|length|fa }}</div></div>
+<div class="page-head">
+  <div><h1><span class="h-ico c-rose">{% icon "card" %}</span>بدهکاران</h1><div class="sub">بدهی = جمع کارهای «تحویل‌شده» منهای پرداخت‌ها. برای ثبت پرداخت، کارت کار همان مشتری را باز کنید.</div></div>
 </div>
-<div class="card">
+<div class="tiles three">
+  <div class="tile c-rose hl"><span class="label">جمع طلب از مشتریان</span><span class="value money">{{ total|money }} <small>تومان</small></span></div>
+  <div class="tile c-slate"><span class="label">تعداد بدهکار</span><span class="value">{{ rows|length|fa }}</span></div>
+</div>
+<div class="card flush">
   {% if rows %}
-  <ul class="list">
-    {% for r in rows %}
+  <ul class="list pad">
+    {% for r in rows %}{% with c=r.customer %}
     <li class="row">
+      <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
       <div class="grow">
-        <a class="strong" href="{% url 'crm:customer_detail' r.customer.pk %}">{{ r.customer.full_name|default:r.customer.phone|fa }}</a>
-        <div class="muted" dir="ltr" style="text-align:right">{{ r.customer.phone|fa }}</div>
+        <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
+        <div class="muted" dir="ltr" style="text-align:right">{{ c.phone|fa }}</div>
       </div>
-      <div class="strong">{{ r.balance|money }} <span class="muted">ت</span></div>
+      <div class="money-out">{{ r.balance|money }} <span class="muted">ت</span></div>
       <div class="actions">
-        <a class="btn secondary small" href="tel:{{ r.customer.phone }}">📞</a>
-        <a class="btn small" href="{% sms_link r.customer.phone r.sms %}">✉️ یادآوری</a>
+        <a class="btn secondary icon sm" href="tel:{{ c.phone }}" title="تماس">{% icon "phone" "sm" %}</a>
+        <a class="btn soft sm" href="{% sms_link c.phone r.sms %}">{% icon "send" "sm" %}یادآوری</a>
       </div>
     </li>
-    {% endfor %}
+    {% endwith %}{% endfor %}
   </ul>
-  {% else %}<div class="empty">هیچ مشتری بدهکاری نیست. 👌</div>{% endif %}
+  {% else %}<div class="empty">{% icon "check-circle" %}هیچ مشتری بدهکاری نیست. 👌</div>{% endif %}
 </div>
-<p class="muted">بدهی = جمع کارهای «تحویل‌شده» منهای پرداخت‌ها. برای ثبت پرداخت، کارت کار همان مشتری را باز کنید.</p>
 {% endblock %}

@@ -9,26 +9,37 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from crm.models import (
-    Customer, JobLine, Motorcycle, Part, Payment, ServiceType, StockMove, Technician, Visit,
+    Appointment, CashMove, Customer, Expense, ExpenseCategory, JobLine, Motorcycle, Part, Payment,
+    PurchaseInvoice, PurchaseLine, Recommendation, Sale, SaleLine, ServiceType, ShopSettings,
+    StockMove, Supplier, SupplierPayment, Technician, Visit,
 )
 
 NAMES = [
     ("علی", "رضایی"), ("محمد", "کریمی"), ("حسین", "احمدی"), ("مهدی", "موسوی"),
     ("رضا", "حسینی"), ("امیر", "جعفری"), ("سعید", "نوری"), ("مجید", "صادقی"),
     ("جواد", "رحیمی"), ("حمید", "کاظمی"), ("وحید", "قاسمی"), ("یاسر", "عباسی"),
+    ("بهزاد", "مرادی"), ("کامران", "شریفی"), ("نیما", "زارعی"), ("پویا", "یوسفی"),
+    ("سجاد", "اکبری"), ("میلاد", "باقری"), ("عرفان", "سلیمانی"), ("آرش", "نجفی"),
 ]
 MODELS = ["هوندا ۱۲۵", "هوندا CG ۱۵۰", "باجاج پالس ۱۸۰", "کویر ۲۰۰", "یاماها", "تریل ۲۵۰"]
 PRICES = {
-    "تعویض روغن موتور": 150000, "روغن‌کاری و تنظیم زنجیر": 80000, "لنت ترمز": 120000,
-    "شمع": 60000, "سرویس فیلتر هوا": 70000, "تنظیم سوپاپ": 250000, "سرویس کاربراتور": 300000,
+    "تعویض روغن موتور": 250000, "روغن‌کاری و تنظیم زنجیر": 150000, "لنت ترمز": 200000,
+    "شمع": 100000, "سرویس فیلتر هوا": 120000, "تنظیم سوپاپ": 450000, "سرویس کاربراتور": 550000,
 }
 PARTS = [
-    ("روغن موتور ۱ لیتری", "همه", "عدد", 320000, 400000, 3),
-    ("لنت ترمز جلو", "هوندا ۱۲۵", "دست", 180000, 260000, 2),
-    ("شمع", "هوندا / باجاج", "عدد", 90000, 140000, 3),
-    ("زنجیر و دنده", "هوندا ۱۲۵", "دست", 1400000, 1900000, 1),
-    ("فیلتر هوا", "باجاج پالس", "عدد", 150000, 220000, 2),
+    # name, fits, unit, buy, sell, min, category, brand, code
+    ("روغن موتور ۱ لیتری", "همه", "عدد", 320000, 400000, 6, "روغن و روانکار", "بهران", "1001"),
+    ("روغن موتور ۱ لیتری ۲۰W50", "همه", "عدد", 380000, 470000, 4, "روغن و روانکار", "اسپیدی", "1002"),
+    ("لنت ترمز جلو", "هوندا ۱۲۵", "دست", 180000, 260000, 2, "ترمز", "فرودو", "2001"),
+    ("لنت ترمز عقب", "هوندا ۱۲۵", "دست", 150000, 220000, 2, "ترمز", "فرودو", "2002"),
+    ("شمع", "هوندا / باجاج", "عدد", 90000, 140000, 4, "برق و باتری", "NGK", "3001"),
+    ("باتری ۱۲ ولت ۵ آمپر", "هوندا ۱۲۵", "عدد", 1100000, 1450000, 1, "برق و باتری", "صبا", "3002"),
+    ("زنجیر و دنده", "هوندا ۱۲۵", "دست", 1400000, 1900000, 1, "زنجیر و دنده", "KMC", "4001"),
+    ("فیلتر هوا", "باجاج پالس", "عدد", 150000, 220000, 2, "فیلتر", "", "5001"),
+    ("سیم کلاچ", "هوندا ۱۲۵", "عدد", 85000, 130000, 2, "کلاچ و گیربکس", "", "6001"),
+    ("تیوپ عقب ۱۸", "همه", "عدد", 160000, 230000, 2, "لاستیک و تیوپ", "کویر", "7001"),
 ]
+SUPPLIERS = [("لوازم یدکی برادران رضایی", "02133912345"), ("بنکداری موتور امین", "02155667788"), ("روغن‌فروشی سپهر", "09121112222")]
 COMPLAINTS = ["صدای زنجیر می‌آید", "دیر روشن می‌شود", "ترمز جلو ضعیف است", "سرویس کامل", "دود می‌کند"]
 
 
@@ -46,14 +57,34 @@ class Command(BaseCommand):
             Technician.objects.get_or_create(name="رضا (شاگرد)", defaults={"commission_percent": 20})[0],
             Technician.objects.get_or_create(name="جاوید", defaults={"commission_percent": 0})[0],
         ]
+        shop = ShopSettings.load()
+        shop.phone, shop.address = "021-33445566", "تهران، خیابان امام خمینی، پلاک ۱۲"
+        shop.card_number, shop.card_owner = "6037-9911-2233-4455", "جاوید"
+        shop.opening_cash, shop.opening_bank = 2500000, 45000000
+        shop.save()
+        suppliers = [Supplier.objects.get_or_create(name=n, defaults={"phone": ph})[0] for n, ph in SUPPLIERS]
         parts = []
-        for name, fits, unit, buy, sell, min_stock in PARTS:
+        for name, fits, unit, buy, sell, min_stock, cat, brand, code in PARTS:
             part, created = Part.objects.get_or_create(
-                name=name, defaults=dict(fits=fits, unit=unit, buy_price=buy, sell_price=sell, min_stock=min_stock),
+                name=name, defaults=dict(
+                    fits=fits, unit=unit, buy_price=buy, sell_price=sell, min_stock=min_stock,
+                    category=cat, brand=brand, code=code, location=f"{rnd.choice('ABC')}{rnd.randint(1, 6)}",
+                ),
             )
             if created:
-                StockMove.objects.create(part=part, qty=rnd.randint(1, 12), kind="purchase", unit_cost=buy, note="موجودی اولیه")
+                StockMove.objects.create(part=part, qty=rnd.randint(0, 3), kind="purchase", unit_cost=buy, note="موجودی اولیه")
             parts.append(part)
+        # فاکتورهای خرید از فروشنده‌ها
+        for i in range(5):
+            supplier = suppliers[i % len(suppliers)]
+            date = today - datetime.timedelta(days=rnd.randint(3, 50))
+            inv = PurchaseInvoice.objects.create(supplier=supplier, date=date, number=str(rnd.randint(1000, 9999)))
+            for part in rnd.sample(parts, rnd.randint(2, 4)):
+                PurchaseLine.objects.create(invoice=inv, part=part, qty=rnd.randint(2, 8), unit_cost=part.buy_price)
+            if rnd.random() < 0.6:
+                SupplierPayment.objects.create(supplier=supplier, invoice=inv, date=date, amount=inv.total, account="bank")
+            else:
+                SupplierPayment.objects.create(supplier=supplier, invoice=inv, date=date, amount=inv.total // 2, account="cash")
 
         for i, (first, last) in enumerate(NAMES):
             customer, _ = Customer.objects.get_or_create(
@@ -93,6 +124,47 @@ class Command(BaseCommand):
             )
             if status != "received":
                 self._lines(visit, set(rnd.sample(services, 2)), rnd, parts)
+
+        # فروش مستقیم پشت پیشخوان
+        for _ in range(9):
+            date = today - datetime.timedelta(days=rnd.randint(0, 20))
+            sale = Sale.objects.create(date=date, method=rnd.choice(["cash", "pos", "transfer"]))
+            for part in rnd.sample(parts[:6], rnd.randint(1, 2)):
+                SaleLine.objects.create(sale=sale, part=part, description=part.name, qty=rnd.randint(1, 2),
+                                        unit_price=part.sell_price, unit_cost=part.buy_price)
+
+        # هزینه‌ها
+        cats = {c.name: c for c in ExpenseCategory.objects.all()}
+        month_start = today - datetime.timedelta(days=today.day - 1 if today.day > 1 else 0)
+        for name, amount, acc in [
+            ("اجاره", 6000000, "bank"), ("قبض‌ها (آب، برق، گاز، تلفن)", 1200000, "bank"),
+            ("مواد مصرفی (گریس، اسپری، دستمال)", 450000, "cash"), ("پذیرایی و نظافت", 200000, "cash"),
+            ("ابزار و تجهیزات", 900000, "cash"),
+        ]:
+            if name in cats:
+                Expense.objects.create(category=cats[name], amount=amount, account=acc,
+                                       date=today - datetime.timedelta(days=rnd.randint(0, 12)))
+        if "حقوق و پورسانت تعمیرکار" in cats:
+            Expense.objects.create(category=cats["حقوق و پورسانت تعمیرکار"], technician=techs[0], amount=1000000,
+                                   account="cash", note="مساعده", date=today - datetime.timedelta(days=6))
+        CashMove.objects.create(kind="to_bank", amount=5000000, date=today - datetime.timedelta(days=4), note="واریز فروش هفته")
+
+        # کار پیشنهادی و نوبت
+        delivered = list(Visit.objects.filter(status=Visit.STATUS_DELIVERED)[:4])
+        for visit, (desc, est, days) in zip(delivered, [
+            ("لنت عقب نصفه است، تا ماه بعد عوض شود", 380000, -2), ("زنجیر کشیده شده", 1900000, 0),
+            ("لاستیک جلو ترک دارد", 1200000, 5), ("سرویس کاربراتور", 300000, 20),
+        ]):
+            Recommendation.objects.create(visit=visit, motorcycle=visit.motorcycle, description=desc, estimate=est,
+                                          follow_up=today + datetime.timedelta(days=days))
+        customers = list(Customer.objects.all()[:5])
+        for i, (hour, service) in enumerate([(9, "تعویض روغن"), (10, "صدای موتور"), (11, "سرویس کامل"), (16, "ترمز"), (17, "تعویض زنجیر")]):
+            c = customers[i % len(customers)]
+            bike = c.motorcycles.first()
+            Appointment.objects.create(
+                date=today + datetime.timedelta(days=i // 2), time=datetime.time(hour, 30 if i % 2 else 0),
+                customer=c, name=c.full_name, phone=c.phone, bike=bike.model if bike else "", service=service,
+            )
         self.stdout.write(self.style.SUCCESS("demo data created"))
 
     @staticmethod

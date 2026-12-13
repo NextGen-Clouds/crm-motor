@@ -3,33 +3,45 @@
 {% block title %}{{ part.name }}{% endblock %}
 {% block content %}
 <div class="card">
-  <div class="card-head">
-    <div>
+  <div class="job-hero">
+    <span class="avatar lg c-brand" style="background:var(--brand-50);color:var(--brand-600)">{% icon "box" "lg" %}</span>
+    <div class="grow">
+      <div class="crumb"><a href="{% url 'crm:parts_list' %}">انبار</a>{% if part.category %}{% icon "chev-left" "sm" %}{{ part.category }}{% endif %}</div>
       <h1 style="margin:0">{{ part.name }}</h1>
-      <div class="muted">{% if part.code %}کد {{ part.code }} – {% endif %}{{ part.fits }}</div>
+      <div class="muted">{% if part.brand %}{{ part.brand }} · {% endif %}{% if part.code %}کد {{ part.code }} · {% endif %}{{ part.fits }}{% if part.location %} · قفسه {{ part.location|fa }}{% endif %}</div>
     </div>
-    <a class="btn secondary small" href="{% url 'crm:part_edit' part.pk %}">ویرایش</a>
-  </div>
-  <div class="stats" style="margin:0">
-    <div class="stat {% if part.stock <= 0 %}accent{% endif %}"><div class="label">موجودی</div><div class="value">{{ part.stock|qty }} <span class="muted" style="font-size:.9rem">{{ part.unit }}</span></div></div>
-    <div class="stat"><div class="label">قیمت خرید</div><div class="value" style="font-size:1.1rem">{{ part.buy_price|money }}</div></div>
-    <div class="stat"><div class="label">قیمت فروش</div><div class="value" style="font-size:1.1rem">{{ part.sell_price|money }}</div></div>
-    <div class="stat"><div class="label">حداقل موجودی</div><div class="value" style="font-size:1.1rem">{{ part.min_stock|qty }}</div></div>
+    <div class="actions">
+      <a class="btn secondary sm" href="{% url 'crm:sale_new' %}?part={{ part.pk }}">{% icon "store" "sm" %}فروش</a>
+      <a class="btn secondary sm" href="{% url 'crm:part_edit' part.pk %}">{% icon "edit" "sm" %}ویرایش</a>
+    </div>
   </div>
 </div>
+<div class="tiles">
+  <div class="tile {% if part.stock <= 0 %}c-rose hl{% elif part.min_stock and part.stock <= part.min_stock %}c-amber hl{% else %}c-green{% endif %}"><span class="label">موجودی</span><span class="value">{{ part.stock|qty }} <small>{{ part.unit }}</small></span></div>
+  <div class="tile c-slate"><span class="label">قیمت خرید</span><span class="value money">{{ part.buy_price|money }}</span></div>
+  <div class="tile c-brand"><span class="label">قیمت فروش</span><span class="value money">{{ part.sell_price|money }}</span></div>
+  <div class="tile c-blue"><span class="label">حداقل موجودی</span><span class="value">{{ part.min_stock|qty }}</span></div>
+</div>
 
-<div class="grid-2">
+<div class="grid-2 even">
   <div class="card">
-    <h2>ثبت خرید (ورود به انبار)</h2>
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "truck" %}</span>ثبت خرید (ورود به انبار)</h2></div>
     <form method="post" class="form-grid">{% csrf_token %}
-      {% for f in in_form %}
-      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
-      {% endfor %}
-      <button class="btn ok" type="submit">ثبت خرید</button>
+      <div class="form-grid two">
+        <div class="field {% if in_form.qty.errors %}has-error{% endif %}"><label for="id_in-qty">{{ in_form.qty.label }}</label>{{ in_form.qty }}{% for e in in_form.qty.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+        <div class="field"><label for="id_in-unit_cost">{{ in_form.unit_cost.label }}</label>{{ in_form.unit_cost }}</div>
+      </div>
+      <div class="field"><label for="id_in-supplier">{{ in_form.supplier.label }}</label>{{ in_form.supplier }}</div>
+      <div class="form-grid two">
+        <label class="check">{{ in_form.paid_now }} {{ in_form.paid_now.label }}</label>
+        <div class="field">{{ in_form.account }}</div>
+      </div>
+      <button class="btn ok" type="submit">{% icon "check" "sm" %}ثبت خرید</button>
+      <div class="help muted">برای خرید چند قطعه با هم: <a href="{% url 'crm:purchase_new' %}?part={{ part.pk }}">فاکتور خرید</a></div>
     </form>
   </div>
   <div class="card">
-    <h2>شمارش انبار</h2>
+    <div class="card-head"><h2><span class="h-ico c-blue">{% icon "list" %}</span>شمارش انبار</h2></div>
     <p class="muted">اگر موجودی واقعی با عدد بالا فرق دارد، عدد شمارش‌شده را بزنید.</p>
     <form method="post" class="form-grid">{% csrf_token %}
       {% for f in adjust_form %}
@@ -41,21 +53,25 @@
 </div>
 
 <div class="card">
-  <h2>گردش قطعه</h2>
+  <div class="card-head"><h2><span class="h-ico c-violet">{% icon "swap" %}</span>گردش قطعه</h2></div>
   {% if moves %}
-  <table class="lines">
-    <thead><tr><th>تاریخ</th><th>نوع</th><th class="num">تعداد</th><th>توضیح</th></tr></thead>
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr><th>تاریخ</th><th>نوع</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th>توضیح</th></tr></thead>
     <tbody>
       {% for m in moves %}
       <tr>
         <td>{{ m.created_at|jdate }}</td>
-        <td>{{ m.get_kind_display }}</td>
-        <td class="num" dir="ltr">{{ m.qty|qty }}</td>
-        <td>{% if m.line %}<a href="{% url 'crm:job_detail' m.line.visit_id %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
+        <td><span class="pill {% if m.kind == 'purchase' %}c-teal{% elif m.kind == 'job' %}c-brand{% elif m.kind == 'sale' %}c-violet{% else %}c-gray{% endif %}">{{ m.get_kind_display }}</span></td>
+        <td class="num {% if m.qty < 0 %}money-out{% else %}money-in{% endif %}" dir="ltr">{{ m.qty|qty }}</td>
+        <td class="num">{{ m.unit_cost|money }}</td>
+        <td>{% if m.line %}<a href="{% url 'crm:job_detail' m.line.visit_id %}">{{ m.note }}</a>{% elif m.purchase_line %}<a href="{% url 'crm:purchase_detail' m.purchase_line.invoice_id %}">{{ m.note }}</a>{% elif m.sale_line %}<a href="{% url 'crm:sale_detail' m.sale_line.sale_id %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}<div class="empty">گردشی ثبت نشده.</div>{% endif %}
+  <form method="post" action="{% url 'crm:part_delete' part.pk %}" style="margin-top:.8rem;text-align:left">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این قطعه حذف شود؟')">{% icon "trash" "sm" %}حذف قطعه</button></form>
 </div>
 {% endblock %}

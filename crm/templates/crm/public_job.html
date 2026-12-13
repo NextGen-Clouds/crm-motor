@@ -4,30 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0f172a">
   <title>{{ shop.name }} – کار #{{ job.pk|fa }}</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding-bottom:1rem">
 <div class="public">
   <div class="public-head">
-    <div class="logo">🏍️</div>
-    <h1 style="margin:.4rem 0 0">{{ shop.name }}</h1>
-    <div class="muted">{% if shop.address %}{{ shop.address }} – {% endif %}{% if shop.phone %}<a href="tel:{{ shop.phone }}">{{ shop.phone|fa }}</a>{% endif %}</div>
+    <div class="mark">{% icon "bike" "lg" %}</div>
+    <h1 style="margin:.5rem 0 0">{{ shop.name }}</h1>
+    <div class="muted">{% if shop.address %}{{ shop.address }} · {% endif %}{% if shop.phone %}<a class="ltr" href="tel:{{ shop.phone }}">{{ shop.phone|fa }}</a>{% endif %}</div>
   </div>
 
   <div class="card">
     <div class="row">
       <div>
         <div class="strong">{{ job.customer.full_name|default:"مشتری گرامی" }}</div>
-        <div class="muted">{{ job.motorcycle }}</div>
+        <div class="muted">{{ job.motorcycle|fa }}</div>
       </div>
-      <div style="text-align:left" class="muted">کار #{{ job.pk|fa }}<br>{{ job.date|jdate }}</div>
+      <div class="end muted">کار #{{ job.pk|fa }}<br>{{ job.date|jdate }}</div>
     </div>
     {% if job.status == "cancelled" %}
-      <p class="tag gray" style="display:inline-block;margin-top:.6rem">این کار لغو شده است.</p>
+      <p class="pill c-gray" style="margin-top:.7rem">این کار لغو شده است.</p>
     {% else %}
-      <div class="steps no-print" style="margin-top:.8rem">{% for label, done in steps %}<div class="{% if done %}done{% endif %}">{{ label }}</div>{% endfor %}</div>
-      {% if job.status == "parts" %}<p class="muted" style="margin:.5rem 0 0">در انتظار رسیدن قطعه هستیم.</p>{% endif %}
+      <div class="steps no-print" style="margin-top:1rem">{% for label, done in steps %}<div class="st {% if done %}done{% endif %}"><span class="circle">{% if done %}{% icon "check" "sm" %}{% else %}{{ forloop.counter|fa }}{% endif %}</span>{{ label }}</div>{% endfor %}</div>
+      {% if job.status == "parts" %}<p class="note" style="margin:.8rem 0 0">در انتظار رسیدن قطعه هستیم.</p>{% endif %}
+      {% if job.status == "ready" %}<p class="note" style="margin:.8rem 0 0;background:var(--green-50);border-color:var(--green-100);color:#065f46">موتور شما آماده تحویل است. 🎉</p>{% endif %}
     {% endif %}
   </div>
 
@@ -54,23 +57,38 @@
 
     {% if can_approve %}
     <form method="post" action="{% url 'crm:public_job_approve' job.token.hex %}" class="no-print" style="margin-top:1rem">{% csrf_token %}
-      <button class="btn block ok" type="submit">✔ هزینه را تأیید می‌کنم، تعمیر شروع شود</button>
+      <button class="btn ok lg block" type="submit">{% icon "check" %}هزینه را تأیید می‌کنم، تعمیر شروع شود</button>
       <p class="muted" style="text-align:center;margin:.4rem 0 0">برای سؤال یا تغییر، با تعمیرگاه تماس بگیرید.</p>
     </form>
     {% elif job.approved_at %}
-    <p class="tag ok" style="display:inline-block;margin-top:.8rem">✔ شما این هزینه را در {{ job.approved_at|jdate }} تأیید کردید.</p>
+    <p class="pill c-green lg" style="margin-top:.8rem">{% icon "check" %}شما این هزینه را در {{ job.approved_at|jdate }} تأیید کردید.</p>
     {% endif %}
   </div>
 
-  {% if shop.card_number and job.balance > 0 %}
-  <div class="card">
-    <div class="muted">پرداخت کارت‌به‌کارت:</div>
-    <div class="strong" dir="ltr" style="font-size:1.2rem;text-align:center;letter-spacing:.05em">{{ shop.card_number|fa }}</div>
-    {% if shop.card_owner %}<div style="text-align:center" class="muted">به نام {{ shop.card_owner }}</div>{% endif %}
+  {% if photos %}
+  <div class="card no-print">
+    <h2>عکس‌های موتور شما</h2>
+    <div class="photos">{% for ph in photos %}<div class="photo"><a href="{{ ph.image.url }}" target="_blank"><img src="{{ ph.image.url }}" alt="" loading="lazy"></a><span class="stage">{{ ph.get_stage_display }}</span></div>{% endfor %}</div>
   </div>
   {% endif %}
 
-  <div style="text-align:center" class="no-print"><button class="btn secondary small" onclick="window.print()">🖨 چاپ / ذخیره PDF</button></div>
+  {% if recos %}
+  <div class="card">
+    <h2>پیشنهاد تعمیرکار برای دفعه بعد</h2>
+    <ul class="list">{% for r in recos %}<li class="row"><span>{{ r.description }}</span>{% if r.estimate %}<span class="muted">حدود {{ r.estimate|money }} تومان</span>{% endif %}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  {% if shop.card_number and job.balance > 0 %}
+  <div class="pay-card">
+    <div class="muted" style="color:#94a3b8">پرداخت کارت‌به‌کارت</div>
+    <div class="no" dir="ltr">{{ shop.card_number|fa }}</div>
+    {% if shop.card_owner %}<div>به نام {{ shop.card_owner }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div style="text-align:center;margin-top:1rem" class="no-print"><button class="btn secondary sm" onclick="window.print()">{% icon "printer" "sm" %}چاپ / ذخیره PDF</button></div>
+  <div class="powered no-print"><img src="{% static 'crm/logo.svg' %}" alt="">ساخته‌شده با {{ brand.name }}</div>
 </div>
 </body>
 </html>

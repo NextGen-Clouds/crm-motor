@@ -1,0 +1,56 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}خرید و فروشنده‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-teal">{% icon "truck" %}</span>خرید و فروشنده‌های قطعه</h1><div class="sub">فاکتورهای خرید، بدهی ما به هر فروشنده و پرداخت‌ها</div></div>
+  <div class="actions"><a class="btn secondary" href="{% url 'crm:shopping' %}">{% icon "cart" %}لیست خرید</a><a class="btn primary" href="{% url 'crm:purchase_new' %}">{% icon "plus" %}ثبت خرید</a></div>
+</div>
+<div class="tiles three">
+  <div class="tile c-rose {% if payable %}hl{% endif %}"><span class="label">بدهی ما به فروشنده‌ها</span><span class="value money">{{ payable|money }} <small>ت</small></span></div>
+  <div class="tile c-teal"><span class="label">تعداد فروشنده</span><span class="value">{{ rows|length|fa }}</span></div>
+  <a class="tile c-amber" href="{% url 'crm:shopping' %}"><span class="label">قطعه رو به اتمام</span><span class="value">{{ badges.low|fa }}</span></a>
+</div>
+<div class="grid-2">
+  <div>
+    <div class="card flush">
+      <div class="card-head"><h2>فروشنده‌ها</h2></div>
+      {% if rows %}
+      <ul class="list pad">
+        {% for r in rows %}{% with s=r.supplier %}
+        <li class="clickable"><a class="row" href="{% url 'crm:supplier_detail' s.pk %}">
+          <span class="avatar sm av-{{ s.name|avatar }}">{{ s.name|initial }}</span>
+          <div class="grow"><div class="strong">{{ s.name }}</div><div class="muted">خرید کل {{ r.bought|money }} · پرداخت {{ r.paid|money }}</div></div>
+          {% if r.balance > 0 %}<span class="pill c-rose">بدهی ما {{ r.balance|money }}</span>{% elif r.balance < 0 %}<span class="pill c-blue">طلب ما {{ r.balance|absval|money }}</span>{% else %}<span class="pill c-green">تسویه</span>{% endif %}
+        </a></li>
+        {% endwith %}{% endfor %}
+      </ul>
+      {% else %}<div class="empty">{% icon "truck" %}هنوز فروشنده‌ای ثبت نشده.</div>{% endif %}
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2>آخرین خریدها</h2></div>
+      {% if recent %}
+      <ul class="list pad">
+        {% for inv in recent %}
+        <li class="clickable"><a class="row" href="{% url 'crm:purchase_detail' inv.pk %}">
+          <span class="h-ico c-teal">{% icon "file" %}</span>
+          <div class="grow"><div class="strong">خرید #{{ inv.pk|fa }} · {{ inv.supplier|default:"خرید آزاد" }}</div><div class="muted">{{ inv.date|jdate }} · {{ inv.lines.all|length|fa }} قلم</div></div>
+          <div class="end"><div class="strong">{{ inv.total|money }}</div>{% if inv.paid < inv.total %}<span class="pill c-amber">نسیه</span>{% endif %}</div>
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">خریدی ثبت نشده.</div>{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>فروشنده جدید</h2></div>
+    <form method="post" class="form-grid">{% csrf_token %}
+      {% for f in form %}{% if f.name != "is_active" %}
+      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      {% endif %}{% endfor %}
+      <input type="hidden" name="is_active" value="on">
+      <button class="btn primary" type="submit">{% icon "check" "sm" %}ثبت فروشنده</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

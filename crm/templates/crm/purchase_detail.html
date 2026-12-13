@@ -1,0 +1,30 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}خرید #{{ invoice.pk|fa }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:suppliers' %}">خرید و فروشنده‌ها</a></div>
+    <h1><span class="h-ico c-teal">{% icon "file" %}</span>خرید #{{ invoice.pk|fa }}</h1>
+    <div class="sub">{{ invoice.date|jlong }} · {% if invoice.supplier %}<a href="{% url 'crm:supplier_detail' invoice.supplier.pk %}">{{ invoice.supplier }}</a>{% else %}خرید آزاد{% endif %}{% if invoice.number %} · فاکتور {{ invoice.number|fa }}{% endif %}</div>
+  </div>
+  <div class="actions">
+    <a class="btn primary" href="{% url 'crm:purchase_new' %}">{% icon "plus" %}خرید جدید</a>
+  </div>
+</div>
+<div class="card">
+  <table class="lines">
+    <thead><tr><th>قطعه</th><th class="num">تعداد</th><th class="num">قیمت خرید</th><th class="num">جمع</th></tr></thead>
+    <tbody>{% for l in invoice.lines.all %}<tr><td><a href="{% url 'crm:part_detail' l.part.pk %}">{{ l.part.name }}</a></td><td class="num">{{ l.qty|qty }} {{ l.part.unit }}</td><td class="num">{{ l.unit_cost|money }}</td><td class="num">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
+    <tfoot>
+      <tr class="grand"><td colspan="3">جمع فاکتور (تومان)</td><td class="num">{{ invoice.total|money }}</td></tr>
+      <tr><td colspan="3" class="muted">پرداخت‌شده همان روز</td><td class="num">{{ invoice.paid|money }}</td></tr>
+    </tfoot>
+  </table>
+  {% if invoice.note %}<p class="muted" style="margin-top:.6rem">{{ invoice.note }}</p>{% endif %}
+  <div class="row" style="margin-top:1rem">
+    <span class="muted">با حذف این فاکتور، قطعه‌ها از موجودی انبار کم می‌شوند و پرداخت همان روز هم حذف می‌شود.</span>
+    <form method="post" action="{% url 'crm:purchase_delete' invoice.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('فاکتور خرید حذف شود؟')">{% icon "trash" "sm" %}حذف فاکتور</button></form>
+  </div>
+</div>
+{% endblock %}

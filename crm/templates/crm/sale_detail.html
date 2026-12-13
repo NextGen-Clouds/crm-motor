@@ -1,0 +1,36 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}فروش #{{ sale.pk|fa }}{% endblock %}
+{% block content %}
+<div class="page-head no-print">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:sales' %}">فروش مستقیم</a></div>
+    <h1><span class="h-ico c-violet">{% icon "store" %}</span>فروش #{{ sale.pk|fa }}</h1>
+    <div class="sub">{{ sale.date|jlong }} · {{ sale.get_method_display }}</div>
+  </div>
+  <div class="actions">
+    <button class="btn secondary" onclick="window.print()">{% icon "printer" %}چاپ فاکتور</button>
+    <a class="btn primary" href="{% url 'crm:sale_new' %}">{% icon "plus" %}فروش جدید</a>
+  </div>
+</div>
+<div class="card" style="max-width:720px">
+  <div class="row top" style="margin-bottom:.8rem">
+    <div><h2 style="margin:0">{{ shop.name }}</h2><div class="muted">{{ shop.address }} <span class="ltr">{{ shop.phone|fa }}</span></div></div>
+    <div class="end"><div class="strong">فاکتور فروش #{{ sale.pk|fa }}</div><div class="muted">{{ sale.date|jdate }}</div></div>
+  </div>
+  {% if sale.customer %}<p>مشتری: <a class="strong" href="{% url 'crm:customer_detail' sale.customer.pk %}">{{ sale.customer.full_name|default:sale.customer.phone|fa }}</a></p>{% endif %}
+  <table class="lines">
+    <thead><tr><th>شرح</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th class="num">جمع</th></tr></thead>
+    <tbody>{% for l in sale.lines.all %}<tr><td>{{ l.description }}</td><td class="num">{{ l.qty|qty }}</td><td class="num">{{ l.unit_price|money }}</td><td class="num">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
+    <tfoot>
+      {% if sale.discount %}<tr><td colspan="3" class="muted">تخفیف</td><td class="num">−{{ sale.discount|money }}</td></tr>{% endif %}
+      <tr class="grand"><td colspan="3">جمع کل (تومان)</td><td class="num">{{ sale.grand_total|money }}</td></tr>
+    </tfoot>
+  </table>
+  {% if sale.note %}<p class="muted" style="margin-top:.6rem">{{ sale.note }}</p>{% endif %}
+  <div class="row no-print" style="margin-top:1rem">
+    <span class="muted">قیمت خرید اقلام: {{ sale.cost|money }} · سود این فروش: <span class="strong">{{ profit|money }}</span> تومان</span>
+    <form method="post" action="{% url 'crm:sale_delete' sale.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این فروش حذف شود؟ قطعه‌ها به انبار برمی‌گردند.')">{% icon "trash" "sm" %}حذف فروش</button></form>
+  </div>
+</div>
+{% endblock %}

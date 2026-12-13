@@ -1,14 +1,26 @@
 from django.contrib import admin
 
 from .models import (
-    Customer, JobLine, Motorcycle, Part, Payment, Reminder, ServiceType, ShopSettings, StockMove,
-    Technician, Visit, VisitItem,
+    Appointment, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
+    Payment, PurchaseInvoice, PurchaseLine, Recommendation, Reminder, Sale, SaleLine, ServiceType,
+    ShopSettings, StockMove, Supplier, SupplierPayment, Technician, Visit, VisitItem,
 )
 from .templatetags.crm_tags import jdate
 
 
 @admin.register(ShopSettings)
 class ShopSettingsAdmin(admin.ModelAdmin):
+    fieldsets = [
+        ("مغازه", {"fields": ["name", "phone", "address", "card_number", "card_owner"]}),
+        ("حساب‌ها", {"fields": ["opening_cash", "opening_bank"]}),
+        ("یادآوری سرویس", {"fields": ["reminder_template", "lead_days", "experiment_enabled", "return_window_days"]}),
+        ("پیامک‌های دیگر", {"fields": [
+            "estimate_template", "ready_template", "auto_status_sms", "debt_template",
+            "appointment_template", "recommendation_template",
+        ]}),
+        ("رسید پذیرش", {"fields": ["receipt_note"]}),
+    ]
+
     def has_add_permission(self, request):
         return not ShopSettings.objects.exists()
 
@@ -115,6 +127,81 @@ class StockMoveInline(admin.TabularInline):
 
 @admin.register(Part)
 class PartAdmin(admin.ModelAdmin):
-    list_display = ("name", "code", "fits", "buy_price", "sell_price", "is_active")
-    search_fields = ("name", "code", "fits")
+    list_display = ("name", "category", "brand", "code", "fits", "buy_price", "sell_price", "is_active")
+    list_filter = ("category", "is_active")
+    search_fields = ("name", "code", "fits", "brand")
     inlines = [StockMoveInline]
+
+
+@admin.register(ExpenseCategory)
+class ExpenseCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "order", "is_active")
+    list_editable = ("order", "is_active")
+
+
+@admin.register(Expense)
+class ExpenseAdmin(admin.ModelAdmin):
+    list_display = ("category", "amount", "jalali_date", "account", "technician", "note")
+    list_filter = ("category", "account", "technician")
+    date_hierarchy = "date"
+
+    @admin.display(description="تاریخ", ordering="date")
+    def jalali_date(self, obj):
+        return jdate(obj.date)
+
+
+@admin.register(Supplier)
+class SupplierAdmin(admin.ModelAdmin):
+    list_display = ("name", "phone", "is_active")
+    search_fields = ("name", "phone")
+
+
+class PurchaseLineInline(admin.TabularInline):
+    model = PurchaseLine
+    extra = 0
+
+
+@admin.register(PurchaseInvoice)
+class PurchaseInvoiceAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "supplier", "date", "number")
+    list_filter = ("supplier",)
+    inlines = [PurchaseLineInline]
+
+
+@admin.register(SupplierPayment)
+class SupplierPaymentAdmin(admin.ModelAdmin):
+    list_display = ("supplier", "amount", "date", "account", "invoice")
+
+
+@admin.register(CashMove)
+class CashMoveAdmin(admin.ModelAdmin):
+    list_display = ("kind", "amount", "date", "account", "note")
+
+
+class SaleLineInline(admin.TabularInline):
+    model = SaleLine
+    extra = 0
+
+
+@admin.register(Sale)
+class SaleAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "date", "customer", "method", "discount")
+    inlines = [SaleLineInline]
+
+
+@admin.register(Recommendation)
+class RecommendationAdmin(admin.ModelAdmin):
+    list_display = ("description", "motorcycle", "estimate", "follow_up", "status")
+    list_filter = ("status",)
+
+
+@admin.register(Appointment)
+class AppointmentAdmin(admin.ModelAdmin):
+    list_display = ("name", "phone", "date", "time", "status")
+    list_filter = ("status",)
+    date_hierarchy = "date"
+
+
+@admin.register(JobPhoto)
+class JobPhotoAdmin(admin.ModelAdmin):
+    list_display = ("visit", "stage", "created_at")

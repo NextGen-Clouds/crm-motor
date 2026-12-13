@@ -1,0 +1,51 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}هزینه‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-rose">{% icon "receipt" %}</span>هزینه‌های مغازه</h1><div class="sub">اجاره، قبض، حقوق، ابزار و هر خرجی غیر از خرید قطعه</div></div>
+  <div class="actions">{% include "crm/_month_nav.html" %}</div>
+</div>
+<div class="grid-2">
+  <div>
+    <div class="card">
+      <div class="card-head"><h2>هزینه‌های {{ month.label|fa }}</h2><span class="pill lg c-rose">{{ total|money }} تومان</span></div>
+      {% if by_cat %}
+      <ul class="hbar-list" style="margin-bottom:1rem">
+        {% for c in by_cat %}
+        <li><div class="row"><span>{{ c.name }}</span><span class="strong">{{ c.amount|money }} <span class="muted">({{ c.pct|fa }}٪)</span></span></div>
+          <div class="meter c-{% cycle 'rose' 'amber' 'violet' 'blue' 'teal' 'brand' %}"><span style="width:{{ c.pct }}%"></span></div></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if rows %}
+      <ul class="list">
+        {% for e in rows %}
+        <li class="row">
+          <span class="h-ico c-rose">{% icon "receipt" %}</span>
+          <div class="grow"><div class="strong">{{ e.category }}{% if e.technician %} · {{ e.technician }}{% endif %}</div><div class="muted">{{ e.date|jdate }} · {{ e.get_account_display }}{% if e.note %} · {{ e.note }}{% endif %}</div></div>
+          <span class="money-out">{{ e.amount|money }}</span>
+          <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این هزینه حذف شود؟')">{% icon "trash" "sm" %}</button></form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">{% icon "receipt" %}در این ماه هزینه‌ای ثبت نشده.</div>{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-rose">{% icon "plus" %}</span>ثبت هزینه</h2></div>
+    <form method="post" class="form-grid" novalidate>{% csrf_token %}
+      {% for f in form %}
+      <div class="field {% if f.errors %}has-error{% endif %}" {% if f.name == "technician" %}id="tech-field"{% endif %}>
+        <label for="{{ f.id_for_label }}">{{ f.label }}</label>
+        {% if f.name == "account" %}<div class="segmented">{% for v, label in form.fields.account.choices %}<label><input type="radio" name="account" value="{{ v }}" {% if f.value == v or not f.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>{% else %}{{ f }}{% endif %}
+        {% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}
+        {% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      <button class="btn primary" type="submit">{% icon "check" "sm" %}ثبت هزینه</button>
+    </form>
+    <p class="muted" style="margin:.8rem 0 0">پرداخت به تعمیرکار را می‌توانید از <a href="{% url 'crm:technicians' %}">حساب تعمیرکاران</a> هم ثبت کنید.</p>
+  </div>
+</div>
+{% endblock %}

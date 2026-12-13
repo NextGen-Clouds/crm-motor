@@ -1,48 +1,109 @@
-{% load static %}<!DOCTYPE html>
+{% load static crm_tags %}<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1d2433">
-  <title>{% block title %}{{ shop.name|default:"پنل تعمیرگاه" }}{% endblock %}</title>
+  <meta name="theme-color" content="#0f172a">
+  <title>{% block title %}{{ shop.name }}{% endblock %} · {{ brand.name }}</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
   <link rel="manifest" href="{% static 'crm/manifest.json' %}">
 </head>
 <body>
-{% with url=request.resolver_match.url_name %}
-  <header class="topbar">
-    <a class="brand" href="{% url 'crm:dashboard' %}"><span class="logo">🏍️</span>{{ shop.name }}</a>
-    <nav class="desktop-nav">
-      <a href="{% url 'crm:dashboard' %}" class="{% if url == 'dashboard' %}active{% endif %}">خانه</a>
-      <a href="{% url 'crm:jobs_board' %}" class="{% if url == 'jobs_board' or url == 'job_detail' %}active{% endif %}">کارها</a>
-      <a href="{% url 'crm:customer_list' %}" class="{% if url == 'customer_list' or url == 'customer_detail' %}active{% endif %}">مشتریان</a>
-      <a href="{% url 'crm:parts_list' %}" class="{% if url == 'parts_list' or url == 'part_detail' or url == 'part_edit' or url == 'part_new' %}active{% endif %}">انبار</a>
-      <a href="{% url 'crm:due_list' %}" class="{% if url == 'due_list' %}active{% endif %}">یادآوری</a>
-      <a href="{% url 'crm:debtors' %}" class="{% if url == 'debtors' %}active{% endif %}">بدهکاران</a>
-      <a href="{% url 'crm:report' %}" class="{% if url == 'report' %}active{% endif %}">گزارش</a>
-      <a href="{% url 'crm:job_new' %}" class="primary">+ پذیرش موتور</a>
-    </nav>
-    <div class="top-links">
-      {% if user.is_staff %}<a href="{% url 'admin:index' %}">تنظیمات</a>{% endif %}
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="linklike" type="submit">خروج</button></form>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand-mark" href="{% url 'crm:dashboard' %}">
+      <img src="{% static 'crm/logo.svg' %}" alt="">
+      <span class="names"><strong>{{ brand.name }}</strong><small>{{ brand.tagline }}</small></span>
+    </a>
+    <div class="nav-group">
+      <div class="title">کار روزانه</div>
+      <a class="nav-item {% if nav == 'home' %}active{% endif %}" href="{% url 'crm:dashboard' %}">{% icon "home" %}داشبورد</a>
+      <a class="nav-item {% if nav == 'jobs' %}active{% endif %}" href="{% url 'crm:jobs_board' %}">{% icon "wrench" %}کارهای تعمیرگاه</a>
+      <a class="nav-item {% if nav == 'appts' %}active{% endif %}" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>
+      <a class="nav-item {% if nav == 'customers' %}active{% endif %}" href="{% url 'crm:customer_list' %}">{% icon "users" %}مشتریان</a>
+      <a class="nav-item {% if nav == 'due' %}active{% endif %}" href="{% url 'crm:due_list' %}">{% icon "bell" %}یادآوری و پیگیری{% if badges.pending or badges.recos %}<span class="badge">{{ badges.pending|add:badges.recos|fa }}</span>{% endif %}</a>
     </div>
-  </header>
-
-  <main class="container">
-    {% if messages %}
-      <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+    <div class="nav-group">
+      <div class="title">انبار و فروش</div>
+      <a class="nav-item {% if nav == 'parts' %}active{% endif %}" href="{% url 'crm:parts_list' %}">{% icon "box" %}قطعات و موجودی</a>
+      <a class="nav-item {% if nav == 'sales' %}active{% endif %}" href="{% url 'crm:sales' %}">{% icon "store" %}فروش مستقیم</a>
+      <a class="nav-item {% if nav == 'suppliers' %}active{% endif %}" href="{% url 'crm:suppliers' %}">{% icon "truck" %}خرید و فروشنده‌ها</a>
+      <a class="nav-item {% if nav == 'shopping' %}active{% endif %}" href="{% url 'crm:shopping' %}">{% icon "cart" %}لیست خرید{% if badges.low %}<span class="badge">{{ badges.low|fa }}</span>{% endif %}</a>
+    </div>
+    <div class="nav-group">
+      <div class="title">حساب و کتاب</div>
+      <a class="nav-item {% if nav == 'money' %}active{% endif %}" href="{% url 'crm:money' %}">{% icon "wallet" %}صندوق و بانک</a>
+      <a class="nav-item {% if nav == 'expenses' %}active{% endif %}" href="{% url 'crm:expenses' %}">{% icon "receipt" %}هزینه‌ها</a>
+      <a class="nav-item {% if nav == 'debtors' %}active{% endif %}" href="{% url 'crm:debtors' %}">{% icon "card" %}بدهکاران</a>
+      <a class="nav-item {% if nav == 'techs' %}active{% endif %}" href="{% url 'crm:technicians' %}">{% icon "user" %}حساب تعمیرکاران</a>
+      <a class="nav-item {% if nav == 'report' %}active{% endif %}" href="{% url 'crm:report' %}">{% icon "chart" %}گزارش و سود</a>
+    </div>
+    {% if user.is_staff %}
+    <div class="nav-group">
+      <a class="nav-item" href="{% url 'admin:index' %}">{% icon "sliders" %}تنظیمات</a>
+    </div>
     {% endif %}
-    {% block content %}{% endblock %}
-  </main>
+    <div class="shop-box">
+      <span class="avatar sm av-{{ shop.name|avatar }}">{{ shop.name|initial }}</span>
+      <div class="grow"><strong>{{ shop.name }}</strong><span>{{ user.get_username }}</span></div>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج">{% icon "logout" %}</button></form>
+    </div>
+  </aside>
 
-  <nav class="bottom-nav">
-    <a href="{% url 'crm:dashboard' %}" class="{% if url == 'dashboard' %}active{% endif %}"><span class="ico">🏠</span>خانه</a>
-    <a href="{% url 'crm:jobs_board' %}" class="{% if url == 'jobs_board' or url == 'job_detail' %}active{% endif %}"><span class="ico">🔧</span>کارها</a>
-    <a href="{% url 'crm:job_new' %}" class="primary {% if url == 'job_new' or url == 'visit_new' %}active{% endif %}"><span class="ico">+</span>پذیرش</a>
-    <a href="{% url 'crm:customer_list' %}" class="{% if url == 'customer_list' or url == 'customer_detail' %}active{% endif %}"><span class="ico">👥</span>مشتریان</a>
-    <a href="{% url 'crm:more' %}" class="{% if url == 'more' or url == 'parts_list' or url == 'part_detail' or url == 'debtors' or url == 'report' or url == 'due_list' %}active{% endif %}"><span class="ico">☰</span>بیشتر</a>
-  </nav>
-{% endwith %}
+  <div class="main">
+    <header class="topbar">
+      <a class="brand-mark" href="{% url 'crm:dashboard' %}">
+        <img src="{% static 'crm/logo.svg' %}" alt="">
+        <span class="names"><strong>{{ shop.name }}</strong><small>{{ brand.name }}</small></span>
+      </a>
+      <div class="actions">
+        <button class="icon-btn" type="button" onclick="var s=document.getElementById('msearch');s.hidden=!s.hidden;if(!s.hidden)s.querySelector('input').focus()" aria-label="جستجو">{% icon "search" %}</button>
+        <a class="icon-btn" href="{% url 'crm:due_list' %}" aria-label="یادآوری‌ها">{% icon "bell" %}{% if badges.pending or badges.recos %}<span class="dot"></span>{% endif %}</a>
+      </div>
+    </header>
+    <form id="msearch" class="mobile-search" action="{% url 'crm:search' %}" method="get" {% if nav != 'search' %}hidden{% endif %}>
+      <div class="searchbar">{% icon "search" %}<input type="search" name="q" value="{{ q|default:'' }}" placeholder="نام، موبایل، پلاک، شماره کار، قطعه…"></div>
+    </form>
+
+    <header class="header">
+      <form class="searchbar" action="{% url 'crm:search' %}" method="get">
+        {% icon "search" %}<input type="search" name="q" value="{{ q|default:'' }}" placeholder="جستجو: نام، موبایل، پلاک، شماره کار، قطعه…" aria-label="جستجو">
+      </form>
+      <div class="actions">
+        <a class="btn secondary sm" href="{% url 'crm:sale_new' %}">{% icon "store" "sm" %}فروش قطعه</a>
+        <a class="btn secondary sm" href="{% url 'crm:visit_new' %}">{% icon "zap" "sm" %}سرویس سریع</a>
+        <a class="btn primary sm" href="{% url 'crm:job_new' %}">{% icon "plus" "sm" %}پذیرش موتور</a>
+      </div>
+    </header>
+
+    <main class="container">
+      {% if messages %}
+        <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" or m.tags == "warning" %}{% icon "alert" %}{% else %}{% icon "check-circle" %}{% endif %}<span>{{ m }}</span></li>{% endfor %}</ul>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <a href="{% url 'crm:dashboard' %}" class="{% if nav == 'home' %}active{% endif %}">{% icon "home" %}خانه</a>
+  <a href="{% url 'crm:jobs_board' %}" class="{% if nav == 'jobs' %}active{% endif %}">{% icon "wrench" %}کارها</a>
+  <a href="{% url 'crm:job_new' %}" class="primary"><span class="bubble">{% icon "plus" %}</span>پذیرش</a>
+  <a href="{% url 'crm:money' %}" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
+  <a href="{% url 'crm:more' %}" class="{% if nav and nav != 'home' and nav != 'jobs' and nav != 'money' %}active{% endif %}">{% icon "grid" %}منو{% if badges.low or badges.pending %}<span class="badge">{{ badges.low|add:badges.pending|fa }}</span>{% endif %}</a>
+</nav>
 {% block scripts %}{% endblock %}
+<script>
+/* اعداد فارسی در فیلدهای عددی پذیرفته می‌شوند؛ این فقط جداکننده هزارگان را هنگام تایپ نشان می‌دهد */
+document.querySelectorAll('input[data-money]').forEach(function (el) {
+  function fmt() {
+    var d = el.value.replace(/[۰-۹]/g, function (c) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c); }).replace(/\D/g, '');
+    el.value = d ? Number(d).toLocaleString('fa-IR') : '';
+  }
+  el.addEventListener('input', fmt);
+  if (el.value) fmt();
+});
+</script>
 </body>
 </html>

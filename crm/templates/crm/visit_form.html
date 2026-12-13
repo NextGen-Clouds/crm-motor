@@ -2,18 +2,25 @@
 {% load crm_tags %}
 {% block title %}{% if quick %}ثبت سریع سرویس{% else %}پذیرش موتور{% endif %}{% endblock %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">{% if quick %}ثبت سریع سرویس{% else %}پذیرش موتور{% endif %}</h1>
-  {% if quick %}<a class="btn secondary small" href="{% url 'crm:job_new' %}">پذیرش برای تعمیر ←</a>
-  {% else %}<a class="btn secondary small" href="{% url 'crm:visit_new' %}">⚡ ثبت سریع (کار تمام‌شده)</a>{% endif %}
+<div class="page-head">
+  <div>
+    <h1><span class="h-ico {% if quick %}c-blue{% endif %}">{% if quick %}{% icon "zap" %}{% else %}{% icon "plus" %}{% endif %}</span>{% if quick %}ثبت سریع سرویس{% else %}پذیرش موتور{% endif %}</h1>
+    <div class="sub">{% if quick %}برای کارهای کوتاه مثل تعویض روغن که همان لحظه انجام و تحویل می‌شود.{% else %}موتور برای تعمیر تحویل گرفته می‌شود. قطعه، اجرت، عکس و پرداخت بعداً در کارت کار اضافه می‌شود.{% endif %}</div>
+  </div>
+  <div class="actions">
+  {% if quick %}<a class="btn secondary sm" href="{% url 'crm:job_new' %}">{% icon "wrench" "sm" %}پذیرش برای تعمیر</a>
+  {% else %}<a class="btn secondary sm" href="{% url 'crm:visit_new' %}">{% icon "zap" "sm" %}ثبت سریع (کار تمام‌شده)</a>{% endif %}
+  </div>
 </div>
-<p class="muted">{% if quick %}برای کارهای کوتاه مثل تعویض روغن که همان لحظه انجام و تحویل می‌شود.{% else %}موتور برای تعمیر تحویل گرفته می‌شود. قطعه، اجرت و پرداخت بعداً در کارت کار اضافه می‌شود.{% endif %}</p>
+{% if appointment %}<div class="note" style="margin-bottom:1rem">{% icon "calendar" "sm" %} پذیرش از روی نوبت {{ appointment.date|jdate }}{% if appointment.time %} ساعت {{ appointment.time|time:"H:i"|fa }}{% endif %}</div>{% endif %}
 <form method="post" id="visit-form" novalidate data-selected-bike="{{ form.motorcycle.value|default:'' }}">
   {% csrf_token %}
-  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if appointment %}<input type="hidden" name="appointment" value="{{ appointment.pk }}">{% endif %}
+  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
 
+  <div class="grid-2 even">
   <div class="card">
-    <div class="section-title">۱. مشتری</div>
+    <div class="section-title"><span class="step">۱</span>مشتری</div>
     <div class="form-grid">
       <div class="field {% if form.phone.errors %}has-error{% endif %}">
         <label for="id_phone">{{ form.phone.label }}</label>
@@ -29,7 +36,7 @@
   </div>
 
   <div class="card">
-    <div class="section-title">۲. موتور</div>
+    <div class="section-title"><span class="step">۲</span>موتور</div>
     <div class="field" id="bike-pick-wrap" hidden>
       <div class="bike-pick" id="bike-pick"></div>
     </div>
@@ -50,24 +57,26 @@
     </div>
     <datalist id="bike-models">{% for m in bike_models %}<option value="{{ m }}">{% endfor %}</datalist>
   </div>
+  </div>
 
   {% if not quick %}
   <div class="card">
-    <div class="section-title">۳. مشکل و کار درخواستی</div>
+    <div class="section-title"><span class="step">۳</span>مشکل و کار درخواستی</div>
     <div class="field"><label for="id_complaint">{{ form.complaint.label }}</label>{{ form.complaint }}</div>
-    <div class="section-title" style="margin-top:.9rem">{{ form.services.label }}</div>
+    <div class="section-title" style="margin-top:1rem">{{ form.services.label }}</div>
     <div class="service-grid">
       {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
     {% if form.technician.field.queryset.exists %}
-    <div class="field" style="margin-top:.9rem"><label for="id_technician">{{ form.technician.label }}</label>{{ form.technician }}</div>
+    <div class="field" style="margin-top:1rem;max-width:340px"><label for="id_technician">{{ form.technician.label }}</label>{{ form.technician }}</div>
     {% endif %}
   </div>
   <div class="card">
-    <div class="section-title">۴. {{ form.checklist.label }}</div>
-    <div class="service-grid">
+    <div class="section-title"><span class="step">۴</span>{{ form.checklist.label }}</div>
+    <div class="service-grid checks">
       {% for cb in form.checklist %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
+    <p class="muted" style="margin:.6rem 0 0">بعد از ثبت، می‌توانید از بدنه عکس بگیرید و رسید پذیرش با QR چاپ کنید.</p>
     <div class="field" style="margin-top:.9rem;max-width:260px">
       <label for="id_date">{{ form.date.label }}</label>{{ form.date }}
       {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
@@ -75,12 +84,12 @@
   </div>
   {% else %}
   <div class="card">
-    <div class="section-title">۳. چه کاری انجام شد؟</div>
+    <div class="section-title"><span class="step">۳</span>چه کاری انجام شد؟</div>
     <div class="service-grid" id="service-grid">
       {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
-    {% for e in form.services.errors %}<div class="errors" style="color:var(--danger);margin-top:.4rem">حداقل یک خدمت را انتخاب کنید.</div>{% endfor %}
-    <div class="form-grid two" style="margin-top:.9rem">
+    {% for e in form.services.errors %}<div class="errors" style="margin-top:.4rem">حداقل یک خدمت را انتخاب کنید.</div>{% endfor %}
+    <div class="form-grid two" style="margin-top:1rem">
       <div class="field {% if form.total_price.errors %}has-error{% endif %}">
         <label for="id_total_price">{{ form.total_price.label }}</label>{{ form.total_price }}
         <div class="help" id="price-help">{{ form.total_price.help_text }}</div>
@@ -91,20 +100,22 @@
         {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
       <label class="check">{{ form.paid }} {{ form.paid.label }}</label>
-      <div class="field"><label for="id_pay_method">{{ form.pay_method.label }}</label>{{ form.pay_method }}</div>
+      <div class="field"><label>{{ form.pay_method.label }}</label>
+        <div class="segmented">{% for v, label in form.fields.pay_method.choices %}<label><input type="radio" name="pay_method" value="{{ v }}" {% if form.pay_method.value == v or not form.pay_method.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      </div>
     </div>
     <div class="field" style="margin-top:.9rem"><label for="id_notes">{{ form.notes.label }}</label>{{ form.notes }}</div>
   </div>
   {% endif %}
 
   <div class="card">
-    <div class="form-grid">
+    <div class="form-grid two">
       <label class="check">{{ form.sms_consent }} {{ form.sms_consent.label }} (یادآوری سرویس و اطلاع از وضعیت تعمیر)</label>
       <div class="field"><label for="id_reminder_code">{{ form.reminder_code.label }}</label>{{ form.reminder_code }}</div>
     </div>
   </div>
 
-  <div class="sticky-submit"><button class="btn block" type="submit">{% if quick %}ذخیره سرویس{% else %}ثبت پذیرش و رفتن به کارت کار{% endif %}</button></div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}{% if quick %}ذخیره سرویس{% else %}ثبت پذیرش و رفتن به کارت کار{% endif %}</button></div>
 </form>
 {% endblock %}
 

@@ -1,0 +1,54 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}لیست خرید{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-amber">{% icon "cart" %}</span>لیست خرید</h1><div class="sub">قطعه‌هایی که موجودی‌شان به «حداقل موجودی» رسیده. تعداد پیشنهادی تا دو برابر حداقل است.</div></div>
+  {% if rows %}<div class="actions"><a class="btn primary" href="{% url 'crm:purchase_new' %}?from=shopping">{% icon "truck" %}ثبت خرید همین‌ها</a></div>{% endif %}
+</div>
+{% if rows %}
+<div class="grid-2">
+  <div class="card">
+    <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th><th class="num">حداقل</th><th class="num">پیشنهاد خرید</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><a class="strong" href="{% url 'crm:part_detail' r.part.pk %}">{{ r.part.name }}</a>{% if r.part.fits %}<div class="muted">{{ r.part.fits }}</div>{% endif %}</td>
+          <td class="muted">{{ r.part.category|default:"—" }}</td>
+          <td class="num"><span class="pill {% if r.stock <= 0 %}c-rose{% else %}c-amber{% endif %}">{{ r.stock|qty }}</span></td>
+          <td class="num">{{ r.part.min_stock|qty }}</td>
+          <td class="num strong">{{ r.suggest|qty }} {{ r.part.unit }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-blue">{% icon "send" %}</span>فرستادن لیست برای فروشنده</h2></div>
+    <textarea rows="10" id="list-text" readonly>{{ text }}</textarea>
+    <div class="form-grid two" style="margin-top:.6rem">
+      <button class="btn secondary" type="button" id="copy-list">{% icon "copy" "sm" %}کپی متن</button>
+      <a class="btn secondary" href="{% sms_link '' text %}">{% icon "message" "sm" %}پیامک</a>
+    </div>
+    {% if suppliers %}
+    <div class="section-title" style="margin-top:1rem">یا مستقیم برای این فروشنده‌ها:</div>
+    <div class="actions">{% for s in suppliers %}<a class="btn soft sm c-teal" href="{% sms_link s.phone text %}">{% icon "send" "sm" %}{{ s.name }}</a>{% endfor %}</div>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="empty">{% icon "check-circle" %}همه قطعه‌ها موجودی کافی دارند. 👌<br><span class="small">برای فعال شدن هشدار، در هر قطعه «حداقل موجودی» را وارد کنید.</span></div></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+var b = document.getElementById("copy-list");
+if (b) b.addEventListener("click", async function () {
+  var t = document.getElementById("list-text");
+  try { await navigator.clipboard.writeText(t.value); b.lastChild.textContent = "کپی شد ✔"; } catch (e) { t.select(); }
+});
+</script>
+{% endblock %}

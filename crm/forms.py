@@ -1,12 +1,18 @@
+import datetime
+import re
 from decimal import Decimal, InvalidOperation
 
 from django import forms
 from django.db import transaction
 from django.utils import timezone
 
+from itertools import zip_longest
+
 from .models import (
-    INTAKE_CHECKLIST, Customer, JobLine, Motorcycle, Part, Payment, ServiceType, StockMove,
-    Technician, Visit,
+    ACCOUNT_CASH, ACCOUNT_CHOICES, INTAKE_CHECKLIST, Appointment, CashMove, Customer, Expense,
+    ExpenseCategory, JobLine, Motorcycle, Part, Payment, PurchaseInvoice, PurchaseLine,
+    Recommendation, Sale, SaleLine, ServiceType, StockMove, Supplier, SupplierPayment, Technician,
+    Visit,
 )
 from .services import attribute_return
 from .utils import jalali_str, normalize_phone, parse_int, parse_jalali, to_en_digits
@@ -19,8 +25,9 @@ NUMERIC = {"inputmode": "numeric", "autocomplete": "off"}
 class FlexibleIntegerField(forms.CharField):
     """عدد با رقم فارسی یا جداکننده هزارگان را هم قبول می‌کند."""
 
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("widget", forms.TextInput(attrs=NUMERIC))
+    def __init__(self, *args, money=False, **kwargs):
+        attrs = dict(NUMERIC, **({"data-money": "1"} if money else {}))
+        kwargs.setdefault("widget", forms.TextInput(attrs=attrs))
         super().__init__(*args, **kwargs)
 
     def to_python(self, value):
@@ -55,14 +62,31 @@ class FlexibleDecimalField(forms.CharField):
 
 
 class JalaliDateField(forms.CharField):
+    def __init__(self, *args, allow_future=False, **kwargs):
+        self.allow_future = allow_future
+        kwargs.setdefault("max_length", 12)
+        kwargs.setdefault("widget", forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off", "class": "jdate"}))
+        super().__init__(*args, **kwargs)
+
     def clean(self, value):
         value = super().clean(value)
+        if not value and not self.required:
+            return None
         date = parse_jalali(value)
         if not date:
             raise forms.ValidationError("تاریخ را به شکل ۱۴۰۵/۰۹/۲۰ وارد کنید.")
-        if date > timezone.localdate():
+        if date > timezone.localdate() and not self.allow_future:
             raise forms.ValidationError("تاریخ نمی‌تواند در آینده باشد.")
         return date
+
+
+class TodayInitialMixin:
+    """فیلد date را پیش‌فرض امروز (شمسی) پر می‌کند."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound and "date" in self.fields:
+            self.initial.setdefault("date", jalali_str(timezone.localdate()))
 
 
 def active_services():
@@ -187,7 +211,7 @@ class QuickVisitForm(CustomerBikeForm):
     services = forms.ModelMultipleChoiceField(
         label="خدمات انجام‌شده", queryset=active_services(), widget=forms.CheckboxSelectMultiple,
     )
-    total_price = FlexibleIntegerField(
+    total_price = FlexibleIntegerField(money=True,
         label="مبلغ کل (تومان)", required=False,
         help_text="اگر خالی بماند، از تعرفه خدمات حساب می‌شود.",
     )
@@ -287,7 +311,7 @@ class JobLineForm(forms.Form):
     )
     description = forms.CharField(label="شرح", max_length=150, required=False)
     qty = FlexibleDecimalField(label="تعداد", required=False)
-    unit_price = FlexibleIntegerField(label="قیمت واحد (تومان)", required=False)
+    unit_price = FlexibleIntegerField(money=True, label="قیمت واحد (تومان)", required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -330,7 +354,7 @@ class JobLineForm(forms.Form):
 
 
 class PaymentForm(forms.ModelForm):
-    amount = FlexibleIntegerField(label="مبلغ (تومان)")
+    amount = FlexibleIntegerField(money=True, label="مبلغ (تومان)")
 
     class Meta:
         model = Payment
@@ -344,7 +368,7 @@ class PaymentForm(forms.ModelForm):
 
 
 class JobEditForm(forms.ModelForm):
-    discount = FlexibleIntegerField(label="تخفیف (تومان)", required=False)
+    discount = FlexibleIntegerField(money=True, label="تخفیف (تومان)", required=False)
     km = FlexibleIntegerField(label="کیلومتر", required=False)
 
     class Meta:
@@ -365,14 +389,18 @@ class JobEditForm(forms.ModelForm):
 
 
 class PartForm(forms.ModelForm):
-    buy_price = FlexibleIntegerField(label="قیمت خرید (تومان)", required=False)
-    sell_price = FlexibleIntegerField(label="قیمت فروش (تومان)", required=False)
+    buy_price = FlexibleIntegerField(money=True, label="قیمت خرید (تومان)", required=False)
+    sell_price = FlexibleIntegerField(money=True, label="قیمت فروش (تومان)", required=False)
     min_stock = FlexibleDecimalField(label="حداقل موجودی (برای هشدار)", required=False)
     initial_stock = FlexibleDecimalField(label="موجودی اولیه", required=False)
 
     class Meta:
         model = Part
-        fields = ["name", "code", "fits", "unit", "buy_price", "sell_price", "min_stock", "is_active"]
+        fields = [
+            "name", "category", "brand", "code", "fits", "location", "unit", "buy_price", "sell_price",
+            "min_stock", "is_active",
+        ]
+        widgets = {"category": forms.TextInput(attrs={"list": "part-categories"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -401,21 +429,40 @@ class PartForm(forms.ModelForm):
 
 
 class StockInForm(forms.Form):
+    """خرید یک قطعه از صفحه همان قطعه. پشت صحنه یک فاکتور خرید یک‌ردیفی ساخته می‌شود."""
+
     qty = FlexibleDecimalField(label="تعداد خرید")
-    unit_cost = FlexibleIntegerField(label="قیمت خرید هر واحد (تومان)", required=False)
-    note = forms.CharField(label="توضیح (مثلاً نام فروشنده)", max_length=150, required=False)
+    unit_cost = FlexibleIntegerField(money=True, label="قیمت خرید هر واحد (تومان)", required=False)
+    supplier = forms.ModelChoiceField(
+        label="فروشنده", queryset=Supplier.objects.filter(is_active=True), required=False,
+        empty_label="— خرید آزاد (نقدی) —",
+    )
+    paid_now = forms.BooleanField(
+        label="همین حالا پول را دادم", required=False, initial=True,
+        help_text="اگر تیک نخورد، به بدهی ما به این فروشنده اضافه می‌شود.",
+    )
+    account = forms.ChoiceField(label="از کجا پرداخت شد", choices=ACCOUNT_CHOICES, initial=ACCOUNT_CASH, required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["supplier"].queryset = Supplier.objects.filter(is_active=True)
 
     @transaction.atomic
     def save(self, part):
         d = self.cleaned_data
-        cost = d.get("unit_cost")
-        if cost:
-            part.buy_price = cost
+        cost = d.get("unit_cost") or part.buy_price
+        invoice = PurchaseInvoice.objects.create(supplier=d.get("supplier"), date=timezone.localdate())
+        PurchaseLine.objects.create(invoice=invoice, part=part, qty=d["qty"], unit_cost=cost)
+        if d.get("unit_cost"):
+            part.buy_price = d["unit_cost"]
             part.save(update_fields=["buy_price"])
-        return StockMove.objects.create(
-            part=part, qty=d["qty"], kind=StockMove.KIND_PURCHASE,
-            unit_cost=cost or part.buy_price, note=d.get("note", ""),
-        )
+        total = invoice.total
+        if total and (d.get("paid_now") or not invoice.supplier):
+            SupplierPayment.objects.create(
+                supplier=invoice.supplier, invoice=invoice, date=invoice.date, amount=total,
+                account=d.get("account") or ACCOUNT_CASH,
+            )
+        return invoice
 
 
 class StockAdjustForm(forms.Form):
@@ -441,3 +488,338 @@ class StockAdjustForm(forms.Form):
                 note="شمارش انبار",
             )
         return diff
+
+
+# ---------------------------------------------------------------------------
+# حسابداری: هزینه، جابه‌جایی پول، فروشنده، خرید، فروش مستقیم
+
+
+class ExpenseForm(TodayInitialMixin, forms.ModelForm):
+    amount = FlexibleIntegerField(money=True, label="مبلغ (تومان)")
+    date = JalaliDateField(label="تاریخ")
+
+    class Meta:
+        model = Expense
+        fields = ["category", "amount", "date", "account", "technician", "note"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["category"].queryset = ExpenseCategory.objects.filter(is_active=True)
+        self.fields["category"].empty_label = None
+        self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
+        self.fields["technician"].empty_label = "—"
+        self.fields["technician"].required = False
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if not amount or amount <= 0:
+            raise forms.ValidationError("مبلغ باید بیشتر از صفر باشد.")
+        return amount
+
+
+class TechnicianPayoutForm(TodayInitialMixin, forms.Form):
+    technician = forms.ModelChoiceField(label="تعمیرکار", queryset=Technician.objects.filter(is_active=True), empty_label=None)
+    amount = FlexibleIntegerField(money=True, label="مبلغ (تومان)")
+    date = JalaliDateField(label="تاریخ")
+    account = forms.ChoiceField(label="از کجا پرداخت شد", choices=ACCOUNT_CHOICES, initial=ACCOUNT_CASH)
+    note = forms.CharField(label="توضیح", max_length=150, required=False,
+                           widget=forms.TextInput(attrs={"placeholder": "مثلاً پورسانت آبان یا مساعده"}))
+
+    CATEGORY = "حقوق و پورسانت تعمیرکار"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if not amount or amount <= 0:
+            raise forms.ValidationError("مبلغ باید بیشتر از صفر باشد.")
+        return amount
+
+    def save(self):
+        d = self.cleaned_data
+        category, _ = ExpenseCategory.objects.get_or_create(name=self.CATEGORY)
+        return Expense.objects.create(
+            category=category, technician=d["technician"], amount=d["amount"], date=d["date"],
+            account=d["account"], note=d.get("note", ""),
+        )
+
+
+class CashMoveForm(TodayInitialMixin, forms.ModelForm):
+    amount = FlexibleIntegerField(money=True, label="مبلغ (تومان)")
+    date = JalaliDateField(label="تاریخ")
+
+    class Meta:
+        model = CashMove
+        fields = ["kind", "amount", "date", "account", "note"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["kind"].choices = CashMove.KIND_CHOICES
+        self.fields["kind"].initial = CashMove.KIND_TO_BANK
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if not amount or amount <= 0:
+            raise forms.ValidationError("مبلغ باید بیشتر از صفر باشد.")
+        return amount
+
+
+class SupplierForm(forms.ModelForm):
+    class Meta:
+        model = Supplier
+        fields = ["name", "phone", "address", "notes", "is_active"]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 2})}
+
+
+class SupplierPaymentForm(TodayInitialMixin, forms.ModelForm):
+    amount = FlexibleIntegerField(money=True, label="مبلغ (تومان)")
+    date = JalaliDateField(label="تاریخ")
+
+    class Meta:
+        model = SupplierPayment
+        fields = ["amount", "date", "account", "note"]
+
+    def clean_amount(self):
+        amount = self.cleaned_data["amount"]
+        if not amount or amount <= 0:
+            raise forms.ValidationError("مبلغ باید بیشتر از صفر باشد.")
+        return amount
+
+
+def _decimal(text):
+    text = to_en_digits(text or "").replace("٫", ".").replace("/", ".").replace(",", "").strip()
+    if not text:
+        return None
+    try:
+        return Decimal(text).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return False
+
+
+def parse_lines(data, price_attr):
+    """
+    ردیف‌های فرم چندردیفی (خرید و فروش) را می‌خواند:
+    line_part، line_desc، line_qty، line_price. ردیف خالی نادیده گرفته می‌شود.
+    (ردیف‌ها, خطاها) برمی‌گرداند.
+    """
+    rows, errors = [], []
+    parts = {str(p.pk): p for p in Part.objects.all()}
+    for i, (part_id, desc, qty, price) in enumerate(zip_longest(
+        data.getlist("line_part"), data.getlist("line_desc"),
+        data.getlist("line_qty"), data.getlist("line_price"), fillvalue="",
+    ), start=1):
+        part_id, desc = (part_id or "").strip(), (desc or "").strip()
+        if not part_id and not desc:
+            continue
+        part = parts.get(part_id)
+        if part_id and part is None:
+            errors.append(f"ردیف {i}: قطعه پیدا نشد.")
+            continue
+        q = _decimal(qty)
+        if q is False or (q is not None and q <= 0):
+            errors.append(f"ردیف {i}: تعداد درست نیست.")
+            continue
+        p = parse_int(price) if price else None
+        if p is None:
+            p = getattr(part, price_attr) if part else 0
+        rows.append({"part": part, "description": desc or (part.name if part else ""), "qty": q or Decimal(1), "price": p})
+    if not rows and not errors:
+        errors.append("حداقل یک ردیف وارد کنید.")
+    return rows, errors
+
+
+class PurchaseForm(TodayInitialMixin, forms.Form):
+    supplier = forms.ModelChoiceField(
+        label="فروشنده", queryset=Supplier.objects.filter(is_active=True), required=False,
+        empty_label="— خرید آزاد (نقدی) —",
+    )
+    date = JalaliDateField(label="تاریخ فاکتور")
+    number = forms.CharField(label="شماره فاکتور فروشنده", max_length=30, required=False)
+    note = forms.CharField(label="توضیح", max_length=150, required=False)
+    paid = FlexibleIntegerField(money=True,
+        label="مبلغی که همین حالا پرداخت شد (تومان)", required=False,
+        help_text="خالی = نسیه (به بدهی ما به فروشنده اضافه می‌شود). خرید آزاد همیشه نقدی حساب می‌شود.",
+    )
+    account = forms.ChoiceField(label="از کجا پرداخت شد", choices=ACCOUNT_CHOICES, initial=ACCOUNT_CASH)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["supplier"].queryset = Supplier.objects.filter(is_active=True)
+        self.lines = []
+
+    def clean(self):
+        d = super().clean()
+        rows, errors = parse_lines(self.data, "buy_price")
+        for row in rows:
+            if row["part"] is None:
+                errors.append(f"«{row['description']}»: در خرید باید قطعه را از لیست انتخاب کنید (یا اول قطعه را تعریف کنید).")
+        if errors:
+            raise forms.ValidationError(errors)
+        self.lines = rows
+        total = int(sum(r["qty"] * r["price"] for r in rows))
+        paid = d.get("paid")
+        if not d.get("supplier"):
+            paid = total if paid is None else paid
+            if paid < total:
+                raise forms.ValidationError("برای خرید نسیه، فروشنده را انتخاب کنید.")
+        d["paid"] = paid or 0
+        d["total"] = total
+        return d
+
+    @transaction.atomic
+    def save(self):
+        d = self.cleaned_data
+        invoice = PurchaseInvoice.objects.create(
+            supplier=d.get("supplier"), date=d["date"], number=d.get("number", ""), note=d.get("note", ""),
+        )
+        for row in self.lines:
+            PurchaseLine.objects.create(invoice=invoice, part=row["part"], qty=row["qty"], unit_cost=row["price"])
+            if row["price"] and row["part"].buy_price != row["price"]:
+                row["part"].buy_price = row["price"]
+                row["part"].save(update_fields=["buy_price"])
+        if d["paid"]:
+            SupplierPayment.objects.create(
+                supplier=invoice.supplier, invoice=invoice, date=d["date"], amount=d["paid"],
+                account=d["account"],
+            )
+        return invoice
+
+
+class SaleForm(TodayInitialMixin, forms.Form):
+    phone = forms.CharField(
+        label="موبایل مشتری (اختیاری)", max_length=20, required=False,
+        widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off"}),
+    )
+    name = forms.CharField(label="نام مشتری (اختیاری)", max_length=100, required=False)
+    date = JalaliDateField(label="تاریخ")
+    discount = FlexibleIntegerField(money=True, label="تخفیف (تومان)", required=False)
+    method = forms.ChoiceField(label="روش پرداخت", choices=Payment.METHOD_CHOICES, initial=Payment.METHOD_CASH)
+    note = forms.CharField(label="توضیح", max_length=150, required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lines = []
+
+    def clean_phone(self):
+        raw = self.cleaned_data.get("phone", "").strip()
+        if not raw:
+            return ""
+        phone = normalize_phone(raw)
+        if not phone:
+            raise forms.ValidationError("شماره موبایل معتبر نیست.")
+        return phone
+
+    def clean(self):
+        d = super().clean()
+        rows, errors = parse_lines(self.data, "sell_price")
+        if errors:
+            raise forms.ValidationError(errors)
+        self.lines = rows
+        d["discount"] = d.get("discount") or 0
+        return d
+
+    @transaction.atomic
+    def save(self):
+        d = self.cleaned_data
+        customer = None
+        if d.get("phone"):
+            customer, created = Customer.objects.get_or_create(phone=d["phone"])
+            if d.get("name") and not customer.full_name:
+                first, _, last = d["name"].strip().partition(" ")
+                customer.first_name, customer.last_name = first, last
+                customer.save()
+        sale = Sale.objects.create(
+            date=d["date"], customer=customer, discount=d["discount"], method=d["method"],
+            note=d.get("note") or (d.get("name") if not customer else ""),
+        )
+        for row in self.lines:
+            part = row["part"]
+            SaleLine.objects.create(
+                sale=sale, part=part, description=row["description"], qty=row["qty"],
+                unit_price=row["price"], unit_cost=part.buy_price if part else 0,
+            )
+        return sale
+
+
+# ---------------------------------------------------------------------------
+# کار پیشنهادی و نوبت
+
+
+FOLLOW_UP_CHOICES = [
+    ("7", "یک هفته دیگر"), ("14", "دو هفته دیگر"), ("30", "یک ماه دیگر"),
+    ("60", "دو ماه دیگر"), ("90", "سه ماه دیگر"),
+]
+
+
+class RecommendationForm(forms.Form):
+    description = forms.CharField(
+        label="کار پیشنهادی", max_length=150,
+        widget=forms.TextInput(attrs={"placeholder": "مثلاً لنت عقب نصفه است / زنجیر کشیده شده"}),
+    )
+    estimate = FlexibleIntegerField(money=True, label="هزینه تقریبی (تومان)", required=False)
+    after_days = forms.ChoiceField(label="کی پیگیری شود؟", choices=FOLLOW_UP_CHOICES, initial="30")
+
+    def save(self, visit):
+        d = self.cleaned_data
+        return Recommendation.objects.create(
+            visit=visit, motorcycle=visit.motorcycle, description=d["description"],
+            estimate=d.get("estimate") or 0,
+            follow_up=timezone.localdate() + datetime.timedelta(days=int(d["after_days"])),
+        )
+
+
+def parse_time(value):
+    text = to_en_digits(value or "").strip().replace("٫", ":").replace(".", ":")
+    if not text:
+        return None
+    match = re.fullmatch(r"(\d{1,2})(?::(\d{1,2}))?", text)
+    if not match:
+        return False
+    hour, minute = int(match.group(1)), int(match.group(2) or 0)
+    if hour > 23 or minute > 59:
+        return False
+    return datetime.time(hour, minute)
+
+
+class AppointmentForm(forms.Form):
+    phone = forms.CharField(
+        label="موبایل", max_length=20,
+        widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off", "placeholder": "۰۹۱۲..."}),
+    )
+    name = forms.CharField(label="نام", max_length=100, required=False)
+    bike = forms.CharField(label="موتور", max_length=60, required=False)
+    service = forms.CharField(label="کار درخواستی", max_length=150, required=False)
+    date = JalaliDateField(label="تاریخ", allow_future=True)
+    time = forms.CharField(
+        label="ساعت", max_length=5, required=False,
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "placeholder": "مثلاً ۱۰:۳۰"}),
+    )
+
+    def clean_phone(self):
+        phone = normalize_phone(self.cleaned_data["phone"])
+        if not phone:
+            raise forms.ValidationError("شماره موبایل معتبر نیست.")
+        return phone
+
+    def clean_time(self):
+        value = parse_time(self.cleaned_data.get("time"))
+        if value is False:
+            raise forms.ValidationError("ساعت را به شکل ۱۰:۳۰ وارد کنید.")
+        return value
+
+    def clean_date(self):
+        date = self.cleaned_data["date"]
+        if date < timezone.localdate():
+            raise forms.ValidationError("نوبت نمی‌تواند در گذشته باشد.")
+        return date
+
+    def save(self):
+        d = self.cleaned_data
+        customer = Customer.objects.filter(phone=d["phone"]).first()
+        name = d.get("name") or (customer.full_name if customer else "")
+        return Appointment.objects.create(
+            date=d["date"], time=d.get("time"), customer=customer, name=name, phone=d["phone"],
+            bike=d.get("bike", ""), service=d.get("service", ""),
+        )

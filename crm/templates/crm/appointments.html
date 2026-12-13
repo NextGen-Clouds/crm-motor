@@ -1,0 +1,68 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}نوبت‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-teal">{% icon "calendar" %}</span>نوبت‌دهی</h1><div class="sub">مشتری زنگ زد؟ نوبت بدهید تا شلوغی روزها معلوم باشد. روز نوبت با یک دکمه پذیرش می‌شود.</div></div>
+</div>
+<div class="day-strip">
+  <a class="nav" href="?d={{ prev }}" title="هفته قبل">{% icon "chev-right" %}</a>
+  {% for d in strip %}
+  <a class="day {% if d.is_today %}today{% endif %} {% if d.selected %}sel{% endif %}" href="?d={{ d.iso }}">{{ d.weekday }}<b>{{ d.day|fa }}</b>{% if d.count %}<span class="badge cnt">{{ d.count|fa }}</span>{% endif %}</a>
+  {% endfor %}
+  <a class="nav" href="?d={{ next }}" title="هفته بعد">{% icon "chev-left" %}</a>
+</div>
+<div class="grid-2">
+  <div>
+    <div class="card flush">
+      <div class="card-head"><h2>{{ day|jlong }}</h2><span class="muted">{{ rows|length|fa }} نوبت</span></div>
+      {% if rows %}
+      <ul class="list pad">
+        {% for r in rows %}{% with a=r.appt %}
+        <li>
+          <div class="row">
+            <span class="time-badge">{% if a.time %}{{ a.time|time:"H:i"|fa }}{% else %}—{% endif %}</span>
+            <div class="grow">
+              <div class="strong">{% if a.customer %}<a href="{% url 'crm:customer_detail' a.customer.pk %}" style="color:inherit">{{ a.name|default:a.phone|fa }}</a>{% else %}{{ a.name|default:a.phone|fa }}{% endif %}</div>
+              <div class="muted">{{ a.phone|fa }}{% if a.bike %} · {{ a.bike }}{% endif %}{% if a.service %} · {{ a.service }}{% endif %}</div>
+            </div>
+            <span class="pill {% if a.status == 'booked' %}c-teal{% elif a.status == 'arrived' %}c-green{% else %}c-gray{% endif %}">{{ a.get_status_display }}</span>
+          </div>
+          {% if a.status == "booked" %}
+          <div class="actions" style="margin-top:.5rem;justify-content:flex-start">
+            <a class="btn primary sm" href="{% url 'crm:job_new' %}?appointment={{ a.pk }}">{% icon "wrench" "sm" %}پذیرش</a>
+            <a class="btn secondary sm" href="{% sms_link a.phone r.sms %}">{% icon "send" "sm" %}پیامک یادآوری</a>
+            <a class="btn secondary icon sm" href="tel:{{ a.phone }}">{% icon "phone" "sm" %}</a>
+            <form method="post" action="{% url 'crm:appointment_status' a.pk %}" class="actions">{% csrf_token %}
+              <button class="btn ghost sm" name="status" value="noshow">نیامد</button>
+              <button class="btn ghost sm" name="status" value="cancelled" onclick="return confirm('نوبت لغو شود؟')">لغو</button>
+            </form>
+          </div>
+          {% elif a.visit %}<div class="muted" style="margin-top:.3rem"><a href="{% url 'crm:job_detail' a.visit.pk %}">کار #{{ a.visit.pk|fa }}</a></div>{% endif %}
+        </li>
+        {% endwith %}{% endfor %}
+      </ul>
+      {% else %}<div class="empty">{% icon "calendar" %}برای این روز نوبتی نیست.</div>{% endif %}
+    </div>
+    {% if upcoming %}
+    <div class="card flush">
+      <div class="card-head"><h2>نوبت‌های بعدی</h2></div>
+      <ul class="list pad">
+        {% for a in upcoming %}
+        <li><a class="row" href="?d={{ a.date.isoformat }}"><span class="pill c-teal">{{ a.date|jday }}</span><div class="grow"><span class="strong">{{ a.name|default:a.phone|fa }}</span> <span class="muted">{{ a.service }}</span></div><span class="muted">{% if a.time %}{{ a.time|time:"H:i"|fa }}{% endif %}</span></a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>نوبت جدید</h2></div>
+    <form method="post" class="form-grid" novalidate>{% csrf_token %}
+      {% for f in form %}
+      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      {% endfor %}
+      <button class="btn primary" type="submit">{% icon "check" "sm" %}ثبت نوبت</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

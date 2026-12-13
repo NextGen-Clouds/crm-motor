@@ -2,49 +2,52 @@
 {% load crm_tags %}
 {% block title %}کارها{% endblock %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">کارهای داخل تعمیرگاه <span class="muted">({{ open_count|fa }})</span></h1>
-  <a class="btn" href="{% url 'crm:job_new' %}">+ پذیرش موتور</a>
+<div class="page-head">
+  <div>
+    <h1><span class="h-ico">{% icon "wrench" %}</span>کارهای داخل تعمیرگاه</h1>
+    <div class="sub">{{ open_count|fa }} موتور در تعمیرگاه است. روی هر کارت بزنید تا جزئیات باز شود.</div>
+  </div>
+  <div class="actions">
+    <a class="btn secondary" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>
+    <a class="btn primary" href="{% url 'crm:job_new' %}">{% icon "plus" %}پذیرش موتور</a>
+  </div>
 </div>
 
-<div class="board" style="margin-top:1rem">
+<div class="board">
   {% for col in columns %}
-  <div class="col">
-    <h3><span>{{ col.label }}</span><span class="muted">{{ col.jobs|length|fa }}</span></h3>
-    {% for j in col.jobs %}
+  <div class="col c-{{ col.code|status_class }}">
+    <div class="col-head"><span class="title">{% icon col.code|status_icon "sm" %}{{ col.label }}</span><span class="count">{{ col.jobs|length|fa }}</span></div>
+    {% for j in col.jobs %}{% with c=j.motorcycle.customer %}
     <a class="job-card" href="{% url 'crm:job_detail' j.pk %}">
-      <div class="num">#{{ j.pk|fa }} – {{ j.date|days_from_today }}</div>
-      <div class="strong">{{ j.motorcycle.customer.full_name|default:j.motorcycle.customer.phone|fa }}</div>
-      <div class="muted">{{ j.motorcycle.model|default:"موتور" }}</div>
-      {% if j.complaint %}<div class="muted" style="font-size:.8rem">{{ j.complaint|truncatechars:50 }}</div>{% endif %}
-      {% if j.technician %}<div class="chips"><span class="chip">🔧 {{ j.technician }}</span></div>{% endif %}
+      <div class="num"><span>#{{ j.pk|fa }}</span><span>{{ j.date|days_from_today }}</span></div>
+      <div class="who"><span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div></div>
+      <div class="bike">{% icon "bike" "sm" %}{{ j.motorcycle.model|default:"موتور" }}{% if j.motorcycle.plate %} · {{ j.motorcycle.plate|fa }}{% endif %}</div>
+      {% if j.complaint %}<div class="complaint">{{ j.complaint|truncatechars:60 }}</div>{% endif %}
+      {% if j.technician or j.approved_at %}<div class="chips" style="margin-top:.45rem">
+        {% if j.technician %}<span class="chip">{{ j.technician }}</span>{% endif %}
+        {% if j.approved_at %}<span class="pill c-green">{% icon "check" %}تأیید مشتری</span>{% endif %}
+      </div>{% endif %}
     </a>
-    {% empty %}
-    <div class="muted" style="font-size:.8rem;padding:.2rem .3rem">—</div>
+    {% endwith %}{% empty %}
+    <div class="muted" style="text-align:center;padding:.6rem">خالی</div>
     {% endfor %}
   </div>
   {% endfor %}
 </div>
 
-<div class="card" style="margin-top:1rem">
-  <h2>آخرین تحویل‌ها</h2>
+<div class="card flush" style="margin-top:1rem">
+  <div class="card-head"><h2><span class="h-ico c-green">{% icon "check" %}</span>آخرین تحویل‌ها</h2></div>
   {% if delivered %}
-  <ul class="list">
-    {% for j in delivered %}
-    <li>
-      <a class="row" href="{% url 'crm:job_detail' j.pk %}" style="color:inherit">
-        <div class="grow">
-          <div class="strong">{{ j.motorcycle.customer.full_name|default:j.motorcycle.customer.phone|fa }}</div>
-          <div class="muted">#{{ j.pk|fa }} – {{ j.motorcycle }}</div>
-        </div>
-        <div style="text-align:left">
-          <div>{{ j.total_price|money }} <span class="muted">ت</span></div>
-          {% if j.balance > 0 %}<span class="tag overdue">مانده {{ j.balance|money }}</span>{% else %}<span class="muted">{{ j.date|jdate }}</span>{% endif %}
-        </div>
-      </a>
-    </li>
-    {% endfor %}
+  <ul class="list pad">
+    {% for j in delivered %}{% with c=j.motorcycle.customer %}
+    <li class="clickable"><a class="row" href="{% url 'crm:job_detail' j.pk %}">
+      <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
+      <div class="grow"><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div><div class="muted ellipsis">#{{ j.pk|fa }} · {{ j.motorcycle|fa }} · {{ j.date|jdate }}</div></div>
+      <div class="end"><div class="strong">{{ j.total_price|money }} <span class="muted">ت</span></div>
+        {% if j.balance > 0 %}<span class="pill c-rose">مانده {{ j.balance|money }}</span>{% else %}<span class="pill c-green">تسویه</span>{% endif %}</div>
+    </a></li>
+    {% endwith %}{% endfor %}
   </ul>
-  {% else %}<div class="empty">هنوز کاری تحویل نشده.</div>{% endif %}
+  {% else %}<div class="empty">{% icon "check-circle" %}هنوز کاری تحویل نشده.</div>{% endif %}
 </div>
 {% endblock %}

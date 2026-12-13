@@ -1,0 +1,1 @@
+{% load crm_tags %}<div class="month-nav"><a href="?m={{ month.prev }}{% if extra %}&{{ extra }}{% endif %}" title="ماه قبل">{% icon "chev-right" "sm" %}</a><span>{{ month.label|fa }}</span><a class="{% if month.next is None %}off{% endif %}" href="?m={{ month.next }}{% if extra %}&{{ extra }}{% endif %}" title="ماه بعد">{% icon "chev-left" "sm" %}</a></div>

@@ -1,0 +1,118 @@
+{% load crm_tags %}
+{# ویرایشگر چندردیفی برای خرید و فروش. mode: buy | sell #}
+<div class="lines-editor" id="lines-editor" data-mode="{{ mode }}">
+  <div class="searchbar" style="margin-bottom:.7rem">
+    {% icon "qr" %}<input type="search" id="le-code" placeholder="کد یا بارکد قطعه را بزنید و Enter (یا با بارکدخوان اسکن کنید)" autocomplete="off">
+  </div>
+  <div id="le-rows"></div>
+  <template id="le-tpl">
+    <div class="le-row">
+      <div class="le-part">
+        <select name="line_part">
+          <option value="">{% if mode == "sell" %}— قطعه از انبار (یا شرح دستی) —{% else %}— انتخاب قطعه —{% endif %}</option>
+          {% regroup part_list by category as groups %}
+          {% for g in groups %}<optgroup label="{{ g.grouper|default:'بدون دسته' }}">{% for p in g.list %}<option value="{{ p.pk }}">{{ p.name }}{% if p.fits %} – {{ p.fits }}{% endif %}</option>{% endfor %}</optgroup>{% endfor %}
+        </select>
+        {% if mode == "sell" %}<input type="text" name="line_desc" placeholder="شرح دستی (اگر در انبار نیست)" style="margin-top:.4rem" hidden>{% else %}<input type="hidden" name="line_desc">{% endif %}
+      </div>
+      <input type="text" name="line_qty" inputmode="decimal" placeholder="تعداد" value="۱">
+      <input type="text" name="line_price" inputmode="numeric" data-money placeholder="{% if mode == 'sell' %}قیمت فروش{% else %}قیمت خرید{% endif %}">
+      <div class="le-sum">۰</div>
+      <button type="button" class="btn ghost le-del" title="حذف ردیف">{% icon "trash" "sm" %}</button>
+      <div class="le-info"></div>
+    </div>
+  </template>
+  <button type="button" class="btn soft sm" id="le-add">{% icon "plus" "sm" %}ردیف جدید</button>
+  <div class="total-bar"><span>جمع{% if mode == "sell" %} (قبل از تخفیف){% endif %}</span><b id="le-total">۰</b></div>
+</div>
+<script>
+(function () {
+  const root = document.getElementById("lines-editor");
+  const mode = root.dataset.mode;
+  const parts = JSON.parse(document.getElementById("parts-data").textContent);
+  const prefill = JSON.parse(document.getElementById("prefill-data").textContent);
+  const rows = document.getElementById("le-rows");
+  const tpl = document.getElementById("le-tpl");
+  const fa = (n) => Number(n || 0).toLocaleString("fa-IR");
+  const en = (s) => String(s || "").replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c));
+  const num = (s) => Number(en(s).replace(/[^\d.]/g, "").replace("٫", ".")) || 0;
+  const qtyNum = (s) => { const v = Number(en(s).replace("٫", ".").replace("/", ".")); return isNaN(v) ? 0 : v; };
+
+  function recalc() {
+    let total = 0;
+    rows.querySelectorAll(".le-row").forEach((row) => {
+      const p = parts[row.querySelector("[name=line_part]").value];
+      const priceInput = row.querySelector("[name=line_price]");
+      const price = priceInput.value ? num(priceInput.value) : (p ? (mode === "sell" ? p.sell : p.buy) : 0);
+      const q = qtyNum(row.querySelector("[name=line_qty]").value || "1");
+      const sum = Math.round(price * q);
+      total += sum;
+      row.querySelector(".le-sum").textContent = fa(sum);
+    });
+    document.getElementById("le-total").textContent = fa(total) + " تومان";
+  }
+
+  function info(row) {
+    const sel = row.querySelector("[name=line_part]");
+    const p = parts[sel.value];
+    const desc = row.querySelector("[name=line_desc]");
+    if (desc && desc.type !== "hidden") desc.hidden = !!sel.value;
+    const price = row.querySelector("[name=line_price]");
+    const box = row.querySelector(".le-info");
+    if (!p) { box.textContent = ""; price.placeholder = mode === "sell" ? "قیمت فروش" : "قیمت خرید"; recalc(); return; }
+    price.placeholder = fa(mode === "sell" ? p.sell : p.buy);
+    box.textContent = "موجودی: " + fa(p.stock) + " " + p.unit + " · خرید " + fa(p.buy) + " · فروش " + fa(p.sell) + (p.code ? " · کد " + p.code : "");
+    recalc();
+  }
+
+  function addRow(data) {
+    const node = tpl.content.firstElementChild.cloneNode(true);
+    rows.appendChild(node);
+    const sel = node.querySelector("[name=line_part]");
+    if (data) {
+      if (data.part) sel.value = String(data.part);
+      if (data.qty) node.querySelector("[name=line_qty]").value = isNaN(qtyNum(data.qty)) ? data.qty : fa(qtyNum(data.qty));
+      if (data.price) node.querySelector("[name=line_price]").value = data.price;
+      const d = node.querySelector("[name=line_desc]");
+      if (data.desc && d) d.value = data.desc;
+    }
+    sel.addEventListener("change", () => info(node));
+    node.querySelectorAll("input").forEach((i) => i.addEventListener("input", recalc));
+    node.querySelector("[data-money]").addEventListener("input", (e) => {
+      const d = en(e.target.value).replace(/\D/g, "");
+      e.target.value = d ? Number(d).toLocaleString("fa-IR") : "";
+    });
+    node.querySelector(".le-del").addEventListener("click", () => { node.remove(); if (!rows.children.length) addRow(); recalc(); });
+    info(node);
+    return node;
+  }
+
+  document.getElementById("le-add").addEventListener("click", () => addRow().querySelector("select").focus());
+  const code = document.getElementById("le-code");
+  code.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const c = en(code.value).trim().toLowerCase();
+    if (!c) return;
+    const id = Object.keys(parts).find((k) => (parts[k].code || "").toLowerCase() === c);
+    if (!id) { code.setCustomValidity("قطعه‌ای با این کد پیدا نشد"); code.reportValidity(); return; }
+    code.setCustomValidity("");
+    const existing = [...rows.querySelectorAll(".le-row")].find((r) => r.querySelector("select").value === id);
+    if (existing) {
+      const q = existing.querySelector("[name=line_qty]");
+      q.value = fa(qtyNum(q.value || "1") + 1);
+    } else {
+      const empty = [...rows.querySelectorAll(".le-row")].find((r) => !r.querySelector("select").value);
+      const row = empty || addRow();
+      row.querySelector("select").value = id;
+      info(row);
+    }
+    code.value = "";
+    recalc();
+  });
+  code.addEventListener("input", () => code.setCustomValidity(""));
+
+  if (prefill.length) prefill.forEach((p) => addRow(p)); else addRow();
+  recalc();
+})();
+</script>

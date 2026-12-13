@@ -1,0 +1,39 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}ثبت خرید قطعه{% endblock %}
+{% block content %}
+{{ parts|json_script:"parts-data" }}
+{{ prefill|json_script:"prefill-data" }}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:suppliers' %}">خرید و فروشنده‌ها</a></div>
+    <h1><span class="h-ico c-teal">{% icon "truck" %}</span>ثبت فاکتور خرید</h1>
+    <div class="sub">قطعه‌هایی که خریدید را وارد کنید. موجودی انبار و قیمت خرید خودکار به‌روز می‌شود.</div>
+  </div>
+</div>
+<form method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="card">
+    <div class="form-grid four">
+      <div class="field"><label for="id_supplier">{{ form.supplier.label }}</label>{{ form.supplier }}<div class="help"><a href="{% url 'crm:suppliers' %}">+ فروشنده جدید</a></div></div>
+      <div class="field {% if form.date.errors %}has-error{% endif %}"><label for="id_date">{{ form.date.label }}</label>{{ form.date }}{% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      <div class="field"><label for="id_number">{{ form.number.label }}</label>{{ form.number }}</div>
+      <div class="field"><label for="id_note">{{ form.note.label }}</label>{{ form.note }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="section-title">{% icon "box" "sm" %}قطعه‌ها</div>
+    {% include "crm/_lines_editor.html" with mode="buy" %}
+  </div>
+  <div class="card">
+    <div class="section-title">{% icon "wallet" "sm" %}پرداخت</div>
+    <div class="form-grid two">
+      <div class="field"><label for="id_paid">{{ form.paid.label }}</label>{{ form.paid }}<div class="help">{{ form.paid.help_text }}</div></div>
+      <div class="field"><label>{{ form.account.label }}</label>
+        <div class="segmented">{% for v, label in form.fields.account.choices %}<label><input type="radio" name="account" value="{{ v }}" {% if form.account.value == v or not form.account.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      </div>
+    </div>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ثبت خرید و افزودن به انبار</button></div>
+</form>
+{% endblock %}

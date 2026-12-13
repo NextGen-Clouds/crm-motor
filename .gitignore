@@ -6,3 +6,4 @@ staticfiles/
 .env
 backups/
 *.zip
+media/

@@ -5,6 +5,8 @@ import uuid
 from decimal import Decimal
 
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 
@@ -57,6 +59,33 @@ class ShopSettings(models.Model):
         "متن پیامک یادآوری بدهی",
         default="سلام {name}\nمانده حساب شما در {shop}: {balance} تومان\n{card}\nبا تشکر",
         help_text="جای‌نگهدارها: {name} {balance} {card} {shop} {phone}",
+    )
+    appointment_template = models.TextField(
+        "متن پیامک یادآوری نوبت",
+        default="سلام {name}\nنوبت شما در {shop}: {date} ساعت {time}\n{phone}",
+        help_text="جای‌نگهدارها: {name} {date} {time} {shop} {phone}",
+    )
+    recommendation_template = models.TextField(
+        "متن پیامک پیگیری کار پیشنهادی",
+        default="سلام {name}\nدفعه قبل پیشنهاد کردیم «{work}» برای {bike} انجام شود.\nبرای نوبت تماس بگیرید: {phone}\n{shop}",
+        help_text="جای‌نگهدارها: {name} {work} {bike} {shop} {phone}",
+    )
+    auto_status_sms = models.BooleanField(
+        "پیامک خودکار «آماده تحویل»", default=True,
+        help_text="اگر پنل پیامک تنظیم شده باشد، با زدن وضعیت «آماده تحویل» پیامک خودکار می‌رود.",
+    )
+    receipt_note = models.TextField(
+        "متن پایین رسید پذیرش", blank=True,
+        default="لطفاً این رسید را تا زمان تحویل موتور نگه دارید.\n"
+        "وضعیت تعمیر را با اسکن کد بالا ببینید.\n"
+        "مسئولیت وسایل داخل موتور با مشتری است.",
+    )
+    opening_cash = models.BigIntegerField(
+        "موجودی اول صندوق (تومان)", default=0,
+        help_text="پولی که روز شروع استفاده از نرم‌افزار در صندوق بود.",
+    )
+    opening_bank = models.BigIntegerField(
+        "موجودی اول حساب بانکی (تومان)", default=0,
     )
 
     class Meta:
@@ -322,6 +351,9 @@ class Part(models.Model):
     name = models.CharField("نام قطعه", max_length=100)
     code = models.CharField("کد / بارکد", max_length=50, blank=True)
     fits = models.CharField("مناسب برای (مدل‌ها)", max_length=150, blank=True)
+    category = models.CharField("دسته", max_length=40, blank=True)
+    brand = models.CharField("برند / سازنده", max_length=40, blank=True)
+    location = models.CharField("محل در انبار (قفسه)", max_length=40, blank=True)
     unit = models.CharField("واحد", max_length=15, default="عدد")
     buy_price = models.PositiveIntegerField("آخرین قیمت خرید (تومان)", default=0)
     sell_price = models.PositiveIntegerField("قیمت فروش (تومان)", default=0)
@@ -347,8 +379,12 @@ class Part(models.Model):
 class StockMove(models.Model):
     KIND_PURCHASE = "purchase"
     KIND_JOB = "job"
+    KIND_SALE = "sale"
     KIND_ADJUST = "adjust"
-    KIND_CHOICES = [(KIND_PURCHASE, "خرید"), (KIND_JOB, "مصرف در کار"), (KIND_ADJUST, "اصلاح موجودی")]
+    KIND_CHOICES = [
+        (KIND_PURCHASE, "خرید"), (KIND_JOB, "مصرف در کار"), (KIND_SALE, "فروش مستقیم"),
+        (KIND_ADJUST, "اصلاح موجودی"),
+    ]
 
     part = models.ForeignKey(Part, on_delete=models.CASCADE, related_name="moves", verbose_name="قطعه")
     qty = models.DecimalField("تعداد (+ ورود / − خروج)", max_digits=10, decimal_places=2)
@@ -356,6 +392,12 @@ class StockMove(models.Model):
     unit_cost = models.PositiveIntegerField("قیمت واحد", default=0)
     line = models.OneToOneField(
         "JobLine", on_delete=models.CASCADE, null=True, blank=True, related_name="stock_move"
+    )
+    purchase_line = models.OneToOneField(
+        "PurchaseLine", on_delete=models.CASCADE, null=True, blank=True, related_name="stock_move"
+    )
+    sale_line = models.OneToOneField(
+        "SaleLine", on_delete=models.CASCADE, null=True, blank=True, related_name="stock_move"
     )
     note = models.CharField("توضیح", max_length=150, blank=True)
     created_at = models.DateTimeField("تاریخ", auto_now_add=True)
@@ -555,3 +597,363 @@ class Reminder(models.Model):
         self.sent_at = timezone.now()
         self.error = ""
         self.save(update_fields=["status", "channel", "sent_at", "error"])
+
+
+# ---------------------------------------------------------------------------
+# حساب‌ها: صندوق نقدی و حساب بانکی
+
+ACCOUNT_CASH = "cash"
+ACCOUNT_BANK = "bank"
+ACCOUNT_CHOICES = [(ACCOUNT_CASH, "صندوق (نقد)"), (ACCOUNT_BANK, "حساب بانکی")]
+
+
+def account_for_method(method):
+    """پرداخت نقدی به صندوق می‌رود؛ کارت‌خوان و کارت‌به‌کارت به حساب بانکی."""
+    return ACCOUNT_CASH if method == Payment.METHOD_CASH else ACCOUNT_BANK
+
+
+class Supplier(models.Model):
+    """فروشنده قطعه (بنکدار، لوازم‌یدکی‌فروش و ...)."""
+
+    name = models.CharField("نام", max_length=100)
+    phone = models.CharField("تلفن", max_length=30, blank=True)
+    address = models.CharField("آدرس", max_length=200, blank=True)
+    notes = models.TextField("یادداشت", blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "تأمین‌کننده"
+        verbose_name_plural = "تأمین‌کنندگان"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def purchases_total(self):
+        return sum(inv.total for inv in self.invoices.prefetch_related("lines"))
+
+    def paid_total(self):
+        return self.payments.aggregate(s=Sum("amount"))["s"] or 0
+
+    def balance(self):
+        """مثبت = ما به این فروشنده بدهکاریم."""
+        return self.purchases_total() - self.paid_total()
+
+
+class PurchaseInvoice(models.Model):
+    """فاکتور خرید قطعه: با ثبت آن موجودی انبار زیاد می‌شود."""
+
+    supplier = models.ForeignKey(
+        Supplier, on_delete=models.PROTECT, null=True, blank=True, related_name="invoices",
+        verbose_name="فروشنده",
+    )
+    date = models.DateField("تاریخ", default=datetime.date.today)
+    number = models.CharField("شماره فاکتور فروشنده", max_length=30, blank=True)
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "فاکتور خرید"
+        verbose_name_plural = "فاکتورهای خرید"
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"خرید #{self.pk}"
+
+    @property
+    def total(self):
+        return int(sum((l.amount for l in self.lines.all()), Decimal(0)))
+
+    @property
+    def paid(self):
+        return sum(p.amount for p in self.payments.all())
+
+
+class PurchaseLine(models.Model):
+    invoice = models.ForeignKey(
+        PurchaseInvoice, on_delete=models.CASCADE, related_name="lines", verbose_name="فاکتور"
+    )
+    part = models.ForeignKey(Part, on_delete=models.PROTECT, related_name="+", verbose_name="قطعه")
+    qty = models.DecimalField("تعداد", max_digits=10, decimal_places=2)
+    unit_cost = models.PositiveIntegerField("قیمت خرید واحد (تومان)", default=0)
+
+    class Meta:
+        verbose_name = "ردیف خرید"
+        verbose_name_plural = "ردیف‌های خرید"
+        ordering = ["id"]
+
+    @property
+    def amount(self):
+        return (self.qty * self.unit_cost).quantize(Decimal(1))
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        supplier = self.invoice.supplier
+        StockMove.objects.update_or_create(
+            purchase_line=self,
+            defaults={
+                "part_id": self.part_id, "qty": self.qty, "kind": StockMove.KIND_PURCHASE,
+                "unit_cost": self.unit_cost,
+                "note": f"خرید #{self.invoice_id}" + (f" از {supplier}" if supplier else ""),
+            },
+        )
+
+
+class SupplierPayment(models.Model):
+    """پولی که به فروشنده قطعه داده شده."""
+
+    supplier = models.ForeignKey(
+        Supplier, on_delete=models.CASCADE, null=True, blank=True, related_name="payments",
+        verbose_name="فروشنده",
+    )
+    invoice = models.ForeignKey(
+        PurchaseInvoice, on_delete=models.CASCADE, null=True, blank=True, related_name="payments",
+        verbose_name="فاکتور خرید",
+    )
+    date = models.DateField("تاریخ", default=datetime.date.today)
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    account = models.CharField("از کجا پرداخت شد", max_length=6, choices=ACCOUNT_CHOICES, default=ACCOUNT_CASH)
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "پرداخت به فروشنده"
+        verbose_name_plural = "پرداخت‌ها به فروشندگان"
+        ordering = ["-date", "-id"]
+
+
+class ExpenseCategory(models.Model):
+    name = models.CharField("نام", max_length=50, unique=True)
+    order = models.PositiveIntegerField("ترتیب", default=0)
+    is_active = models.BooleanField("فعال", default=True)
+
+    class Meta:
+        verbose_name = "دسته هزینه"
+        verbose_name_plural = "دسته‌های هزینه"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Expense(models.Model):
+    """هزینه‌های مغازه: اجاره، قبض، حقوق و پورسانت، ابزار و ..."""
+
+    date = models.DateField("تاریخ", default=datetime.date.today)
+    category = models.ForeignKey(
+        ExpenseCategory, on_delete=models.PROTECT, related_name="expenses", verbose_name="دسته"
+    )
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    account = models.CharField("از کجا پرداخت شد", max_length=6, choices=ACCOUNT_CHOICES, default=ACCOUNT_CASH)
+    technician = models.ForeignKey(
+        Technician, on_delete=models.SET_NULL, null=True, blank=True, related_name="payouts",
+        verbose_name="پرداخت به تعمیرکار",
+        help_text="برای حقوق، پورسانت یا مساعده تعمیرکار.",
+    )
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "هزینه"
+        verbose_name_plural = "هزینه‌ها"
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"{self.category} - {self.amount}"
+
+
+class CashMove(models.Model):
+    """جابه‌جایی پول که فروش یا هزینه نیست: آورده، برداشت شخصی، واریز صندوق به بانک."""
+
+    KIND_IN = "in"
+    KIND_OUT = "out"
+    KIND_TO_BANK = "to_bank"
+    KIND_TO_CASH = "to_cash"
+    KIND_CHOICES = [
+        (KIND_IN, "دریافت متفرقه / آورده"),
+        (KIND_OUT, "برداشت شخصی"),
+        (KIND_TO_BANK, "واریز صندوق به بانک"),
+        (KIND_TO_CASH, "برداشت از بانک به صندوق"),
+    ]
+
+    date = models.DateField("تاریخ", default=datetime.date.today)
+    kind = models.CharField("نوع", max_length=8, choices=KIND_CHOICES)
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    account = models.CharField(
+        "حساب", max_length=6, choices=ACCOUNT_CHOICES, default=ACCOUNT_CASH,
+        help_text="برای دریافت و برداشت. در جابه‌جایی بین صندوق و بانک خودکار است.",
+    )
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "جابه‌جایی پول"
+        verbose_name_plural = "جابه‌جایی‌های پول"
+        ordering = ["-date", "-id"]
+
+
+class Sale(models.Model):
+    """فروش مستقیم قطعه پشت پیشخوان، بدون کارت کار. همیشه همان لحظه پرداخت می‌شود."""
+
+    date = models.DateField("تاریخ", default=datetime.date.today)
+    customer = models.ForeignKey(
+        Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name="sales",
+        verbose_name="مشتری",
+    )
+    discount = models.PositiveIntegerField("تخفیف (تومان)", default=0)
+    method = models.CharField("روش پرداخت", max_length=10, choices=Payment.METHOD_CHOICES, default=Payment.METHOD_CASH)
+    note = models.CharField("توضیح", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "فروش مستقیم"
+        verbose_name_plural = "فروش‌های مستقیم"
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"فروش #{self.pk}"
+
+    @property
+    def subtotal(self):
+        return int(sum((l.amount for l in self.lines.all()), Decimal(0)))
+
+    @property
+    def grand_total(self):
+        return max(0, self.subtotal - self.discount)
+
+    @property
+    def cost(self):
+        return int(sum((l.qty * l.unit_cost for l in self.lines.all()), Decimal(0)))
+
+
+class SaleLine(models.Model):
+    sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name="lines", verbose_name="فروش")
+    part = models.ForeignKey(
+        Part, on_delete=models.PROTECT, null=True, blank=True, related_name="+", verbose_name="قطعه"
+    )
+    description = models.CharField("شرح", max_length=150)
+    qty = models.DecimalField("تعداد", max_digits=10, decimal_places=2, default=1)
+    unit_price = models.PositiveIntegerField("قیمت واحد (تومان)", default=0)
+    unit_cost = models.PositiveIntegerField("قیمت خرید واحد", default=0)
+
+    class Meta:
+        verbose_name = "ردیف فروش"
+        verbose_name_plural = "ردیف‌های فروش"
+        ordering = ["id"]
+
+    @property
+    def amount(self):
+        return (self.qty * self.unit_price).quantize(Decimal(1))
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.part_id:
+            StockMove.objects.update_or_create(
+                sale_line=self,
+                defaults={
+                    "part_id": self.part_id, "qty": -self.qty, "kind": StockMove.KIND_SALE,
+                    "unit_cost": self.unit_cost, "note": f"فروش #{self.sale_id}",
+                },
+            )
+
+
+# ---------------------------------------------------------------------------
+# عکس کار، کار پیشنهادی، نوبت
+
+
+def job_photo_path(instance, filename):
+    ext = (filename.rsplit(".", 1)[-1] if "." in filename else "jpg").lower()[:5]
+    return f"jobs/{instance.visit_id}/{uuid.uuid4().hex}.{ext}"
+
+
+class JobPhoto(models.Model):
+    STAGE_BEFORE = "before"
+    STAGE_AFTER = "after"
+    STAGE_CHOICES = [(STAGE_BEFORE, "موقع پذیرش"), (STAGE_AFTER, "بعد از تعمیر")]
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="photos", verbose_name="کار")
+    image = models.FileField("عکس", upload_to=job_photo_path)
+    stage = models.CharField("مرحله", max_length=6, choices=STAGE_CHOICES, default=STAGE_BEFORE)
+    caption = models.CharField("توضیح", max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "عکس کار"
+        verbose_name_plural = "عکس‌های کار"
+        ordering = ["created_at"]
+
+
+class Recommendation(models.Model):
+    """
+    کاری که تعمیرکار پیشنهاد داد ولی مشتری فعلاً انجام نداد (مثلاً «لنت عقب تا ماه بعد»).
+    سر وقتش پیگیری می‌شود؛ معمولاً پرسودترین فروش تعمیرگاه همین‌هاست.
+    """
+
+    STATUS_OPEN = "open"
+    STATUS_DONE = "done"
+    STATUS_DISMISSED = "dismissed"
+    STATUS_CHOICES = [(STATUS_OPEN, "منتظر پیگیری"), (STATUS_DONE, "انجام شد"), (STATUS_DISMISSED, "منصرف شد")]
+
+    visit = models.ForeignKey(
+        Visit, on_delete=models.CASCADE, related_name="recommendations", verbose_name="کار"
+    )
+    motorcycle = models.ForeignKey(
+        Motorcycle, on_delete=models.CASCADE, related_name="recommendations", verbose_name="موتور"
+    )
+    description = models.CharField("کار پیشنهادی", max_length=150)
+    estimate = models.PositiveIntegerField("هزینه تقریبی (تومان)", default=0)
+    follow_up = models.DateField("تاریخ پیگیری", null=True, blank=True)
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    contacted_at = models.DateTimeField("آخرین پیگیری", null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "کار پیشنهادی"
+        verbose_name_plural = "کارهای پیشنهادی"
+        ordering = ["follow_up", "id"]
+
+    def __str__(self):
+        return self.description
+
+
+class Appointment(models.Model):
+    STATUS_BOOKED = "booked"
+    STATUS_ARRIVED = "arrived"
+    STATUS_NO_SHOW = "noshow"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (STATUS_BOOKED, "رزرو شده"), (STATUS_ARRIVED, "آمد"), (STATUS_NO_SHOW, "نیامد"),
+        (STATUS_CANCELLED, "لغو شد"),
+    ]
+
+    date = models.DateField("تاریخ")
+    time = models.TimeField("ساعت", null=True, blank=True)
+    customer = models.ForeignKey(
+        Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name="appointments",
+        verbose_name="مشتری",
+    )
+    name = models.CharField("نام", max_length=100, blank=True)
+    phone = models.CharField("موبایل", max_length=11)
+    bike = models.CharField("موتور", max_length=60, blank=True)
+    service = models.CharField("کار درخواستی", max_length=150, blank=True)
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=STATUS_BOOKED)
+    visit = models.ForeignKey(
+        Visit, on_delete=models.SET_NULL, null=True, blank=True, related_name="appointments",
+        verbose_name="کارت کار",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "نوبت"
+        verbose_name_plural = "نوبت‌ها"
+        ordering = ["date", "time", "id"]
+
+    def __str__(self):
+        return f"{self.name or self.phone} - {self.date}"
+
+
+@receiver(post_delete, sender=JobPhoto)
+def _delete_photo_file(sender, instance, **kwargs):
+    if instance.image:
+        instance.image.delete(save=False)

@@ -1,0 +1,76 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}{{ supplier.name }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="job-hero">
+    <span class="avatar lg av-{{ supplier.name|avatar }}">{{ supplier.name|initial }}</span>
+    <div class="grow">
+      <div class="crumb"><a href="{% url 'crm:suppliers' %}">فروشنده‌ها</a></div>
+      <h1 style="margin:0">{{ supplier.name }}</h1>
+      <div class="muted">{{ supplier.phone|fa }} {{ supplier.address }}</div>
+    </div>
+    <div class="actions">
+      {% if supplier.phone %}<a class="btn secondary sm" href="tel:{{ supplier.phone }}">{% icon "phone" "sm" %}تماس</a>{% endif %}
+      <a class="btn primary sm" href="{% url 'crm:purchase_new' %}?supplier={{ supplier.pk }}">{% icon "plus" "sm" %}خرید از این فروشنده</a>
+    </div>
+  </div>
+</div>
+<div class="tiles three">
+  <div class="tile c-teal"><span class="label">جمع خرید</span><span class="value money">{{ bought|money }} <small>ت</small></span></div>
+  <div class="tile c-green"><span class="label">جمع پرداخت</span><span class="value money">{{ paid|money }} <small>ت</small></span></div>
+  <div class="tile {% if balance > 0 %}c-rose hl{% else %}c-green{% endif %}"><span class="label">{% if balance >= 0 %}بدهی ما{% else %}طلب ما{% endif %}</span><span class="value money">{{ balance|absval|money }} <small>ت</small></span></div>
+</div>
+<div class="grid-2">
+  <div>
+    <div class="card flush">
+      <div class="card-head"><h2>فاکتورهای خرید</h2></div>
+      {% if invoices %}
+      <ul class="list pad">
+        {% for inv in invoices %}
+        <li class="clickable"><a class="row" href="{% url 'crm:purchase_detail' inv.pk %}">
+          <div class="grow"><div class="strong">خرید #{{ inv.pk|fa }}{% if inv.number %} · فاکتور {{ inv.number|fa }}{% endif %}</div>
+            <div class="chips">{% for l in inv.lines.all %}<span class="chip">{{ l.part.name }} × {{ l.qty|qty }}</span>{% endfor %}</div></div>
+          <div class="end"><div class="strong">{{ inv.total|money }}</div><div class="muted">{{ inv.date|jdate }}</div></div>
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">خریدی ثبت نشده.</div>{% endif %}
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2>پرداخت‌ها</h2></div>
+      {% if payments %}
+      <ul class="list pad">
+        {% for p in payments %}
+        <li class="row"><span class="h-ico c-green">{% if p.account == "cash" %}{% icon "cash" %}{% else %}{% icon "card" %}{% endif %}</span>
+          <div class="grow"><span class="strong">{{ p.amount|money }}</span> تومان · {{ p.get_account_display }}<div class="muted">{{ p.date|jdate }} {{ p.note }}</div></div>
+          <form method="post" action="{% url 'crm:supplier_payment_delete' p.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">پرداختی ثبت نشده.</div>{% endif %}
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-head"><h2><span class="h-ico c-green">{% icon "wallet" %}</span>پرداخت به فروشنده</h2></div>
+      <form method="post" class="form-grid">{% csrf_token %}
+        <div class="field"><label for="id_pay-amount">{{ pay_form.amount.label }}</label>{{ pay_form.amount }}{% for e in pay_form.amount.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+        <div class="form-grid two">
+          <div class="field"><label for="id_pay-date">{{ pay_form.date.label }}</label>{{ pay_form.date }}{% for e in pay_form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+          <div class="field"><label for="id_pay-account">{{ pay_form.account.label }}</label>{{ pay_form.account }}</div>
+        </div>
+        <div class="field"><label for="id_pay-note">{{ pay_form.note.label }}</label>{{ pay_form.note }}</div>
+        <button class="btn ok" type="submit">{% icon "check" "sm" %}ثبت پرداخت</button>
+      </form>
+    </div>
+    <details class="card">
+      <summary class="strong" style="cursor:pointer">{% icon "edit" "sm" %} ویرایش اطلاعات فروشنده</summary>
+      <form method="post" class="form-grid" style="margin-top:.8rem">{% csrf_token %}
+        {% for f in edit_form %}{% if f.name != "is_active" %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endif %}{% endfor %}
+        <label class="check">{{ edit_form.is_active }} {{ edit_form.is_active.label }}</label>
+        <button class="btn secondary" type="submit">ذخیره</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}

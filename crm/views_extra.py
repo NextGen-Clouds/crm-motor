@@ -1,0 +1,211 @@
+"""عکس کار، رسید پذیرش با QR، کارهای پیشنهادی، نوبت‌دهی و جستجوی سراسری."""
+import datetime
+
+import jdatetime
+import segno
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.files.base import ContentFile
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_POST
+
+from . import services
+from .forms import AppointmentForm, RecommendationForm
+from .models import Appointment, JobPhoto, Recommendation, ShopSettings, Visit
+from .templatetags.crm_tags import jdate
+
+# ---------------------------------------------------------------------------
+# عکس
+
+
+def _image_ext(head):
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+@login_required
+@require_POST
+def job_photo_add(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    stage = request.POST.get("stage")
+    if stage not in dict(JobPhoto.STAGE_CHOICES):
+        stage = JobPhoto.STAGE_BEFORE
+    saved = rejected = 0
+    for upload in request.FILES.getlist("photos")[:10]:
+        if upload.size > settings.PHOTO_MAX_BYTES:
+            rejected += 1
+            continue
+        head = upload.read(16)
+        ext = _image_ext(head)
+        if not ext:
+            rejected += 1
+            continue
+        upload.seek(0)
+        photo = JobPhoto(visit=visit, stage=stage, caption=request.POST.get("caption", "")[:100])
+        photo.image.save(f"photo.{ext}", ContentFile(upload.read()), save=True)
+        saved += 1
+    if saved:
+        messages.success(request, f"{saved} عکس ذخیره شد.")
+    if rejected:
+        messages.error(request, f"{rejected} فایل عکس نبود یا خیلی بزرگ بود.")
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#photos")
+
+
+@login_required
+@require_POST
+def job_photo_delete(request, pk, photo_id):
+    get_object_or_404(JobPhoto, pk=photo_id, visit_id=pk).delete()
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#photos")
+
+
+# ---------------------------------------------------------------------------
+# رسید پذیرش با QR
+
+
+def qr_svg(text, scale=4):
+    return mark_safe(segno.make(text, error="m").svg_inline(scale=scale, dark="#0f172a", border=2))
+
+
+@login_required
+def job_receipt(request, pk):
+    from .models import INTAKE_CHECKLIST
+
+    visit = get_object_or_404(Visit.objects.select_related("motorcycle__customer", "technician"), pk=pk)
+    link = request.build_absolute_uri(reverse("crm:public_job", args=[visit.token.hex]))
+    return render(request, "crm/receipt.html", {
+        "job": visit, "shop": ShopSettings.load(), "qr": qr_svg(link), "link": link,
+        "checklist_all": INTAKE_CHECKLIST, "now": timezone.localtime(),
+    })
+
+
+# ---------------------------------------------------------------------------
+# کار پیشنهادی
+
+
+@login_required
+@require_POST
+def reco_add(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    form = RecommendationForm(request.POST, prefix="reco")
+    if form.is_valid():
+        reco = form.save(visit)
+        messages.success(request, f"ثبت شد. {jdate(reco.follow_up)} در لیست پیگیری می‌آید.")
+    else:
+        messages.error(request, "ثبت نشد: شرح کار پیشنهادی را بنویسید.")
+    return redirect(reverse("crm:job_detail", args=[pk]) + "#recos")
+
+
+@login_required
+@require_POST
+def reco_update(request, pk):
+    reco = get_object_or_404(Recommendation, pk=pk)
+    action = request.POST.get("action")
+    if action == "contacted":
+        reco.contacted_at = timezone.now()
+        # یک ماه بعد دوباره در لیست بیاید
+        reco.follow_up = timezone.localdate() + datetime.timedelta(days=30)
+        reco.save(update_fields=["contacted_at", "follow_up"])
+    elif action in (Recommendation.STATUS_DONE, Recommendation.STATUS_DISMISSED, Recommendation.STATUS_OPEN):
+        reco.status = action
+        reco.save(update_fields=["status"])
+    elif action == "delete":
+        reco.delete()
+    if request.headers.get("x-requested-with") == "fetch":
+        from django.http import JsonResponse
+
+        return JsonResponse({"ok": True})
+    return redirect(request.POST.get("next") or reverse("crm:due_list"))
+
+
+# ---------------------------------------------------------------------------
+# نوبت‌دهی
+
+
+def _parse_day(value, default):
+    try:
+        return datetime.date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@login_required
+def appointments(request):
+    today = timezone.localdate()
+    day = _parse_day(request.GET.get("d"), today)
+    form = AppointmentForm(initial={"date": jdate(day)})
+    if request.method == "POST":
+        form = AppointmentForm(request.POST)
+        if form.is_valid():
+            appt = form.save()
+            messages.success(request, "نوبت ثبت شد.")
+            return redirect(reverse("crm:appointments") + f"?d={appt.date.isoformat()}")
+    week_start = min(day, today)
+    days = [week_start + datetime.timedelta(days=i) for i in range(7)]
+    if day not in days:
+        days = [day + datetime.timedelta(days=i) for i in range(7)]
+    counts = {}
+    for a in Appointment.objects.filter(date__in=days, status=Appointment.STATUS_BOOKED):
+        counts[a.date] = counts.get(a.date, 0) + 1
+    shop = ShopSettings.load()
+    rows = [
+        {"appt": a, "sms": services.appointment_message(a, shop)}
+        for a in Appointment.objects.filter(date=day).select_related("customer", "visit")
+    ]
+    strip = [
+        {
+            "date": d, "iso": d.isoformat(), "count": counts.get(d, 0),
+            "weekday": jdatetime.date.fromgregorian(date=d).j_weekdays_fa[jdatetime.date.fromgregorian(date=d).weekday()],
+            "day": jdatetime.date.fromgregorian(date=d).day,
+            "is_today": d == today, "selected": d == day,
+        }
+        for d in days
+    ]
+    return render(request, "crm/appointments.html", {
+        "form": form, "rows": rows, "day": day, "strip": strip, "today": today,
+        "prev": (days[0] - datetime.timedelta(days=7)).isoformat(),
+        "next": (days[0] + datetime.timedelta(days=7)).isoformat(),
+        "upcoming": Appointment.objects.filter(date__gt=day, status=Appointment.STATUS_BOOKED)[:10],
+    })
+
+
+@login_required
+@require_POST
+def appointment_status(request, pk):
+    appt = get_object_or_404(Appointment, pk=pk)
+    status = request.POST.get("status")
+    if status in dict(Appointment.STATUS_CHOICES):
+        appt.status = status
+        appt.save(update_fields=["status"])
+    return redirect(reverse("crm:appointments") + f"?d={appt.date.isoformat()}")
+
+
+# ---------------------------------------------------------------------------
+# جستجو
+
+
+@login_required
+def search(request):
+    q = request.GET.get("q", "").strip()
+    results = services.search_all(q) if q else {}
+    total = sum(len(v) for v in results.values())
+    if total == 1:
+        if results["customers"]:
+            return redirect("crm:customer_detail", pk=results["customers"][0].pk)
+        if results["jobs"]:
+            return redirect("crm:job_detail", pk=results["jobs"][0].pk)
+        if results["bikes"]:
+            return redirect("crm:customer_detail", pk=results["bikes"][0].customer_id)
+        if results["parts"]:
+            return redirect("crm:part_detail", pk=results["parts"][0].pk)
+        if results["suppliers"]:
+            return redirect("crm:supplier_detail", pk=results["suppliers"][0].pk)
+    return render(request, "crm/search.html", {"q": q, "r": results, "total": total})

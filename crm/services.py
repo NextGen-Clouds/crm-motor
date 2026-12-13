@@ -350,6 +350,8 @@ def monthly_report(start, end):
         t["commission"] = int(t["labor"] * t["tech"].commission_percent / 100)
     received = Payment.objects.filter(date__gte=start, date__lte=end).aggregate(s=Sum("amount"))["s"] or 0
     return {
+        "start": start,
+        "end": end,
         "jobs": len(visits),
         "labor": labor,
         "parts": parts,
@@ -387,3 +389,154 @@ def parse_offset(value):
         return min(0, max(-60, int(value)))
     except (TypeError, ValueError):
         return 0
+
+
+# ---------------------------------------------------------------------------
+# فهرست خرید، کار پیشنهادی، نوبت، جستجو، داشبورد
+
+PART_CATEGORIES = [
+    "روغن و روانکار", "ترمز", "زنجیر و دنده", "برق و باتری", "موتور و سیلندر", "کلاچ و گیربکس",
+    "سوخت‌رسانی و کاربراتور", "فیلتر", "لاستیک و تیوپ", "بدنه و قاب", "چراغ و راهنما", "سایر",
+]
+
+
+def part_categories():
+    from .models import Part
+
+    used = Part.objects.exclude(category="").values_list("category", flat=True).distinct()
+    return list(dict.fromkeys([*PART_CATEGORIES, *used]))
+
+
+def shopping_list():
+    """قطعه‌های رو به اتمام با تعداد پیشنهادی برای خرید (تا دو برابر حداقل موجودی)."""
+    from decimal import Decimal
+
+    rows = []
+    for p in low_stock_parts():
+        stock = p.stock_sum or Decimal(0)
+        target = p.min_stock * 2
+        suggest = max(target - stock, Decimal(1))
+        rows.append({"part": p, "stock": stock, "suggest": suggest.quantize(Decimal(1))})
+    rows.sort(key=lambda r: (r["part"].category, r["part"].name))
+    return rows
+
+
+def shopping_list_text(rows, shop=None):
+    from .templatetags.crm_tags import qty
+
+    shop = shop or ShopSettings.load()
+    lines = [f"لیست خرید {shop.name}:"]
+    for r in rows:
+        p = r["part"]
+        extra = f" ({p.fits})" if p.fits else ""
+        lines.append(f"- {p.name}{extra}: {qty(r['suggest'])} {p.unit}")
+    return "\n".join(lines)
+
+
+def recommendations_due(today=None, extra_days=7):
+    from .models import Recommendation
+
+    today = today or timezone.localdate()
+    return (
+        Recommendation.objects.filter(
+            status=Recommendation.STATUS_OPEN, follow_up__lte=today + datetime.timedelta(days=extra_days)
+        )
+        .select_related("motorcycle__customer", "visit")
+        .order_by("follow_up")
+    )
+
+
+def recommendation_message(reco, shop=None):
+    shop = shop or ShopSettings.load()
+    customer = reco.motorcycle.customer
+    return shop.recommendation_template.format_map(
+        _SafeDict(
+            name=customer.first_name or customer.full_name or "",
+            work=reco.description,
+            bike=reco.motorcycle.model or "موتور شما",
+            shop=shop.name,
+            phone=shop.phone,
+        )
+    ).strip()
+
+
+def appointment_message(appt, shop=None):
+    from .utils import jalali_str, to_fa_digits
+
+    shop = shop or ShopSettings.load()
+    return shop.appointment_template.format_map(
+        _SafeDict(
+            name=(appt.name or "").split(" ")[0],
+            date=jalali_str(appt.date),
+            time=to_fa_digits(appt.time.strftime("%H:%M")) if appt.time else "",
+            shop=shop.name,
+            phone=shop.phone,
+        )
+    ).strip()
+
+
+def status_counts():
+    from django.db.models import Count
+
+    counts = dict(
+        Visit.objects.filter(status__in=Visit.OPEN_STATUSES)
+        .values_list("status").annotate(n=Count("id"))
+    )
+    return [
+        {"code": code, "label": label, "count": counts.get(code, 0)}
+        for code, label in Visit.STATUS_CHOICES if code in Visit.OPEN_STATUSES
+    ]
+
+
+def top_services(start, end, limit=5):
+    from django.db.models import Count
+
+    from .models import JobLine
+
+    rows = (
+        JobLine.objects.filter(
+            kind=JobLine.KIND_LABOR, visit__status=Visit.STATUS_DELIVERED,
+            visit__date__gte=start, visit__date__lte=end,
+        )
+        .values("description").annotate(n=Count("id")).order_by("-n")[:limit]
+    )
+    return [{"name": r["description"], "count": r["n"]} for r in rows]
+
+
+def search_all(q, limit=8):
+    """جستجوی سراسری: مشتری، پلاک، شماره کار، قطعه، فروشنده."""
+    from .models import Motorcycle, Part, Supplier
+    from .utils import normalize_phone, parse_int, to_en_digits
+
+    q = to_en_digits(q).strip()
+    if not q:
+        return {}
+    phone = normalize_phone(q)
+    customer_q = Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(phone__contains=q)
+    if " " in q:
+        first, _, last = q.partition(" ")
+        customer_q |= Q(first_name__icontains=first, last_name__icontains=last.strip())
+    if phone:
+        customer_q |= Q(phone=phone)
+    number = parse_int(q.lstrip("#"))
+    jobs = []
+    if number and q.lstrip("#").isdigit() and len(q.lstrip("#")) <= 6:
+        jobs = list(Visit.objects.filter(pk=number).select_related("motorcycle__customer"))
+    return {
+        "customers": list(Customer.objects.filter(customer_q).distinct()[:limit]),
+        "bikes": list(
+            Motorcycle.objects.filter(Q(plate__icontains=q) | Q(model__icontains=q))
+            .select_related("customer")[:limit]
+        ),
+        "jobs": jobs,
+        "parts": list(
+            parts_with_stock().filter(Q(name__icontains=q) | Q(code__iexact=q) | Q(fits__icontains=q))[:limit]
+        ),
+        "suppliers": list(Supplier.objects.filter(Q(name__icontains=q) | Q(phone__contains=q))[:limit]),
+    }
+
+
+def jdatetime_month_name(jdate):
+    import jdatetime
+
+    return f"{jdatetime.date.j_months_fa[jdate.month - 1]} {jdate.year}"

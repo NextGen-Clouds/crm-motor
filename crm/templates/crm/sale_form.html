@@ -1,0 +1,34 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}فروش قطعه{% endblock %}
+{% block content %}
+{{ parts|json_script:"parts-data" }}
+{{ prefill|json_script:"prefill-data" }}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:sales' %}">فروش مستقیم</a></div>
+    <h1><span class="h-ico c-violet">{% icon "store" %}</span>فروش قطعه پشت پیشخوان</h1>
+    <div class="sub">برای فروش روغن، لنت و قطعه بدون تعمیر. موجودی انبار خودکار کم می‌شود. اگر نسیه است، کارت کار باز کنید.</div>
+  </div>
+</div>
+<form method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div class="card">
+    <div class="section-title">{% icon "cart" "sm" %}اقلام</div>
+    {% include "crm/_lines_editor.html" with mode="sell" %}
+  </div>
+  <div class="card">
+    <div class="form-grid three">
+      <div class="field {% if form.phone.errors %}has-error{% endif %}"><label for="id_phone">{{ form.phone.label }}</label>{{ form.phone }}{% for e in form.phone.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      <div class="field"><label for="id_name">{{ form.name.label }}</label>{{ form.name }}</div>
+      <div class="field {% if form.date.errors %}has-error{% endif %}"><label for="id_date">{{ form.date.label }}</label>{{ form.date }}{% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      <div class="field"><label for="id_discount">{{ form.discount.label }}</label>{{ form.discount }}</div>
+      <div class="field span-all"><label>{{ form.method.label }}</label>
+        <div class="segmented">{% for v, label in form.fields.method.choices %}<label><input type="radio" name="method" value="{{ v }}" {% if form.method.value == v or not form.method.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      </div>
+      <div class="field span-all"><label for="id_note">{{ form.note.label }}</label>{{ form.note }}</div>
+    </div>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ثبت فروش (پرداخت شد)</button></div>
+</form>
+{% endblock %}

@@ -1,18 +1,46 @@
 {% extends "crm/base.html" %}
-{% block title %}بیشتر{% endblock %}
+{% load crm_tags %}
+{% block title %}منو{% endblock %}
 {% block content %}
-<h1>بخش‌های دیگر</h1>
-<div class="menu-grid">
-  <a href="{% url 'crm:visit_new' %}"><span class="ico">⚡</span><span class="strong">ثبت سریع سرویس</span><span class="muted">تعویض روغن و کار کوتاه</span></a>
-  <a href="{% url 'crm:due_list' %}"><span class="ico">🔔</span><span class="strong">یادآوری سرویس</span><span class="muted">مشتریانی که وقت سرویسشان است</span>{% if pending %}<span class="badge">{{ pending }}</span>{% endif %}</a>
-  <a href="{% url 'crm:parts_list' %}"><span class="ico">📦</span><span class="strong">انبار قطعات</span><span class="muted">موجودی، خرید، قیمت</span>{% if low_count %}<span class="badge">{{ low_count }}</span>{% endif %}</a>
-  <a href="{% url 'crm:debtors' %}"><span class="ico">💳</span><span class="strong">بدهکاران</span><span class="muted">طلب از مشتریان</span></a>
-  <a href="{% url 'crm:report' %}"><span class="ico">📊</span><span class="strong">گزارش ماهانه</span><span class="muted">درآمد، سود قطعه، پورسانت</span></a>
-  <a href="{% url 'crm:customer_list' %}"><span class="ico">👥</span><span class="strong">مشتریان</span><span class="muted">جستجو و سابقه</span></a>
-  {% if user.is_staff %}
-  <a href="{% url 'admin:crm_servicetype_changelist' %}"><span class="ico">🏷</span><span class="strong">تعرفه اجرت</span><span class="muted">قیمت و فاصله سرویس هر خدمت</span></a>
-  <a href="{% url 'admin:crm_technician_changelist' %}"><span class="ico">🧑‍🔧</span><span class="strong">تعمیرکاران</span><span class="muted">شاگردها و درصد پورسانت</span></a>
-  <a href="{% url 'admin:crm_shopsettings_change' 1 %}"><span class="ico">⚙️</span><span class="strong">تنظیمات مغازه</span><span class="muted">نام، تلفن، کارت، متن پیامک‌ها</span></a>
-  {% endif %}
+<form class="searchbar" action="{% url 'crm:search' %}" method="get" style="margin-bottom:1.2rem">{% icon "search" %}<input type="search" name="q" placeholder="جستجو: نام، موبایل، پلاک، شماره کار، قطعه…"></form>
+<div class="menu-section">
+  <h2>کار روزانه</h2>
+  <div class="menu-grid">
+    <a class="c-blue" href="{% url 'crm:visit_new' %}"><span class="bubble">{% icon "zap" %}</span><span class="strong">سرویس سریع</span><span class="muted">تعویض روغن و کار کوتاه</span></a>
+    <a class="c-teal" href="{% url 'crm:appointments' %}"><span class="bubble">{% icon "calendar" %}</span><span class="strong">نوبت‌ها</span><span class="muted">تقویم و نوبت‌دهی</span>{% if appts_today %}<span class="badge">{{ appts_today|fa }}</span>{% endif %}</a>
+    <a class="c-violet" href="{% url 'crm:customer_list' %}"><span class="bubble">{% icon "users" %}</span><span class="strong">مشتریان</span><span class="muted">جستجو و سابقه</span></a>
+    <a class="c-amber" href="{% url 'crm:due_list' %}"><span class="bubble">{% icon "bell" %}</span><span class="strong">یادآوری و پیگیری</span><span class="muted">سرویس دوره‌ای و کار پیشنهادی</span>{% if pending or recos_due %}<span class="badge">{{ pending|add:recos_due|fa }}</span>{% endif %}</a>
+  </div>
 </div>
+<div class="menu-section">
+  <h2>انبار و فروش</h2>
+  <div class="menu-grid">
+    <a class="c-brand" href="{% url 'crm:parts_list' %}"><span class="bubble">{% icon "box" %}</span><span class="strong">قطعات</span><span class="muted">موجودی و قیمت</span></a>
+    <a class="c-violet" href="{% url 'crm:sale_new' %}"><span class="bubble">{% icon "store" %}</span><span class="strong">فروش قطعه</span><span class="muted">پشت پیشخوان</span></a>
+    <a class="c-teal" href="{% url 'crm:suppliers' %}"><span class="bubble">{% icon "truck" %}</span><span class="strong">خرید و فروشنده‌ها</span><span class="muted">فاکتور خرید، بدهی ما</span></a>
+    <a class="c-amber" href="{% url 'crm:shopping' %}"><span class="bubble">{% icon "cart" %}</span><span class="strong">لیست خرید</span><span class="muted">قطعه‌های رو به اتمام</span>{% if low_count %}<span class="badge">{{ low_count|fa }}</span>{% endif %}</a>
+  </div>
+</div>
+<div class="menu-section">
+  <h2>حساب و کتاب</h2>
+  <div class="menu-grid">
+    <a class="c-violet" href="{% url 'crm:money' %}"><span class="bubble">{% icon "wallet" %}</span><span class="strong">صندوق و بانک</span><span class="muted">ورود و خروج پول</span></a>
+    <a class="c-rose" href="{% url 'crm:expenses' %}"><span class="bubble">{% icon "receipt" %}</span><span class="strong">هزینه‌ها</span><span class="muted">اجاره، قبض، حقوق</span></a>
+    <a class="c-rose" href="{% url 'crm:debtors' %}"><span class="bubble">{% icon "card" %}</span><span class="strong">بدهکاران</span><span class="muted">طلب از مشتریان</span></a>
+    <a class="c-blue" href="{% url 'crm:technicians' %}"><span class="bubble">{% icon "user" %}</span><span class="strong">تعمیرکاران</span><span class="muted">پورسانت و پرداختی</span></a>
+    <a class="c-green" href="{% url 'crm:report' %}"><span class="bubble">{% icon "chart" %}</span><span class="strong">گزارش و سود</span><span class="muted">سود و زیان ماهانه</span></a>
+  </div>
+</div>
+{% if user.is_staff %}
+<div class="menu-section">
+  <h2>تنظیمات</h2>
+  <div class="menu-grid">
+    <a class="c-brand" href="{% url 'admin:crm_servicetype_changelist' %}"><span class="bubble">{% icon "tag" %}</span><span class="strong">تعرفه اجرت</span><span class="muted">قیمت و فاصله سرویس</span></a>
+    <a class="c-blue" href="{% url 'admin:crm_technician_changelist' %}"><span class="bubble">{% icon "user" %}</span><span class="strong">تعمیرکاران</span><span class="muted">درصد پورسانت</span></a>
+    <a class="c-rose" href="{% url 'admin:crm_expensecategory_changelist' %}"><span class="bubble">{% icon "list" %}</span><span class="strong">دسته‌های هزینه</span><span class="muted">اجاره، قبض و …</span></a>
+    <a class="c-slate" href="{% url 'admin:crm_shopsettings_change' 1 %}"><span class="bubble">{% icon "sliders" %}</span><span class="strong">تنظیمات مغازه</span><span class="muted">نام، کارت، پیامک‌ها</span></a>
+  </div>
+</div>
+{% endif %}
+<form method="post" action="{% url 'logout' %}" style="text-align:center;margin-top:1rem">{% csrf_token %}<button class="btn secondary" type="submit">{% icon "logout" "sm" %}خروج از حساب</button></form>
 {% endblock %}

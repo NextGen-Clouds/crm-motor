@@ -1,10 +1,16 @@
 {% extends "crm/base.html" %}
+{% load crm_tags %}
 {% block title %}{% if part %}ویرایش قطعه{% else %}قطعه جدید{% endif %}{% endblock %}
 {% block content %}
-<h1>{% if part %}ویرایش «{{ part.name }}»{% else %}قطعه جدید{% endif %}</h1>
-<form method="post" class="card form-grid">{% csrf_token %}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:parts_list' %}">انبار</a></div>
+    <h1><span class="h-ico c-brand">{% icon "box" %}</span>{% if part %}ویرایش «{{ part.name }}»{% else %}قطعه جدید{% endif %}</h1>
+  </div>
+</div>
+<form method="post" class="card">{% csrf_token %}
   {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{{ e }}</li>{% endfor %}</ul>{% endif %}
-  <div class="form-grid two">
+  <div class="form-grid three">
     {% for f in form %}{% if f.name != "is_active" %}
     <div class="field {% if f.errors %}has-error{% endif %}">
       <label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}
@@ -13,7 +19,8 @@
     </div>
     {% endif %}{% endfor %}
   </div>
-  <label class="check">{{ form.is_active }} {{ form.is_active.label }}</label>
-  <button class="btn block" type="submit">ذخیره</button>
+  <datalist id="part-categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+  <label class="check" style="margin:1rem 0">{{ form.is_active }} {{ form.is_active.label }}</label>
+  <button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button>
 </form>
 {% endblock %}

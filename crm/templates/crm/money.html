@@ -1,0 +1,88 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}صندوق و بانک{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-violet">{% icon "wallet" %}</span>صندوق و بانک</h1><div class="sub">همه پول‌هایی که آمد و رفت: پرداخت مشتری، فروش قطعه، خرید، هزینه‌ها</div></div>
+  <div class="actions">{% include "crm/_month_nav.html" with extra=nav_extra %}</div>
+</div>
+
+<div class="tiles">
+  <div class="tile solid"><div class="top"><span class="label">موجودی صندوق (نقد)</span><span class="bubble">{% icon "cash" %}</span></div><span class="value money">{{ balances.cash|money }} <small style="color:#ffedd5">تومان</small></span><span class="hint">با پول داخل کشو مقایسه کنید</span></div>
+  <div class="tile c-blue"><div class="top"><span class="label">موجودی حساب بانکی</span><span class="bubble">{% icon "card" %}</span></div><span class="value money">{{ balances.bank|money }} <small>تومان</small></span><span class="hint">کارت‌خوان و کارت‌به‌کارت</span></div>
+  <div class="tile c-green"><div class="top"><span class="label">ورودی امروز</span><span class="bubble">{% icon "arrow-down" %}</span></div><span class="value money">{{ today.in|money }}</span><span class="hint">نقد: {{ today.cash_in|money }}</span></div>
+  <div class="tile c-rose"><div class="top"><span class="label">خروجی امروز</span><span class="bubble">{% icon "arrow-up" %}</span></div><span class="value money">{{ today.out|money }}</span></div>
+</div>
+
+<div class="grid-2">
+  <div class="card flush">
+    <div class="card-head">
+      <h2>دفتر {{ month.label|fa }}</h2>
+      <div class="segmented" style="min-width:230px">
+        <a class="{% if not account %}on{% endif %}" href="?m={{ month.offset }}">همه</a>
+        <a class="{% if account == 'cash' %}on{% endif %}" href="?m={{ month.offset }}&acc=cash">صندوق</a>
+        <a class="{% if account == 'bank' %}on{% endif %}" href="?m={{ month.offset }}&acc=bank">بانک</a>
+      </div>
+    </div>
+    <div class="row" style="padding:.3rem 1.1rem .6rem;flex-wrap:wrap">
+      <span class="pill c-gray">مانده اول ماه: {{ book.opening|money }}</span>
+      <span class="pill c-green">{% icon "arrow-down" %}ورود: {{ book.total_in|money }}</span>
+      <span class="pill c-rose">{% icon "arrow-up" %}خروج: {{ book.total_out|money }}</span>
+      <span class="pill c-violet">مانده: {{ book.closing|money }}</span>
+    </div>
+    {% if book.rows %}
+    <ul class="list pad">
+      {% for e in book.rows %}
+      <li class="row">
+        <span class="h-ico {% if e.amount >= 0 %}c-green{% else %}c-rose{% endif %}">{% if e.kind == "job" %}{% icon "wrench" %}{% elif e.kind == "sale" %}{% icon "store" %}{% elif e.kind == "supplier" %}{% icon "truck" %}{% elif e.kind == "expense" %}{% icon "receipt" %}{% else %}{% icon "swap" %}{% endif %}</span>
+        <div class="grow">
+          <div class="strong ellipsis">{% if e.url %}<a href="{{ e.url }}" style="color:inherit">{{ e.title|fa }}</a>{% else %}{{ e.title }}{% endif %}</div>
+          <div class="muted ellipsis">{{ e.date|jdate }} · {{ e.account_label }}{% if e.sub %} · {{ e.sub|fa }}{% endif %}</div>
+        </div>
+        <div class="end">
+          <div class="{% if e.amount >= 0 %}money-in{% else %}money-out{% endif %}" dir="ltr">{% if e.amount >= 0 %}+{% else %}−{% endif %}{{ e.amount|absval|money }}</div>
+          <div class="muted small">مانده {{ e.balance|money }}</div>
+        </div>
+        {% if e.kind == "move" %}<form method="post" action="{% url 'crm:cashmove_delete' e.order %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">{% icon "book" %}در این ماه گردش پولی ثبت نشده.</div>{% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-head"><h2><span class="h-ico c-violet">{% icon "swap" %}</span>جابه‌جایی پول</h2></div>
+      <p class="muted">واریز پول صندوق به بانک، برداشت شخصی صاحب مغازه، یا پولی که از بیرون آمد.</p>
+      <form method="post" class="form-grid">{% csrf_token %}
+        <div class="field"><label for="id_mv-kind">{{ move_form.kind.label }}</label>{{ move_form.kind }}</div>
+        <div class="form-grid two">
+          <div class="field"><label for="id_mv-amount">{{ move_form.amount.label }}</label>{{ move_form.amount }}</div>
+          <div class="field"><label for="id_mv-date">{{ move_form.date.label }}</label>{{ move_form.date }}</div>
+        </div>
+        <div class="field" id="mv-account"><label for="id_mv-account">{{ move_form.account.label }}</label>{{ move_form.account }}</div>
+        <div class="field"><label for="id_mv-note">{{ move_form.note.label }}</label>{{ move_form.note }}</div>
+        <button class="btn primary" type="submit">{% icon "check" "sm" %}ثبت</button>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2><span class="h-ico c-slate">{% icon "sliders" %}</span>موجودی اول</h2></div>
+      <p class="muted" style="margin:0">موجودی شروع: صندوق {{ shop.opening_cash|money }} · بانک {{ shop.opening_bank|money }} تومان.
+      {% if user.is_staff %}<a href="{% url 'admin:crm_shopsettings_change' 1 %}">تغییر در تنظیمات</a>{% endif %}</p>
+    </div>
+    <div class="quick-actions" style="grid-template-columns:1fr 1fr">
+      <a class="qa c-rose" href="{% url 'crm:expenses' %}"><span class="bubble">{% icon "receipt" %}</span><span>ثبت هزینه</span></a>
+      <a class="qa c-teal" href="{% url 'crm:suppliers' %}"><span class="bubble">{% icon "truck" %}</span><span>پرداخت به فروشنده</span></a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var kind = document.getElementById("id_mv-kind"), acc = document.getElementById("mv-account");
+  function sync() { acc.hidden = kind.value === "to_bank" || kind.value === "to_cash"; }
+  kind.addEventListener("change", sync); sync();
+})();
+</script>
+{% endblock %}

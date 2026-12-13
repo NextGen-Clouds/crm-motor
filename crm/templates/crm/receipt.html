@@ -1,0 +1,42 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>رسید پذیرش #{{ job.pk|fa }}</title>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body style="padding:0">
+<div class="no-print" style="text-align:center;padding:1rem">
+  <button class="btn primary" onclick="window.print()">{% icon "printer" "sm" %}چاپ رسید</button>
+  <a class="btn secondary" href="{% url 'crm:job_detail' job.pk %}">بازگشت به کارت کار</a>
+</div>
+<div class="receipt">
+  <div class="r-head">
+    <h1>{{ shop.name }}</h1>
+    {% if shop.address %}<div class="muted">{{ shop.address }}</div>{% endif %}
+    {% if shop.phone %}<div class="muted">تلفن: <span class="ltr">{{ shop.phone|fa }}</span></div>{% endif %}
+  </div>
+  <div style="text-align:center" class="muted">رسید پذیرش موتور</div>
+  <div class="big-no">شماره کار {{ job.pk|fa }}</div>
+  <dl>
+    <dt>تاریخ پذیرش</dt><dd>{{ job.date|jdate }} – {{ now|time:"H:i"|fa }}</dd>
+    <dt>مشتری</dt><dd>{{ job.customer.full_name|default:"—" }}</dd>
+    <dt>موبایل</dt><dd>{{ job.customer.phone|fa }}</dd>
+    <dt>موتور</dt><dd>{{ job.motorcycle.model|default:"—" }}</dd>
+    {% if job.motorcycle.plate %}<dt>پلاک</dt><dd><span class="ltr">{{ job.motorcycle.plate|fa }}</span></dd>{% endif %}
+    {% if job.km %}<dt>کیلومتر</dt><dd>{{ job.km|money }}</dd>{% endif %}
+    {% if job.technician %}<dt>تعمیرکار</dt><dd>{{ job.technician }}</dd>{% endif %}
+  </dl>
+  {% if job.complaint %}<div><span class="muted">شرح مشکل:</span> {{ job.complaint }}</div>{% endif %}
+  {% if job.intake_checklist %}
+  <div style="margin-top:.5rem"><span class="muted">وضعیت موقع تحویل گرفتن:</span>
+    <div class="check-list" style="margin-top:.2rem">{% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}</div>
+  </div>
+  {% endif %}
+  <div class="qr">{{ qr }}<div class="muted small">برای دیدن وضعیت تعمیر و هزینه، کد را با دوربین گوشی اسکن کنید</div></div>
+  {% if shop.receipt_note %}<div class="note">{{ shop.receipt_note }}</div>{% endif %}
+  <div class="sign"><span>امضای مشتری</span><span>مهر و امضای تعمیرگاه</span></div>
+</div>
+</body>
+</html>

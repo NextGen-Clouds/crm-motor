@@ -1,23 +1,41 @@
-{% load static %}<!DOCTYPE html>
+{% load static crm_tags %}<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ورود</title>
+  <meta name="theme-color" content="#0f172a">
+  <title>ورود · {{ brand.name }}</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding:0">
-  <div class="login-wrap">
-    <div class="card login-card">
-      <h1 style="text-align:center">🏍️ ورود به پنل تعمیرگاه</h1>
-      {% if form.errors %}<ul class="messages"><li class="error">نام کاربری یا رمز عبور درست نیست.</li></ul>{% endif %}
-      <form method="post" class="form-grid">
-        {% csrf_token %}
-        <div class="field"><label for="id_username">نام کاربری</label><input type="text" name="username" id="id_username" autocomplete="username" autocapitalize="none" required autofocus></div>
-        <div class="field"><label for="id_password">رمز عبور</label><input type="password" name="password" id="id_password" autocomplete="current-password" required></div>
-        <input type="hidden" name="next" value="{{ next }}">
-        <button class="btn block" type="submit">ورود</button>
-      </form>
+  <div class="login-page">
+    <div class="login-form-side">
+      <div class="card login-card">
+        <img class="logo-big" src="{% static 'crm/logo.svg' %}" alt="">
+        <h1 style="text-align:center;margin-bottom:.1rem">{{ brand.name }}</h1>
+        <p class="muted" style="text-align:center">{{ brand.tagline }}</p>
+        {% if form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز عبور درست نیست.</li></ul>{% endif %}
+        <form method="post" class="form-grid">
+          {% csrf_token %}
+          <div class="field"><label for="id_username">نام کاربری</label><input type="text" name="username" id="id_username" autocomplete="username" autocapitalize="none" required autofocus></div>
+          <div class="field"><label for="id_password">رمز عبور</label><input type="password" name="password" id="id_password" autocomplete="current-password" required></div>
+          <input type="hidden" name="next" value="{{ next }}">
+          <button class="btn primary lg block" type="submit">ورود</button>
+        </form>
+      </div>
+    </div>
+    <div class="login-art">
+      <div style="position:relative">
+        <h1>{{ brand.name }}</h1>
+        <p style="font-size:1.1rem;color:#cbd5e1">همه کارهای تعمیرگاه موتور، در یک برنامه ساده روی گوشی.</p>
+        <ul class="features">
+          <li><span class="bubble">{% icon "wrench" %}</span>کارت کار، عکس و رسید پذیرش با QR</li>
+          <li><span class="bubble">{% icon "bell" %}</span>یادآوری سرویس بر اساس کیلومتر و پیامک</li>
+          <li><span class="bubble">{% icon "box" %}</span>انبار، خرید و فروش قطعه</li>
+          <li><span class="bubble">{% icon "wallet" %}</span>صندوق، هزینه‌ها و سود و زیان ماهانه</li>
+        </ul>
+      </div>
     </div>
   </div>
 </body>

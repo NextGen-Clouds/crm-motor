@@ -1,0 +1,29 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}فروش مستقیم{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-violet">{% icon "store" %}</span>فروش مستقیم قطعه</h1><div class="sub">فروش پشت پیشخوان، بدون کارت کار</div></div>
+  <div class="actions">{% include "crm/_month_nav.html" %}<a class="btn primary" href="{% url 'crm:sale_new' %}">{% icon "plus" %}فروش جدید</a></div>
+</div>
+<div class="tiles">
+  <div class="tile c-violet"><span class="label">تعداد فروش</span><span class="value">{{ summary.count|fa }}</span></div>
+  <div class="tile c-brand"><span class="label">مبلغ فروش</span><span class="value money">{{ summary.revenue|money }} <small>ت</small></span></div>
+  <div class="tile c-slate"><span class="label">قیمت خرید اقلام</span><span class="value money">{{ summary.cost|money }} <small>ت</small></span></div>
+  <div class="tile c-green hl"><span class="label">سود</span><span class="value money">{{ summary.profit|money }} <small>ت</small></span></div>
+</div>
+<div class="card flush">
+  {% if rows %}
+  <ul class="list pad">
+    {% for s in rows %}
+    <li class="clickable"><a class="row" href="{% url 'crm:sale_detail' s.pk %}">
+      <span class="h-ico c-violet">{% icon "receipt" %}</span>
+      <div class="grow"><div class="strong">فروش #{{ s.pk|fa }}{% if s.customer %} · {{ s.customer.full_name|default:s.customer.phone|fa }}{% endif %}</div>
+        <div class="chips">{% for l in s.lines.all %}<span class="chip">{{ l.description }} × {{ l.qty|qty }}</span>{% endfor %}</div></div>
+      <div class="end"><div class="strong">{{ s.grand_total|money }} <span class="muted">ت</span></div><div class="muted">{{ s.date|jdate }} · {{ s.get_method_display }}</div></div>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">{% icon "store" %}در این ماه فروش مستقیمی ثبت نشده.</div>{% endif %}
+</div>
+{% endblock %}

@@ -3,42 +3,53 @@
 {% block title %}کار #{{ job.pk|fa }}{% endblock %}
 {% block content %}
 <div class="card">
-  <div class="card-head">
-    <div>
-      <div class="muted">کار #{{ job.pk|fa }} – پذیرش {{ job.date|jdate }}</div>
+  <div class="job-hero">
+    <span class="avatar lg av-{{ customer.phone|avatar }}">{{ customer.full_name|default:"؟"|initial }}</span>
+    <div class="grow">
+      <div class="crumb"><a href="{% url 'crm:jobs_board' %}">کارها</a>{% icon "chev-left" "sm" %}کار #{{ job.pk|fa }} · پذیرش {{ job.date|jdate }}</div>
       <h1 style="margin:0"><a href="{% url 'crm:customer_detail' customer.pk %}" style="color:inherit">{{ customer.full_name|default:customer.phone|fa }}</a></h1>
-      <div class="muted">{{ job.motorcycle }}{% if job.km %} – کیلومتر {{ job.km|money }}{% endif %}</div>
+      <div class="muted">{% icon "bike" "sm" %} {{ job.motorcycle|fa }}{% if job.km %} · کیلومتر {{ job.km|money }}{% endif %}{% if job.technician %} · تعمیرکار: {{ job.technician }}{% endif %}</div>
     </div>
-    <span class="tag {{ job.status|status_class }}" style="font-size:.9rem">{{ job.get_status_display }}</span>
+    <div class="actions no-print">
+      <a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>
+      <a class="btn secondary sm" href="{% url 'crm:job_receipt' job.pk %}" target="_blank">{% icon "printer" "sm" %}رسید پذیرش</a>
+    </div>
   </div>
-  <form method="post" action="{% url 'crm:job_status' job.pk %}" class="status-bar no-print">{% csrf_token %}
+  <form method="post" action="{% url 'crm:job_status' job.pk %}" class="status-track no-print">{% csrf_token %}
     {% for code, label in statuses %}
-      <button type="submit" name="status" value="{{ code }}" class="{% if code == job.status %}current{% endif %}"
-        {% if code == "cancelled" %}onclick="return confirm('این کار لغو شود؟')"{% endif %}>{{ label }}</button>
+      <button type="submit" name="status" value="{{ code }}" class="c-{{ code|status_class }} {% if code == job.status %}current{% endif %}"
+        {% if code == "cancelled" %}onclick="return confirm('این کار لغو شود؟')"{% endif %}>{% icon code|status_icon %}{{ label }}</button>
     {% endfor %}
   </form>
   {% if customer_balance > 0 and customer_balance != job.balance %}
-    <p class="note" style="margin:.75rem 0 0">⚠️ این مشتری از قبل {{ customer_balance|money }} تومان بدهی دارد.</p>
+    <p class="note warn" style="margin:.8rem 0 0">{% icon "alert" "sm" %} این مشتری از قبل {{ customer_balance|money }} تومان بدهی دارد.</p>
+  {% endif %}
+  {% if open_recos %}
+    <div class="note" style="margin:.8rem 0 0">{% icon "bulb" "sm" %} کارهای پیشنهادی دفعه‌های قبل برای این موتور:
+      {% for r in open_recos %}<span class="chip">{{ r.description }}{% if r.estimate %} ({{ r.estimate|short_money }}){% endif %}</span>{% endfor %}
+    </div>
   {% endif %}
 </div>
 
 <div class="grid-2">
 <div>
   <div class="card" id="lines">
-    <div class="card-head"><h2>اجرت و قطعه</h2></div>
+    <div class="card-head"><h2><span class="h-ico">{% icon "receipt" %}</span>اجرت و قطعه</h2>
+      {% if job.grand_total %}<span class="pill lg c-brand">{{ job.grand_total|money }} تومان</span>{% endif %}</div>
     {% if job.lines.all %}
+    <div class="table-wrap">
     <table class="lines">
       <thead><tr><th>شرح</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th class="num">جمع</th><th class="no-print"></th></tr></thead>
       <tbody>
         {% for l in job.lines.all %}
         <tr>
-          <td>{{ l.description }} <span class="tag {% if l.kind == 'part' %}info{% elif l.kind == 'labor' %}soon{% else %}gray{% endif %}">{{ l.get_kind_display }}</span></td>
+          <td>{{ l.description }} <span class="pill {% if l.kind == 'part' %}c-blue{% elif l.kind == 'labor' %}c-brand{% else %}c-gray{% endif %}">{{ l.get_kind_display }}</span></td>
           <td class="num">{{ l.qty|qty }}</td>
           <td class="num">{{ l.unit_price|money }}</td>
-          <td class="num">{{ l.amount|money }}</td>
+          <td class="num strong">{{ l.amount|money }}</td>
           <td class="no-print">
             <form method="post" action="{% url 'crm:job_line_delete' job.pk l.pk %}">{% csrf_token %}
-              <button class="btn ghost" type="submit" title="حذف" onclick="return confirm('این ردیف حذف شود؟')">✕</button>
+              <button class="btn ghost" type="submit" title="حذف" onclick="return confirm('این ردیف حذف شود؟')">{% icon "trash" "sm" %}</button>
             </form>
           </td>
         </tr>
@@ -51,8 +62,9 @@
         <tr class="grand"><td colspan="3">جمع کل (تومان)</td><td class="num">{{ job.grand_total|money }}</td><td></td></tr>
       </tfoot>
     </table>
+    </div>
     {% else %}
-    <div class="empty">هنوز ردیفی اضافه نشده.</div>
+    <div class="empty">{% icon "receipt" %}هنوز ردیفی اضافه نشده. از فرم پایین اجرت یا قطعه اضافه کنید.</div>
     {% endif %}
 
     <form method="post" action="{% url 'crm:job_line_add' job.pk %}" class="line-form no-print" id="line-form" style="margin-top:1rem">{% csrf_token %}
@@ -61,28 +73,29 @@
           <label><input type="radio" name="kind" value="{{ v }}" {% if forloop.first %}checked{% endif %}>{{ label }}</label>
         {% endfor %}
       </div>
-      <div class="field wide" data-kind="labor">{{ line_form.service_type }}</div>
-      <div class="field wide" data-kind="part" hidden>{{ line_form.part }}</div>
-      <div class="field wide"><input type="text" name="description" id="id_description" placeholder="شرح (اختیاری اگر از لیست انتخاب شد)" maxlength="150"></div>
+      <div class="field" data-kind="labor">{{ line_form.service_type }}</div>
+      <div class="field" data-kind="part" hidden>{{ line_form.part }}</div>
+      <div class="field"><input type="text" name="description" id="id_description" placeholder="شرح (اگر از لیست انتخاب شد، لازم نیست)" maxlength="150"></div>
       <div class="field"><input type="text" name="qty" id="id_qty" inputmode="decimal" placeholder="تعداد: ۱"></div>
-      <div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" placeholder="قیمت (تومان)"></div>
-      <button class="btn" type="submit">+ افزودن</button>
+      <div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" data-money placeholder="قیمت (تومان)"></div>
+      <button class="btn primary" type="submit">{% icon "plus" "sm" %}افزودن</button>
       <div class="help wide muted" id="line-help"></div>
     </form>
   </div>
 
   <div class="card" id="payments">
     <div class="card-head">
-      <h2>پرداخت</h2>
-      <div>{% if job.balance > 0 %}<span class="tag overdue">مانده: {{ job.balance|money }}</span>{% elif job.grand_total %}<span class="tag ok">تسویه شد</span>{% endif %}</div>
+      <h2><span class="h-ico c-green">{% icon "wallet" %}</span>پرداخت</h2>
+      <div>{% if job.balance > 0 %}<span class="pill lg c-rose">مانده: {{ job.balance|money }}</span>{% elif job.grand_total %}<span class="pill lg c-green">{% icon "check" %}تسویه شد</span>{% endif %}</div>
     </div>
     {% if job.payments.all %}
     <ul class="list">
       {% for p in job.payments.all %}
       <li class="row">
-        <div class="grow"><span class="strong">{{ p.amount|money }}</span> تومان – {{ p.get_method_display }}<div class="muted">{{ p.date|jdate }} {{ p.note }}</div></div>
+        <span class="h-ico c-green">{% if p.method == "cash" %}{% icon "cash" %}{% else %}{% icon "card" %}{% endif %}</span>
+        <div class="grow"><span class="strong">{{ p.amount|money }}</span> تومان · {{ p.get_method_display }}<div class="muted">{{ p.date|jdate }} {{ p.note }}</div></div>
         <form method="post" action="{% url 'crm:job_payment_delete' job.pk p.pk %}" class="no-print">{% csrf_token %}
-          <button class="btn ghost" type="submit" onclick="return confirm('این پرداخت حذف شود؟')">✕</button>
+          <button class="btn ghost" type="submit" onclick="return confirm('این پرداخت حذف شود؟')">{% icon "trash" "sm" %}</button>
         </form>
       </li>
       {% endfor %}
@@ -90,36 +103,86 @@
     {% endif %}
     <form method="post" action="{% url 'crm:job_payment_add' job.pk %}" class="form-grid two no-print" style="margin-top:.6rem">{% csrf_token %}
       <div class="field"><label for="id_amount">{{ payment_form.amount.label }}</label>{{ payment_form.amount }}</div>
-      <div class="field"><label for="id_method">{{ payment_form.method.label }}</label>{{ payment_form.method }}</div>
+      <div class="field"><label>{{ payment_form.method.label }}</label>
+        <div class="segmented">{% for v, label in payment_form.fields.method.choices %}<label><input type="radio" name="method" value="{{ v }}" {% if forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      </div>
       <div class="field"><label for="id_note">{{ payment_form.note.label }}</label>{{ payment_form.note }}</div>
-      <div class="field" style="align-self:end"><button class="btn ok" type="submit" style="width:100%">ثبت پرداخت</button></div>
+      <div class="field" style="align-self:end"><button class="btn ok block" type="submit">{% icon "check" "sm" %}ثبت پرداخت</button></div>
     </form>
-    <p class="muted" style="margin:.5rem 0 0">مبلغ پرداخت‌نشده بعد از «تحویل شد» در لیست بدهکاران می‌آید.</p>
+    <p class="muted" style="margin:.6rem 0 0">مبلغ پرداخت‌نشده بعد از «تحویل شد» در لیست بدهکاران می‌آید.</p>
+  </div>
+
+  <div class="card" id="photos">
+    <div class="card-head"><h2><span class="h-ico c-violet">{% icon "camera" %}</span>عکس‌ها</h2><span class="muted">{{ photos|length|fa }} عکس</span></div>
+    {% if photos %}
+    <div class="photos" style="margin-bottom:.8rem">
+      {% for ph in photos %}
+      <div class="photo">
+        <a href="{{ ph.image.url }}" target="_blank"><img src="{{ ph.image.url }}" alt="" loading="lazy"></a>
+        <span class="stage">{{ ph.get_stage_display }}</span>
+        <form method="post" action="{% url 'crm:job_photo_delete' job.pk ph.pk %}" class="no-print">{% csrf_token %}<button type="submit" onclick="return confirm('عکس حذف شود؟')" title="حذف">{% icon "x" "sm" %}</button></form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'crm:job_photo_add' job.pk %}" id="photo-form" class="no-print">{% csrf_token %}
+      <div class="segmented" style="margin-bottom:.6rem">{% for v, label in photo_stages %}<label><input type="radio" name="stage" value="{{ v }}" {% if v == "before" and job.is_open or v == "after" and not job.is_open %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      <label class="upload-box">{% icon "camera" "lg" %}<div class="strong">عکس بگیرید یا از گالری انتخاب کنید</div><div class="small">خط و خش بدنه موقع پذیرش، قطعه خراب، کار انجام‌شده. مشتری هم در لینک خودش می‌بیند.</div>
+        <input type="file" name="photos" accept="image/*" multiple id="photo-input">
+      </label>
+      <div class="muted" id="photo-status" style="margin-top:.4rem"></div>
+    </form>
   </div>
 </div>
 
 <div>
   <div class="card no-print">
-    <h2>📲 ارتباط با مشتری</h2>
+    <div class="card-head"><h2><span class="h-ico c-blue">{% icon "message" %}</span>ارتباط با مشتری</h2></div>
     <div class="form-grid">
-      <a class="btn secondary" href="tel:{{ customer.phone }}">📞 تماس</a>
       {% if job.lines.all %}
-      <a class="btn" href="{% sms_link customer.phone estimate_sms %}">✉️ پیامک برآورد هزینه + لینک تأیید</a>
+      <a class="btn primary" href="{% sms_link customer.phone estimate_sms %}">{% icon "send" "sm" %}پیامک برآورد هزینه + لینک تأیید</a>
       {% endif %}
       {% if job.status == "ready" or job.status == "delivered" %}
-      <a class="btn ok" href="{% sms_link customer.phone ready_sms %}">✉️ پیامک «آماده تحویل است»</a>
+      <a class="btn ok" href="{% sms_link customer.phone ready_sms %}">{% icon "send" "sm" %}پیامک «آماده تحویل است»</a>
       {% endif %}
-      <a class="btn secondary" href="{{ public_link }}" target="_blank">👁 صفحه مشتری / فاکتور</a>
-      <button class="btn secondary" type="button" id="copy-link" data-link="{{ public_link }}">📋 کپی لینک مشتری</button>
+      <div class="form-grid two">
+        <a class="btn secondary" href="{{ public_link }}" target="_blank">{% icon "eye" "sm" %}صفحه مشتری</a>
+        <button class="btn secondary" type="button" id="copy-link" data-link="{{ public_link }}">{% icon "copy" "sm" %}کپی لینک</button>
+      </div>
     </div>
-    {% if job.approved_at %}<p class="tag ok" style="display:inline-block;margin-top:.6rem">✔ مشتری هزینه را تأیید کرد – {{ job.approved_at|jdate }}</p>{% endif %}
+    {% if job.approved_at %}<p class="pill c-green lg" style="margin-top:.7rem">{% icon "check" %}مشتری هزینه را تأیید کرد · {{ job.approved_at|jdate }}</p>{% endif %}
+    {% if auto_send and shop.auto_status_sms %}<p class="muted" style="margin:.6rem 0 0">با زدن «آماده تحویل»، پیامک خودکار برای مشتری می‌رود.</p>{% endif %}
+  </div>
+
+  <div class="card" id="recos">
+    <div class="card-head"><h2><span class="h-ico c-amber">{% icon "bulb" %}</span>کار پیشنهادی برای بعد</h2></div>
+    <p class="muted">مشتری فعلاً انجام نداد؟ ثبت کنید تا سر وقتش در «یادآوری و پیگیری» بیاید.</p>
+    {% if recos %}
+    <ul class="list" style="margin-bottom:.6rem">
+      {% for r in recos %}
+      <li class="row">
+        <div class="grow"><div class="strong">{{ r.description }}</div><div class="muted">{% if r.estimate %}حدود {{ r.estimate|money }} ت · {% endif %}پیگیری {{ r.follow_up|jdate }}</div></div>
+        <span class="pill {% if r.status == 'done' %}c-green{% elif r.status == 'dismissed' %}c-gray{% else %}c-amber{% endif %}">{{ r.get_status_display }}</span>
+        <form method="post" action="{% url 'crm:reco_update' r.pk %}" class="no-print">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:job_detail' job.pk %}#recos"><button class="btn ghost" name="action" value="delete" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <form method="post" action="{% url 'crm:reco_add' job.pk %}" class="form-grid no-print">{% csrf_token %}
+      <div class="field">{{ reco_form.description }}</div>
+      <div class="form-grid two">
+        <div class="field"><label for="id_reco-estimate">{{ reco_form.estimate.label }}</label>{{ reco_form.estimate }}</div>
+        <div class="field"><label for="id_reco-after_days">{{ reco_form.after_days.label }}</label>{{ reco_form.after_days }}</div>
+      </div>
+      <button class="btn soft c-amber" type="submit">{% icon "plus" "sm" %}ثبت کار پیشنهادی</button>
+    </form>
   </div>
 
   <div class="card">
-    <h2>مشخصات کار</h2>
+    <div class="card-head"><h2><span class="h-ico c-slate">{% icon "file" %}</span>مشخصات کار</h2></div>
     {% if job.intake_checklist %}
       <div class="muted" style="margin-bottom:.3rem">چک‌لیست پذیرش:</div>
-      <div class="check-list" style="margin-bottom:.8rem">
+      <div class="check-list" style="margin-bottom:.9rem">
         {% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}
       </div>
     {% endif %}
@@ -131,7 +194,7 @@
         <div class="field"><label for="id_km">کیلومتر</label>{{ edit_form.km }}</div>
         <div class="field"><label for="id_discount">تخفیف (تومان)</label>{{ edit_form.discount }}</div>
       </div>
-      <button class="btn secondary no-print" type="submit">ذخیره مشخصات</button>
+      <button class="btn secondary no-print" type="submit">{% icon "check" "sm" %}ذخیره مشخصات</button>
     </form>
   </div>
 </div>
@@ -144,7 +207,6 @@
 <script>
 (function () {
   const form = document.getElementById("line-form");
-  if (!form) return;
   const services = JSON.parse(document.getElementById("service-prices").textContent);
   const parts = JSON.parse(document.getElementById("part-prices").textContent);
   const price = document.getElementById("id_unit_price");
@@ -169,8 +231,36 @@
   show();
   const copy = document.getElementById("copy-link");
   copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(copy.dataset.link); copy.textContent = "✔ کپی شد"; }
+    try { await navigator.clipboard.writeText(copy.dataset.link); copy.lastChild.textContent = "کپی شد ✔"; }
     catch (e) { prompt("لینک مشتری:", copy.dataset.link); }
+  });
+
+  /* عکس‌ها قبل از ارسال در خود گوشی کوچک می‌شوند تا سریع آپلود شوند و جای کمی بگیرند */
+  const input = document.getElementById("photo-input");
+  const photoForm = document.getElementById("photo-form");
+  const status = document.getElementById("photo-status");
+  function shrink(file) {
+    return new Promise((resolve) => {
+      if (!file.type.startsWith("image/") || !window.createImageBitmap) return resolve(file);
+      createImageBitmap(file).then((bmp) => {
+        const max = 1600, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+        c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+        c.toBlob((b) => resolve(b ? new File([b], "photo.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.82);
+      }).catch(() => resolve(file));
+    });
+  }
+  input.addEventListener("change", async () => {
+    if (!input.files.length) return;
+    status.textContent = "در حال آماده‌سازی و ارسال " + fa(input.files.length) + " عکس…";
+    const data = new FormData(photoForm);
+    data.delete("photos");
+    for (const f of input.files) data.append("photos", await shrink(f));
+    try {
+      const res = await fetch(photoForm.action, { method: "POST", body: data });
+      window.location.href = res.url || window.location.href;
+    } catch (e) { status.textContent = "ارسال نشد. اینترنت را بررسی کنید."; }
   });
 })();
 </script>

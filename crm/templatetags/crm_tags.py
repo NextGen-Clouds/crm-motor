@@ -2,7 +2,9 @@ import datetime
 from urllib.parse import quote
 
 from django import template
+from django.templatetags.static import static
 from django.utils import timezone
+from django.utils.html import format_html
 
 from ..utils import jalali_str, to_fa_digits
 
@@ -20,6 +22,8 @@ def jdate(value):
 @register.filter
 def fa(value):
     """ارقام انگلیسی → فارسی"""
+    if isinstance(value, float):
+        value = f"{value:g}".replace(".", "٫")
     return to_fa_digits(value)
 
 
@@ -28,7 +32,10 @@ def money(value):
     """12500000 → «۱۲٬۵۰۰٬۰۰۰»"""
     if value in (None, ""):
         return ""
-    return to_fa_digits(f"{int(value):,}".replace(",", "٬"))
+    number = int(value)
+    text = to_fa_digits(f"{abs(number):,}".replace(",", "٬"))
+    # منفی: علامت منفی سمت چپ عدد، داخل یک بخش چپ‌به‌راست تا در متن فارسی جابه‌جا نشود
+    return f"\u2066\u2212{text}\u2069" if number < 0 else text
 
 
 @register.filter
@@ -56,9 +63,58 @@ def sms_link(phone, body):
 
 
 STATUS_COLORS = {
-    "received": "gray", "approval": "soon", "progress": "info", "parts": "overdue",
-    "ready": "ok", "delivered": "gray", "cancelled": "gray",
+    "received": "slate", "approval": "amber", "progress": "blue", "parts": "rose",
+    "ready": "green", "delivered": "gray", "cancelled": "gray",
 }
+
+STATUS_ICONS = {
+    "received": "file", "approval": "hourglass", "progress": "wrench", "parts": "box",
+    "ready": "check-circle", "delivered": "check", "cancelled": "x",
+}
+
+
+@register.filter
+def status_icon(status):
+    return STATUS_ICONS.get(status, "file")
+
+
+@register.simple_tag
+def icon(name, cls=""):
+    """آیکن از فایل icons.svg"""
+    return format_html(
+        '<svg class="i {}" aria-hidden="true"><use href="{}#{}"></use></svg>',
+        cls, static("crm/icons.svg"), name,
+    )
+
+
+@register.filter
+def initial(value):
+    """حرف اول نام برای آواتار"""
+    text = str(value or "").strip()
+    return text[:1] if text else "؟"
+
+
+@register.filter
+def avatar(value):
+    """رنگ ثابت برای هر نام/شماره (۱ تا ۸)"""
+    text = str(value or "")
+    return sum(map(ord, text)) % 8 + 1
+
+
+@register.filter
+def neg(value):
+    try:
+        return -value
+    except TypeError:
+        return value
+
+
+@register.filter
+def absval(value):
+    try:
+        return abs(value)
+    except TypeError:
+        return value
 
 
 @register.filter
@@ -78,3 +134,56 @@ def qty(value):
 @register.filter
 def get_item(mapping, key):
     return mapping.get(key) if mapping else None
+
+
+@register.filter
+def jlong(value):
+    """تاریخ → «شنبه ۲۲ آذر ۱۴۰۵»"""
+    import jdatetime
+
+    if not value:
+        return ""
+    if isinstance(value, datetime.datetime):
+        value = timezone.localtime(value).date()
+    j = jdatetime.date.fromgregorian(date=value)
+    return to_fa_digits(f"{j.j_weekdays_fa[j.weekday()]} {j.day} {j.j_months_fa[j.month - 1]} {j.year}")
+
+
+@register.filter
+def jday(value):
+    """تاریخ → «۲۲ آذر»"""
+    import jdatetime
+
+    if not value:
+        return ""
+    j = jdatetime.date.fromgregorian(date=value)
+    return to_fa_digits(f"{j.day} {j.j_months_fa[j.month - 1]}")
+
+
+@register.filter
+def jdm(value):
+    """تاریخ → «۹/۲۲» برای محور نمودار"""
+    import jdatetime
+
+    if not value:
+        return ""
+    j = jdatetime.date.fromgregorian(date=value)
+    return to_fa_digits(f"{j.month}/{j.day}")
+
+
+@register.filter
+def short_money(value):
+    """۱۲۵۰۰۰۰۰ → «۱۲٫۵ م» برای نمایش جمع‌وجور"""
+    try:
+        v = int(value or 0)
+    except (TypeError, ValueError):
+        return ""
+    if abs(v) >= 1_000_000_000:
+        text = f"{v / 1_000_000_000:.1f}".rstrip("0").rstrip(".") + " میلیارد"
+    elif abs(v) >= 1_000_000:
+        text = f"{v / 1_000_000:.1f}".rstrip("0").rstrip(".") + " میلیون"
+    elif abs(v) >= 1000:
+        text = f"{v / 1000:.0f} هزار"
+    else:
+        text = str(v)
+    return to_fa_digits(text.replace(".", "٫"))

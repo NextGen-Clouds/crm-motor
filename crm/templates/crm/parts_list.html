@@ -2,39 +2,53 @@
 {% load crm_tags %}
 {% block title %}انبار قطعات{% endblock %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">انبار قطعات</h1>
-  <a class="btn" href="{% url 'crm:part_new' %}">+ قطعه جدید</a>
+<div class="page-head">
+  <div><h1><span class="h-ico c-brand">{% icon "box" %}</span>قطعات و موجودی انبار</h1><div class="sub">موجودی با هر خرید، فروش و ثبت قطعه روی کار خودکار به‌روز می‌شود.</div></div>
+  <div class="actions">
+    <a class="btn secondary" href="{% url 'crm:purchase_new' %}">{% icon "truck" %}ثبت خرید</a>
+    <a class="btn primary" href="{% url 'crm:part_new' %}">{% icon "plus" %}قطعه جدید</a>
+  </div>
 </div>
-<div class="stats" style="margin-top:1rem">
-  <div class="stat"><div class="label">تعداد قطعه</div><div class="value">{{ parts|length|fa }}</div></div>
-  <div class="stat"><div class="label">ارزش موجودی (قیمت خرید)</div><div class="value" style="font-size:1.1rem">{{ stock_value|money }} ت</div></div>
-  <a class="stat {% if low_count %}accent{% endif %}" href="?low=1" style="color:inherit"><div class="label">رو به اتمام</div><div class="value">{{ low_count|fa }}</div></a>
+<div class="tiles">
+  <div class="tile c-brand"><div class="top"><span class="label">تعداد قطعه</span><span class="bubble">{% icon "box" %}</span></div><span class="value">{{ parts|length|fa }}</span></div>
+  <div class="tile c-violet"><div class="top"><span class="label">ارزش موجودی</span><span class="bubble">{% icon "wallet" %}</span></div><span class="value money">{{ stock_value|short_money }}</span><span class="hint">به قیمت خرید</span></div>
+  <a class="tile c-amber {% if low_count %}hl{% endif %}" href="{% url 'crm:shopping' %}"><div class="top"><span class="label">رو به اتمام</span><span class="bubble">{% icon "alert" %}</span></div><span class="value">{{ low_count|fa }}</span><span class="hint">لیست خرید</span></a>
+  <a class="tile c-teal" href="{% url 'crm:sale_new' %}"><div class="top"><span class="label">فروش پشت پیشخوان</span><span class="bubble">{% icon "store" %}</span></div><span class="value" style="font-size:1rem">فروش قطعه</span></a>
 </div>
-<form class="search" method="get">
-  <input type="search" name="q" value="{{ q }}" placeholder="نام قطعه، کد، یا مدل موتور" aria-label="جستجوی قطعه">
-  <button class="btn secondary" type="submit">جستجو</button>
-  {% if low_only or q %}<a class="btn secondary" href="{% url 'crm:parts_list' %}">همه</a>{% endif %}
+<form class="searchbar" method="get" style="margin-bottom:.7rem">
+  {% icon "search" %}<input type="search" name="q" value="{{ q }}" placeholder="نام قطعه، کد، برند یا مدل موتور" aria-label="جستجوی قطعه">
+  {% if category %}<input type="hidden" name="cat" value="{{ category }}">{% endif %}
 </form>
+{% if categories %}
+<div class="chips" style="margin-bottom:1rem">
+  <a class="pill {% if not category and not low_only %}c-brand{% endif %}" href="{% url 'crm:parts_list' %}">همه</a>
+  {% for c in categories %}<a class="pill {% if c == category %}c-brand{% endif %}" href="?cat={{ c|urlencode }}">{{ c }}</a>{% endfor %}
+  <a class="pill {% if low_only %}c-amber{% endif %}" href="?low=1">{% icon "alert" %}رو به اتمام</a>
+</div>
+{% endif %}
 <div class="card">
   {% if parts %}
-  <table class="lines">
-    <thead><tr><th>قطعه</th><th class="num">موجودی</th><th class="num">خرید</th><th class="num">فروش</th></tr></thead>
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th><th class="num">قیمت خرید</th><th class="num">قیمت فروش</th></tr></thead>
     <tbody>
       {% for p in parts %}
       <tr {% if not p.is_active %}style="opacity:.5"{% endif %}>
-        <td><a class="strong" href="{% url 'crm:part_detail' p.pk %}">{{ p.name }}</a>{% if p.fits %}<div class="muted">{{ p.fits }}</div>{% endif %}</td>
+        <td><a class="strong" href="{% url 'crm:part_detail' p.pk %}">{{ p.name }}</a>
+          <div class="muted">{% if p.brand %}{{ p.brand }} · {% endif %}{{ p.fits }}{% if p.location %} · قفسه {{ p.location|fa }}{% endif %}</div></td>
+        <td class="muted">{{ p.category|default:"—" }}</td>
         <td class="num">
-          <span class="{% if p.stock <= 0 %}tag overdue{% elif p.min_stock and p.stock <= p.min_stock %}tag soon{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>
+          <span class="pill {% if p.stock <= 0 %}c-rose{% elif p.min_stock and p.stock <= p.min_stock %}c-amber{% else %}c-green{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>
         </td>
         <td class="num">{{ p.buy_price|money }}</td>
-        <td class="num">{{ p.sell_price|money }}</td>
+        <td class="num strong">{{ p.sell_price|money }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
-  <div class="empty">{% if q or low_only %}قطعه‌ای پیدا نشد.{% else %}هنوز قطعه‌ای ثبت نشده. قطعه‌های پرمصرف مثل روغن، لنت، شمع و زنجیر را اول ثبت کنید.{% endif %}</div>
+  <div class="empty">{% icon "box" %}{% if q or low_only or category %}قطعه‌ای پیدا نشد.{% else %}هنوز قطعه‌ای ثبت نشده. قطعه‌های پرمصرف مثل روغن، لنت، شمع و زنجیر را اول ثبت کنید.{% endif %}</div>
   {% endif %}
 </div>
 {% endblock %}

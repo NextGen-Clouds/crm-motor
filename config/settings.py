@@ -102,6 +102,19 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# عکس‌های کارت کار. روی سرور nginx مستقیم از این پوشه سرو می‌کند.
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(env("MEDIA_ROOT", BASE_DIR / "media"))
+# عکس‌ها در مرورگر کوچک می‌شوند؛ این سقف برای اطمینان است.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+PHOTO_MAX_BYTES = 6 * 1024 * 1024
+
+# --- برند ---
+BRAND_NAME = env("BRAND_NAME", "پیستون")
+BRAND_NAME_EN = env("BRAND_NAME_EN", "Piston")
+BRAND_TAGLINE = env("BRAND_TAGLINE", "نرم‌افزار هوشمند تعمیرگاه موتورسیکلت")
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {

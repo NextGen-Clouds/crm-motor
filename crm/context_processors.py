@@ -1,7 +1,48 @@
+from django.conf import settings
+from django.utils.functional import SimpleLazyObject
+
 from .models import ShopSettings
+
+# هر صفحه زیر کدام بخش منو است (برای پررنگ شدن منو)
+NAV = {
+    "dashboard": "home",
+    "jobs_board": "jobs", "job_detail": "jobs", "job_new": "jobs", "visit_new": "jobs", "job_receipt": "jobs",
+    "appointments": "appts",
+    "customer_list": "customers", "customer_detail": "customers",
+    "due_list": "due",
+    "parts_list": "parts", "part_detail": "parts", "part_new": "parts", "part_edit": "parts",
+    "shopping": "shopping",
+    "sales": "sales", "sale_new": "sales", "sale_detail": "sales",
+    "suppliers": "suppliers", "supplier_detail": "suppliers", "purchase_new": "suppliers", "purchase_detail": "suppliers",
+    "money": "money", "expenses": "expenses", "technicians": "techs", "debtors": "debtors",
+    "report": "report", "more": "more", "search": "search",
+}
+
+
+def _badges():
+    from . import services
+
+    return {
+        "pending": len(services.pending_groups()),
+        "low": len(services.low_stock_parts()),
+        "recos": services.recommendations_due(extra_days=0).count(),
+    }
 
 
 def shop(request):
+    ctx = {
+        "brand": {
+            "name": settings.BRAND_NAME,
+            "name_en": settings.BRAND_NAME_EN,
+            "tagline": settings.BRAND_TAGLINE,
+        }
+    }
     if not getattr(request, "user", None) or not request.user.is_authenticated:
-        return {}
-    return {"shop": ShopSettings.load()}
+        return ctx
+    match = getattr(request, "resolver_match", None)
+    ctx.update({
+        "shop": ShopSettings.load(),
+        "nav": NAV.get(match.url_name if match else "", ""),
+        "badges": SimpleLazyObject(_badges),
+    })
+    return ctx

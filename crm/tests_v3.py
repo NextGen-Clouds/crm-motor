@@ -1,0 +1,339 @@
+"""تست‌های نسخه ۳: حسابداری، انبار، فروش مستقیم، عکس، رسید، کار پیشنهادی، نوبت و جستجو."""
+import datetime
+import shutil
+import tempfile
+from decimal import Decimal
+from unittest import mock
+
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from . import accounting, services
+from .models import (
+    Appointment, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
+    Payment, PurchaseInvoice, Recommendation, Sale, ServiceType, ShopSettings, StockMove, Supplier,
+    SupplierPayment, Technician, Visit,
+)
+from .templatetags.crm_tags import money
+from .utils import jalali_str
+
+PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def stock(part):
+    return services.parts_with_stock().get(pk=part.pk).stock
+
+
+class Base(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser("javid", password="pass-12345")
+        self.client.force_login(self.user)
+        self.today = timezone.localdate()
+        self.jtoday = jalali_str(self.today)
+        self.oil = ServiceType.objects.get(name="تعویض روغن موتور")
+        self.oil.default_price = 200000
+        self.oil.save()
+        self.part = Part.objects.create(name="روغن ۱ لیتری", code="1001", buy_price=300000, sell_price=400000, min_stock=3)
+        self.pad = Part.objects.create(name="لنت جلو", code="2001", buy_price=150000, sell_price=220000)
+        self.customer = Customer.objects.create(phone="09121234567", first_name="علی", last_name="رضایی")
+        self.bike = Motorcycle.objects.create(customer=self.customer, model="هوندا", plate="123-45678")
+
+    def job(self, status=Visit.STATUS_RECEIVED, tech=None):
+        visit = Visit.objects.create(motorcycle=self.bike, date=self.today, km=1000, status=status, technician=tech)
+        JobLine.objects.create(visit=visit, kind="labor", service_type=self.oil, description="تعویض روغن", unit_price=200000)
+        visit.recalc()
+        return visit
+
+
+class PurchaseTests(Base):
+    def test_multi_line_purchase_on_credit_and_supplier_balance(self):
+        supplier = Supplier.objects.create(name="برادران رضایی")
+        resp = self.client.post(reverse("crm:purchase_new"), {
+            "supplier": supplier.pk, "date": self.jtoday, "number": "۱۲۳", "account": "cash", "paid": "",
+            "line_part": [self.part.pk, self.pad.pk, ""], "line_desc": ["", "", ""],
+            "line_qty": ["۱۰", "2", ""], "line_price": ["۳۱۰٬۰۰۰", "", ""],
+        })
+        invoice = PurchaseInvoice.objects.get()
+        self.assertRedirects(resp, reverse("crm:purchase_detail", args=[invoice.pk]))
+        self.assertEqual(invoice.total, 10 * 310000 + 2 * 150000)
+        self.assertEqual((stock(self.part), stock(self.pad)), (10, 2))
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.buy_price, 310000)  # آخرین قیمت خرید
+        self.assertEqual(supplier.balance(), 3400000)  # نسیه
+        self.client.post(reverse("crm:supplier_detail", args=[supplier.pk]), {
+            "pay-amount": "1,000,000", "pay-date": self.jtoday, "pay-account": "bank",
+        })
+        self.assertEqual(supplier.balance(), 2400000)
+        self.assertEqual(accounting.payables_total(), 2400000)
+        self.assertEqual(accounting.balances()["bank"], -1000000)
+        # حذف فاکتور، موجودی را برمی‌گرداند
+        self.client.post(reverse("crm:purchase_delete", args=[invoice.pk]))
+        self.assertEqual((stock(self.part), stock(self.pad)), (0, 0))
+
+    def test_cash_purchase_without_supplier_is_paid_in_full(self):
+        self.client.post(reverse("crm:purchase_new"), {
+            "date": self.jtoday, "account": "cash",
+            "line_part": [self.part.pk], "line_desc": [""], "line_qty": ["2"], "line_price": [""],
+        })
+        invoice = PurchaseInvoice.objects.get()
+        self.assertEqual(invoice.paid, 600000)
+        self.assertEqual(accounting.balances()["cash"], -600000)
+
+    def test_credit_purchase_requires_supplier_and_parts(self):
+        resp = self.client.post(reverse("crm:purchase_new"), {
+            "date": self.jtoday, "account": "cash", "paid": "100",
+            "line_part": [self.part.pk], "line_desc": [""], "line_qty": ["2"], "line_price": [""],
+        })
+        self.assertContains(resp, "فروشنده را انتخاب کنید")
+        resp = self.client.post(reverse("crm:purchase_new"), {"date": self.jtoday, "account": "cash"})
+        self.assertContains(resp, "حداقل یک ردیف")
+        self.assertFalse(PurchaseInvoice.objects.exists())
+
+    def test_single_part_purchase_from_part_page(self):
+        supplier = Supplier.objects.create(name="امین")
+        self.client.post(reverse("crm:part_detail", args=[self.part.pk]), {
+            "in-qty": "4", "in-unit_cost": "320000", "in-supplier": supplier.pk, "in-account": "cash",
+        })
+        self.assertEqual(stock(self.part), 4)
+        self.assertEqual(supplier.balance(), 1280000)  # تیک «پرداخت شد» نخورده → نسیه
+
+    def test_shopping_list_and_prefilled_purchase(self):
+        rows = services.shopping_list()
+        self.assertEqual([r["part"] for r in rows], [self.part])
+        self.assertEqual(rows[0]["suggest"], 6)
+        self.assertIn("روغن ۱ لیتری: ۶ عدد", services.shopping_list_text(rows))
+        self.assertEqual(self.client.get(reverse("crm:shopping")).status_code, 200)
+        resp = self.client.get(reverse("crm:purchase_new"), {"from": "shopping"})
+        self.assertEqual(resp.context["prefill"], [{"part": self.part.pk, "qty": "6"}])
+
+
+class SaleTests(Base):
+    def test_counter_sale_moves_stock_money_and_can_be_deleted(self):
+        StockMove.objects.create(part=self.part, qty=5, kind="purchase", unit_cost=300000)
+        resp = self.client.post(reverse("crm:sale_new"), {
+            "phone": "۰۹۱۲۹۹۹۸۸۷۷", "name": "حسن کریمی", "date": self.jtoday, "discount": "20,000",
+            "method": "pos",
+            "line_part": [self.part.pk, ""], "line_desc": ["", "روغن‌کاری زنجیر"],
+            "line_qty": ["2", ""], "line_price": ["", "50000"],
+        })
+        sale = Sale.objects.get()
+        self.assertRedirects(resp, reverse("crm:sale_detail", args=[sale.pk]))
+        self.assertEqual((sale.subtotal, sale.grand_total, sale.cost), (850000, 830000, 600000))
+        self.assertEqual(stock(self.part), 3)
+        self.assertEqual(sale.customer.full_name, "حسن کریمی")
+        self.assertEqual(accounting.balances()["bank"], 830000)
+        start, end, _ = services.month_bounds()
+        self.assertEqual(accounting.sales_summary(start, end)["profit"], 230000)
+        self.client.post(reverse("crm:sale_delete", args=[sale.pk]))
+        self.assertEqual(stock(self.part), 5)
+        self.assertEqual(accounting.balances()["bank"], 0)
+
+    def test_sale_needs_a_line(self):
+        resp = self.client.post(reverse("crm:sale_new"), {"date": self.jtoday, "method": "cash"})
+        self.assertContains(resp, "حداقل یک ردیف")
+
+
+class MoneyTests(Base):
+    def test_cashbook_balances_expenses_and_transfers(self):
+        shop = ShopSettings.load()
+        shop.opening_cash, shop.opening_bank = 1000000, 5000000
+        shop.save()
+        visit = self.job(Visit.STATUS_DELIVERED)
+        Payment.objects.create(visit=visit, amount=150000, method="cash")
+        Payment.objects.create(visit=visit, amount=50000, method="transfer")
+        self.client.post(reverse("crm:expenses"), {
+            "category": ExpenseCategory.objects.get(name="اجاره").pk, "amount": "۳۰۰٬۰۰۰",
+            "date": self.jtoday, "account": "cash",
+        })
+        self.client.post(reverse("crm:money"), {
+            "mv-kind": "to_bank", "mv-amount": "500000", "mv-date": self.jtoday, "mv-account": "cash",
+        })
+        self.assertEqual(accounting.balances(), {"cash": 1000000 + 150000 - 300000 - 500000, "bank": 5000000 + 50000 + 500000})
+        start, end, _ = services.month_bounds()
+        book = accounting.cashbook(start, end, "cash")
+        self.assertEqual((book["opening"], book["total_in"], book["total_out"], book["closing"]), (1000000, 150000, 800000, 350000))
+        self.assertEqual(book["rows"][0].balance, 350000)  # جدیدترین بالا
+        today = accounting.day_summary()
+        self.assertEqual((today["in"], today["out"]), (700000, 800000))
+        for url in ("crm:money", "crm:expenses"):
+            self.assertEqual(self.client.get(reverse(url)).status_code, 200)
+        self.assertEqual(self.client.get(reverse("crm:money"), {"acc": "bank", "m": "-1"}).status_code, 200)
+        move = CashMove.objects.get()
+        self.client.post(reverse("crm:cashmove_delete", args=[move.pk]))
+        self.assertEqual(accounting.balances()["bank"], 5050000)
+
+    def test_profit_and_loss(self):
+        visit = self.job()
+        JobLine.objects.create(visit=visit, kind="part", part=self.part, description="روغن", qty=1, unit_price=400000, unit_cost=300000)
+        visit.recalc()
+        visit.set_status(Visit.STATUS_DELIVERED)
+        Expense.objects.create(category=ExpenseCategory.objects.get(name="اجاره"), amount=100000)
+        start, end, _ = services.month_bounds()
+        pnl = accounting.profit_and_loss(services.monthly_report(start, end))
+        self.assertEqual((pnl["revenue"], pnl["cogs"], pnl["gross"], pnl["expense_total"], pnl["net"]),
+                         (600000, 300000, 300000, 100000, 200000))
+        page = self.client.get(reverse("crm:report"))
+        self.assertContains(page, "صورت سود و زیان")
+        self.assertContains(page, "۲۰۰٬۰۰۰")
+
+    def test_technician_commission_and_payouts(self):
+        tech = Technician.objects.create(name="رضا", commission_percent=20)
+        self.job(Visit.STATUS_DELIVERED, tech=tech)
+        self.job(Visit.STATUS_IN_PROGRESS, tech=tech)  # هنوز تحویل نشده → پورسانت ندارد
+        self.client.post(reverse("crm:technicians"), {
+            "technician": tech.pk, "amount": "15000", "date": self.jtoday, "account": "cash", "note": "مساعده",
+        })
+        row = accounting.technician_accounts()[0]
+        self.assertEqual((row["earned"], row["paid"], row["balance"]), (40000, 15000, 25000))
+        self.assertEqual(Expense.objects.get().category.name, "حقوق و پورسانت تعمیرکار")
+        self.assertEqual(self.client.get(reverse("crm:technicians")).status_code, 200)
+
+    def test_negative_money_keeps_minus_on_the_left(self):
+        self.assertEqual(money(-1500), "⁦−۱٬۵۰۰⁩")
+        self.assertEqual(money(1500), "۱٬۵۰۰")
+
+
+class PhotoReceiptTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+
+    def test_photo_upload_validation_and_delete(self):
+        visit = self.job()
+        with override_settings(MEDIA_ROOT=self.media):
+            self.client.post(reverse("crm:job_photo_add", args=[visit.pk]), {
+                "stage": "before",
+                "photos": [SimpleUploadedFile("a.png", PNG, "image/png"), SimpleUploadedFile("x.png", b"not an image", "image/png")],
+            })
+            photo = JobPhoto.objects.get()
+            self.assertTrue(photo.image.name.endswith(".png"))
+            self.assertTrue(photo.image.storage.exists(photo.image.name))
+            public = self.client.get(reverse("crm:public_job", args=[visit.token.hex]))
+            self.assertContains(public, photo.image.url)
+            self.client.post(reverse("crm:job_photo_delete", args=[visit.pk, photo.pk]))
+            self.assertFalse(photo.image.storage.exists(photo.image.name))
+
+    def test_receipt_has_qr_and_public_link(self):
+        visit = self.job()
+        page = self.client.get(reverse("crm:job_receipt", args=[visit.pk]))
+        self.assertContains(page, "<svg")
+        self.assertContains(page, "رسید پذیرش")
+
+
+class FollowUpTests(Base):
+    def test_recommendation_flow(self):
+        visit = self.job()
+        self.client.post(reverse("crm:reco_add", args=[visit.pk]), {
+            "reco-description": "لنت عقب نصفه است", "reco-estimate": "۲۰۰٬۰۰۰", "reco-after_days": "7",
+        })
+        reco = Recommendation.objects.get()
+        self.assertEqual((reco.estimate, reco.follow_up), (200000, self.today + datetime.timedelta(days=7)))
+        self.assertIn(reco, services.recommendations_due())  # یک هفته جلوتر هم دیده می‌شود
+        page = self.client.get(reverse("crm:due_list"))
+        self.assertContains(page, "لنت عقب نصفه است")
+        self.assertIn("لنت عقب", services.recommendation_message(reco))
+        self.client.post(reverse("crm:reco_update", args=[reco.pk]), {"action": "contacted"})
+        reco.refresh_from_db()
+        self.assertEqual(reco.follow_up, self.today + datetime.timedelta(days=30))
+        self.client.post(reverse("crm:reco_update", args=[reco.pk]), {"action": "done"})
+        self.assertNotIn(reco, list(services.recommendations_due(extra_days=60)))
+        # کار پیشنهادی باز در کارت کار بعدی همان موتور یادآوری می‌شود
+        reco.status = Recommendation.STATUS_OPEN
+        reco.save()
+        later = self.job()
+        self.assertIn(reco, self.client.get(reverse("crm:job_detail", args=[later.pk])).context["open_recos"])
+
+    def test_appointment_to_intake(self):
+        tomorrow = self.today + datetime.timedelta(days=1)
+        resp = self.client.post(reverse("crm:appointments"), {
+            "phone": "09121234567", "date": jalali_str(tomorrow), "time": "۱۰:۳۰", "service": "تعویض روغن",
+        })
+        appt = Appointment.objects.get()
+        self.assertRedirects(resp, reverse("crm:appointments") + f"?d={tomorrow.isoformat()}")
+        self.assertEqual((appt.customer, appt.name, appt.time), (self.customer, "علی رضایی", datetime.time(10, 30)))
+        self.assertIn("۱۰:۳۰", services.appointment_message(appt))
+        page = self.client.get(reverse("crm:job_new"), {"appointment": appt.pk})
+        self.assertEqual(page.context["form"].initial["phone"], "09121234567")
+        resp = self.client.post(reverse("crm:job_new"), {
+            "appointment": appt.pk, "phone": "09121234567", "motorcycle": str(self.bike.pk),
+            "date": self.jtoday, "sms_consent": "on",
+        })
+        appt.refresh_from_db()
+        self.assertEqual(appt.status, Appointment.STATUS_ARRIVED)
+        self.assertEqual(appt.visit, Visit.objects.latest("id"))
+        # نوبت در گذشته قبول نیست
+        resp = self.client.post(reverse("crm:appointments"), {
+            "phone": "09121234567", "date": jalali_str(self.today - datetime.timedelta(days=1)),
+        })
+        self.assertContains(resp, "گذشته")
+        self.assertEqual(Appointment.objects.count(), 1)
+
+    @override_settings(SMS_BACKEND="kavenegar")
+    def test_ready_status_sends_sms_automatically(self):
+        visit = self.job()
+        with mock.patch("crm.sms.send_sms", return_value=(True, "")) as send:
+            self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": "ready"})
+            self.assertEqual(send.call_count, 1)
+            self.assertIn(visit.token.hex, send.call_args[0][1])
+            self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": "ready"})
+            self.assertEqual(send.call_count, 1)  # دوباره زدن همان وضعیت، پیامک تکراری نمی‌فرستد
+        shop = ShopSettings.load()
+        shop.auto_status_sms = False
+        shop.save()
+        visit2 = self.job()
+        with mock.patch("crm.sms.send_sms", return_value=(True, "")) as send:
+            self.client.post(reverse("crm:job_status", args=[visit2.pk]), {"status": "ready"})
+            send.assert_not_called()
+
+
+class SearchAndPagesTests(Base):
+    def test_search_redirects_on_single_hit(self):
+        self.assertRedirects(self.client.get(reverse("crm:search"), {"q": "۰۹۱۲۱۲۳۴۵۶۷"}),
+                             reverse("crm:customer_detail", args=[self.customer.pk]))
+        visit = self.job()
+        self.assertRedirects(self.client.get(reverse("crm:search"), {"q": f"#{visit.pk}"}),
+                             reverse("crm:job_detail", args=[visit.pk]))
+        self.assertRedirects(self.client.get(reverse("crm:search"), {"q": "لنت"}),
+                             reverse("crm:part_detail", args=[self.pad.pk]))
+        self.assertEqual(self.client.get(reverse("crm:search"), {"q": "هیچ‌چیز"}).status_code, 200)
+
+    def test_all_new_pages_render(self):
+        supplier = Supplier.objects.create(name="امین")
+        visit = self.job()
+        sale = Sale.objects.create()
+        invoice = PurchaseInvoice.objects.create(supplier=supplier)
+        SupplierPayment.objects.create(supplier=supplier, invoice=invoice, amount=1)
+        self.part.category = "روغن و روانکار"
+        self.part.save()
+        for name, args in [
+            ("crm:dashboard", []), ("crm:jobs_board", []), ("crm:job_detail", [visit.pk]),
+            ("crm:appointments", []), ("crm:sales", []), ("crm:sale_new", []), ("crm:sale_detail", [sale.pk]),
+            ("crm:suppliers", []), ("crm:supplier_detail", [supplier.pk]), ("crm:purchase_new", []),
+            ("crm:purchase_detail", [invoice.pk]), ("crm:shopping", []), ("crm:money", []),
+            ("crm:expenses", []), ("crm:technicians", []), ("crm:more", []), ("crm:parts_list", []),
+            ("crm:part_new", []), ("crm:part_edit", [self.part.pk]), ("crm:report", []),
+        ]:
+            self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
+        self.assertEqual(self.client.get(reverse("crm:parts_list"), {"cat": "روغن و روانکار"}).status_code, 200)
+        self.assertEqual(self.client.get(reverse("crm:appointments"), {"d": "bad-date"}).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:crm_shopsettings_change", args=[1])).status_code, 200)
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("login")), "پیستون")
+
+    def test_part_delete_falls_back_to_deactivate_when_used(self):
+        visit = self.job()
+        JobLine.objects.create(visit=visit, kind="part", part=self.pad, description="لنت", qty=1, unit_price=1)
+        self.client.post(reverse("crm:part_delete", args=[self.pad.pk]))
+        self.pad.refresh_from_db()
+        self.assertFalse(self.pad.is_active)
+        unused = Part.objects.create(name="بی‌استفاده")
+        self.client.post(reverse("crm:part_delete", args=[unused.pk]))
+        self.assertFalse(Part.objects.filter(pk=unused.pk).exists())
+        self.assertEqual(stock(self.part), Decimal(0))

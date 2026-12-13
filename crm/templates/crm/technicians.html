@@ -1,0 +1,52 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}حساب تعمیرکاران{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-blue">{% icon "user" %}</span>حساب تعمیرکاران</h1><div class="sub">پورسانت از اجرت کارهای تحویل‌شده، منهای پرداختی‌ها (حقوق، پورسانت، مساعده)</div></div>
+  <div class="actions">{% include "crm/_month_nav.html" %}{% if user.is_staff %}<a class="btn secondary" href="{% url 'admin:crm_technician_changelist' %}">{% icon "edit" "sm" %}تعریف تعمیرکار</a>{% endif %}</div>
+</div>
+{% if not has_techs %}
+<div class="card"><div class="empty">{% icon "user" %}هنوز تعمیرکاری تعریف نشده.{% if user.is_staff %} <a href="{% url 'admin:crm_technician_add' %}">افزودن تعمیرکار</a>{% endif %}</div></div>
+{% else %}
+<div class="grid-2">
+  <div>
+    <div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">
+      {% for r in rows %}
+      <div class="tile {% if r.balance > 0 %}c-amber{% else %}c-green{% endif %}" {% if not r.tech.is_active %}style="opacity:.6"{% endif %}>
+        <div class="top"><span class="strong">{{ r.tech.name }}</span><span class="avatar sm av-{{ r.tech.name|avatar }}">{{ r.tech.name|initial }}</span></div>
+        <span class="label">{{ month.label|fa }}: {{ r.period_jobs|fa }} کار · پورسانت {{ r.period_earned|money }}</span>
+        <span class="label">پورسانت {{ r.tech.commission_percent|qty }}٪ اجرت</span>
+        <div class="row" style="margin-top:.3rem"><span class="muted">کل پورسانت</span><span>{{ r.earned|money }}</span></div>
+        <div class="row"><span class="muted">کل پرداختی</span><span>{{ r.paid|money }}</span></div>
+        <div class="row strong"><span>{% if r.balance >= 0 %}طلب تعمیرکار{% else %}پیش‌پرداخت اضافه{% endif %}</span><span>{{ r.balance|absval|money }}</span></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2>آخرین پرداخت‌ها به تعمیرکاران</h2></div>
+      {% if payouts %}
+      <ul class="list pad">
+        {% for e in payouts %}
+        <li class="row"><span class="avatar sm av-{{ e.technician.name|avatar }}">{{ e.technician.name|initial }}</span>
+          <div class="grow"><div class="strong">{{ e.technician }}</div><div class="muted">{{ e.date|jdate }} · {{ e.get_account_display }}{% if e.note %} · {{ e.note }}{% endif %}</div></div>
+          <span class="money-out">{{ e.amount|money }}</span>
+          <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:technicians' %}"><button class="btn ghost" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">پرداختی ثبت نشده.</div>{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-green">{% icon "wallet" %}</span>پرداخت به تعمیرکار</h2></div>
+    <form method="post" class="form-grid" novalidate>{% csrf_token %}
+      {% for f in form %}
+      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      {% endfor %}
+      <button class="btn ok" type="submit">{% icon "check" "sm" %}ثبت پرداخت</button>
+    </form>
+    <p class="muted" style="margin:.8rem 0 0">این پرداخت در «هزینه‌ها» با دسته «حقوق و پورسانت تعمیرکار» هم دیده می‌شود.</p>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
