@@ -40,13 +40,13 @@ fi
 
 TMP=$(mktemp)
 g show "$NEW:deploy/install.sh" > "$TMP"
-if bash "$TMP" >> "$LOG" 2>&1; then
+if bash "$TMP" 9>&- >> "$LOG" 2>&1; then
   log "موفق ✔"
   rm -f "$BAD"
 else
   log "ناموفق ✘ برگشت به ${OLD:0:7}"
   echo "$NEW" > "$BAD"
   g show "$OLD:deploy/install.sh" > "$TMP"
-  if PIN_COMMIT="$OLD" bash "$TMP" >> "$LOG" 2>&1; then log "برگشت موفق"; else log "برگشت هم ناموفق بود؛ لاگ بالا را بررسی کنید"; fi
+  if PIN_COMMIT="$OLD" bash "$TMP" 9>&- >> "$LOG" 2>&1; then log "برگشت موفق"; else log "برگشت هم ناموفق بود؛ لاگ بالا را بررسی کنید"; fi
 fi
 rm -f "$TMP"

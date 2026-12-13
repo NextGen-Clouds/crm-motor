@@ -62,6 +62,14 @@ tech company. Zero starting capital, very small team.
    The user's VPS is 185.226.116.59 (no domain yet). Cloud sessions cannot SSH to it (port 22 blocked),
    so the user runs the install command on the server themselves.
 
+7. Installed on the user's VPS (185.226.116.59, HTTP, branch `claude/v3-accounting-inventory-redesign`).
+   Then: bike brand/model catalog (BikeBrand/BikeModel, seeded, learns new entries, chips in intake),
+   and **automatic deployment**: `deploy/autoupdate.sh` runs every 3 min via `motor-crm-update.timer`,
+   installs new commits on the branch, backs up the DB first, rolls back (PIN_COMMIT) and marks the commit bad
+   if the install or health check fails. Rehearsed here including a deliberately broken commit.
+   So: **pushing to the branch deploys to the server within ~3 minutes.** Run tests before every push.
+   The installed version (short SHA) is shown at the bottom of the sidebar and the menu page.
+
 ## Open next steps
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
 - Get an .ir domain, point its A record to the server, rerun `install.sh <domain>` for HTTPS.
