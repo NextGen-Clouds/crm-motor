@@ -8,3 +8,4 @@ backups/
 *.zip
 media/
 cache/
+.claude/settings.local.json

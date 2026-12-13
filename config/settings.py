@@ -145,6 +145,12 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = HTTPS
     SECURE_SSL_REDIRECT = HTTPS and env_bool("DJANGO_SSL_REDIRECT", True)
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    # HSTS: مرورگر تا ۳۰ روز فقط با HTTPS وصل می‌شود. فقط وقتی HTTPS واقعاً فعال است.
+    SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", 30 * 24 * 3600)) if HTTPS else 0
+
+# عمداً روشن نمی‌کنیم: HSTS برای همه زیردامنه‌ها و فهرست preload مرورگرها تقریباً برگشت‌ناپذیرند
+# و شاید بعداً زیردامنه‌ای (مثلاً برای هر تعمیرگاه) بدون HTTPS داشته باشیم.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # کش مشترک بین workerهای gunicorn (برای قفل ورود). کنار دیتابیس نگه داشته می‌شود.
 CACHES = {

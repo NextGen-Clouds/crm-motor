@@ -49,11 +49,11 @@ tech company. Zero starting capital, very small team.
 - Django 5.2, SQLite (WAL), jdatetime, whitenoise, gunicorn
 - Server-rendered templates, RTL, Vazirmatn font, mobile-first
 - App: `crm/`. Logic in `crm/services.py`, forms in `crm/forms.py`
-- Tests: `python manage.py test crm` (58 tests: `crm/tests.py` + `crm/tests_v3.py`, all passing)
+- Tests: `python manage.py test crm` (71 tests: `crm/tests.py` + `crm/tests_v3.py`, all passing)
 - QR codes: `segno` (pure Python). Photos: plain FileField, no Pillow.
 - Demo data: `python manage.py seed_demo`
 - Deployment: `deploy/` and `README.md`
-- Not deployed yet. The user plans to buy a VPS and an .ir domain.
+- Deployed on the user's VPS (see items 6 and 7). No domain yet, so it runs in HTTP test mode.
 
 6. Launch prep (Dec 2026): `deploy/install.sh` installs/updates everything with one command
    (IP → HTTP test mode via `DJANGO_HTTPS=0`; domain → certbot HTTPS). Rehearsed in an Ubuntu 24.04
@@ -78,7 +78,15 @@ tech company. Zero starting capital, very small team.
    Bike intake uses a smart search box with Persian aliases (کلیک → Click, انمکس → NMAX, پالس → Pulsar ...).
    The user said the visual design is fine; the main ask was professional settings and usability.
 
+9. Took the useful parts of "Everything Claude Code" (affaan-m, MIT): its Django verification,
+   review and security skills, adapted to this stack (no DRF/pytest/Postgres/Celery).
+   - `deploy/verify.sh`: the pre-push gate (check, migrations, tests, `check --deploy` in HTTPS and IP mode,
+     collectstatic with DEBUG=0, `bash -n` on scripts, leftover debug/secrets). It found that HSTS was missing;
+     now `SECURE_HSTS_SECONDS` is 30 days when HTTPS is on (W005/W021 silenced on purpose).
+   - Project skills `.claude/skills/piston-verify` and `.claude/skills/piston-review`, plus `CLAUDE.md` with the rules.
+
 ## Open next steps
+- Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
 - Get an .ir domain, point its A record to the server, rerun `install.sh <domain>` for HTTPS.
 - Merge `claude/v3-accounting-inventory-redesign` into `main` once the brother has tested it.
