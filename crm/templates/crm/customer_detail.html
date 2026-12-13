@@ -14,6 +14,7 @@
       <a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>
       <a class="btn primary sm" href="{% url 'crm:job_new' %}?phone={{ customer.phone }}">{% icon "plus" "sm" %}پذیرش</a>
       <a class="btn secondary sm" href="{% url 'crm:visit_new' %}?phone={{ customer.phone }}">{% icon "zap" "sm" %}سرویس سریع</a>
+      <a class="btn secondary sm" href="{% url 'crm:customer_edit' customer.pk %}">{% icon "edit" "sm" %}ویرایش</a>
     </div>
   </div>
   <div class="chips" style="margin-top:.8rem">
@@ -23,7 +24,7 @@
     {% for a in appointments %}<span class="pill c-teal">{% icon "calendar" %}نوبت {{ a.date|jday }}{% if a.time %} {{ a.time|time:"H:i"|fa }}{% endif %}</span>{% endfor %}
   </div>
   {% if customer.notes %}<p class="note" style="margin-top:.75rem">{{ customer.notes|linebreaksbr }}</p>{% endif %}
-  {% if user.is_staff %}<div style="margin-top:.5rem"><a class="muted" href="{% url 'admin:crm_customer_change' customer.pk %}">{% icon "edit" "sm" %} ویرایش اطلاعات</a></div>{% endif %}
+
 </div>
 
 <div class="tiles">
@@ -45,7 +46,7 @@
           <div class="grow"><span class="strong">{{ v.date|jdate }}</span> <span class="pill c-{{ v.status|status_class }}">{{ v.get_status_display }}</span></div>
           <div class="strong">{% if v.total_price %}{{ v.total_price|money }} <span class="muted">ت</span>{% endif %}</div>
         </a>
-        <div class="muted">#{{ v.pk|fa }} · {{ v.motorcycle|fa }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
+        <div class="muted">#{{ v.pk|fa }} · {{ v.motorcycle|bike }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
         <div class="chips">{% for l in v.lines.all %}<span class="chip">{{ l.description }}</span>{% endfor %}</div>
         {% if v.complaint %}<div class="muted" style="margin-top:.3rem">{{ v.complaint }}</div>{% endif %}
       </li>
@@ -88,7 +89,7 @@
       <li class="row">
         <div class="grow">
           <div class="strong">{{ i.service_type }}</div>
-          <div class="muted">{{ i.visit.motorcycle|fa }}{% if i.next_due_km %} · در کیلومتر {{ i.next_due_km|money }}{% endif %}</div>
+          <div class="muted">{{ i.visit.motorcycle|bike }}{% if i.next_due_km %} · در کیلومتر {{ i.next_due_km|money }}{% endif %}</div>
         </div>
         <div class="end">
           <div class="small">{{ i.next_due_date|jdate }}</div>
@@ -105,7 +106,7 @@
     <div class="card-head"><h2><span class="h-ico c-amber">{% icon "bulb" %}</span>کارهای پیشنهادی</h2></div>
     <ul class="list">
       {% for r in recos %}
-      <li class="row"><div class="grow"><div class="strong">{{ r.description }}</div><div class="muted">{{ r.motorcycle|fa }} · {% if r.estimate %}حدود {{ r.estimate|money }} ت · {% endif %}{{ r.created_at|jdate }}</div></div>
+      <li class="row"><div class="grow"><div class="strong">{{ r.description }}</div><div class="muted">{{ r.motorcycle|bike }} · {% if r.estimate %}حدود {{ r.estimate|money }} ت · {% endif %}{{ r.created_at|jdate }}</div></div>
         <span class="pill {% if r.status == 'done' %}c-green{% else %}c-amber{% endif %}">{{ r.get_status_display }}</span></li>
       {% endfor %}
     </ul>

@@ -1,0 +1,21 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}دسته‌های هزینه{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="list" c="rose" title="دسته‌های هزینه" sub="دسته‌ای که استفاده شده حذف نمی‌شود؛ غیرفعالش کنید تا در لیست نیاید." %}
+<form method="post" novalidate>{% csrf_token %}{{ formset.management_form }}
+  <div class="card" style="max-width:640px">
+    <div class="er-list" style="--cols: 1fr 60px">
+      <div class="er-head"><span>نام دسته</span><span>فعال</span></div>
+      {% for f in formset %}
+      <div class="er {% if not f.instance.pk %}new{% elif not f.instance.is_active %}inactive{% endif %}">
+        {{ f.id }}
+        {% include "crm/settings/_cell.html" with field=f.name label=f.instance.pk|yesno:"نام دسته,دسته جدید" wide=1 %}
+        {% include "crm/settings/_cell.html" with field=f.is_active %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="sticky-submit" style="max-width:640px"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button></div>
+</form>
+{% endblock %}

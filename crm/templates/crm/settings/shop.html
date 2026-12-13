@@ -1,0 +1,36 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}اطلاعات مغازه{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="store" title="اطلاعات مغازه" sub="روی رسید پذیرش، فاکتور، لینک مشتری و پیامک‌ها نشان داده می‌شود." %}
+<form method="post" novalidate>{% csrf_token %}
+  <div class="grid-2 even">
+    <div class="card">
+      <div class="section-title">{% icon "store" "sm" %}مغازه</div>
+      <div class="form-grid">
+        {% for f in form %}{% if f.name in "name phone address" %}{% include "crm/settings/_field.html" with field=f %}{% endif %}{% endfor %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">{% icon "card" "sm" %}کارت‌به‌کارت</div>
+      <div class="form-grid">
+        {% include "crm/settings/_field.html" with field=form.card_number %}
+        {% include "crm/settings/_field.html" with field=form.card_owner %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">{% icon "wallet" "sm" %}موجودی روز شروع</div>
+      <p class="muted">پولی که روز شروع استفاده از برنامه در صندوق و حساب بانکی بود. مانده صندوق از روی همین حساب می‌شود.</p>
+      <div class="form-grid two">
+        {% include "crm/settings/_field.html" with field=form.opening_cash %}
+        {% include "crm/settings/_field.html" with field=form.opening_bank %}
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">{% icon "receipt" "sm" %}رسید پذیرش</div>
+      {% include "crm/settings/_field.html" with field=form.receipt_note %}
+    </div>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button></div>
+</form>
+{% endblock %}

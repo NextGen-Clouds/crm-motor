@@ -468,3 +468,93 @@ class IranCatalogTests(Base):
         names = [b["name"] for b in services.bike_catalog()]
         self.assertIn("رهرو", names)
         self.assertNotIn("Kawasaki", names)
+
+
+class SettingsSectionTests(Base):
+    def test_owner_settings_pages_and_saving(self):
+        for name in ("crm:settings", "crm:settings_shop", "crm:settings_sms", "crm:settings_services",
+                     "crm:settings_technicians", "crm:settings_expense_categories", "crm:settings_bikes",
+                     "crm:settings_users", "crm:settings_password", "crm:settings_backup"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
+        self.client.post(reverse("crm:settings_shop"), {
+            "name": "تعمیرگاه جاوید", "phone": "021-1234", "address": "تهران", "card_number": "۶۰۳۷۹۹۱۱۲۲۳۳۴۴۵۵",
+            "card_owner": "جاوید", "opening_cash": "۱٬۰۰۰٬۰۰۰", "opening_bank": "", "receipt_note": "",
+        })
+        shop = ShopSettings.load()
+        self.assertEqual((shop.card_number, shop.opening_cash, shop.opening_bank), ("6037991122334455", 1000000, 0))
+        # تعرفه: قیمت عوض می‌شود و ردیف خالی آخر نادیده گرفته می‌شود
+        page = self.client.get(reverse("crm:settings_services"))
+        formset = page.context["formset"]
+        data = {k: v for k, v in formset.management_form.initial.items()}
+        data = {f"form-{k}": v for k, v in data.items()}
+        for i, form in enumerate(formset.forms):
+            inst = form.instance
+            data.update({
+                f"form-{i}-id": inst.pk or "", f"form-{i}-name": inst.name or "",
+                f"form-{i}-default_price": str(inst.default_price or ""), f"form-{i}-interval_km": inst.interval_km or "",
+                f"form-{i}-interval_days": inst.interval_days or "",
+            })
+            if inst.pk and inst.is_active:
+                data[f"form-{i}-is_active"] = "on"
+        oil_index = next(i for i, f in enumerate(formset.forms) if f.instance.pk == self.oil.pk)
+        data[f"form-{oil_index}-default_price"] = "۳۰۰٬۰۰۰"
+        resp = self.client.post(reverse("crm:settings_services"), data)
+        self.assertRedirects(resp, reverse("crm:settings_services"))
+        self.oil.refresh_from_db()
+        self.assertEqual(self.oil.default_price, 300000)
+        self.assertEqual(ServiceType.objects.filter(name="").count(), 0)
+
+    def test_user_management(self):
+        resp = self.client.post(reverse("crm:settings_users"), {
+            "first_name": "رضا", "username": "Reza", "password": "motor-pass-2026", "role": "worker",
+        })
+        self.assertRedirects(resp, reverse("crm:settings_users"))
+        reza = User.objects.get(username="reza")
+        self.assertFalse(reza.is_staff)
+        self.assertTrue(reza.check_password("motor-pass-2026"))
+        self.client.post(reverse("crm:settings_user_action", args=[reza.pk]), {"action": "owner"})
+        reza.refresh_from_db()
+        self.assertTrue(reza.is_staff)
+        self.client.post(reverse("crm:settings_user_action", args=[reza.pk]), {"action": "password", "password": "new-pass-9876"})
+        reza.refresh_from_db()
+        self.assertTrue(reza.check_password("new-pass-9876"))
+        # مدیر نمی‌تواند خودش را شاگرد یا غیرفعال کند
+        self.client.post(reverse("crm:settings_user_action", args=[self.user.pk]), {"action": "deactivate"})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_active and self.user.is_staff)
+        # رمز ضعیف قبول نمی‌شود
+        resp = self.client.post(reverse("crm:settings_users"), {"first_name": "x", "username": "x1", "password": "123", "role": "worker"})
+        self.assertFalse(User.objects.filter(username="x1").exists())
+
+    def test_worker_blocked_but_can_change_own_password(self):
+        worker = User.objects.create_user("w", password="pass-12345-x")
+        self.client.force_login(worker)
+        self.assertRedirects(self.client.get(reverse("crm:settings")), reverse("crm:dashboard"))
+        self.assertRedirects(self.client.get(reverse("crm:settings_backup") + "?download=1"), reverse("crm:dashboard"))
+        resp = self.client.post(reverse("crm:settings_password"), {
+            "old_password": "pass-12345-x", "new_password1": "brand-new-pass-77", "new_password2": "brand-new-pass-77",
+        })
+        self.assertRedirects(resp, reverse("crm:dashboard"))
+        worker.refresh_from_db()
+        self.assertTrue(worker.check_password("brand-new-pass-77"))
+
+    def test_backup_download_is_sqlite(self):
+        resp = self.client.get(reverse("crm:settings_backup"), {"download": "1"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(b"".join(resp.streaming_content).startswith(b"SQLite format 3"))
+
+    def test_customer_edit_and_checklist(self):
+        resp = self.client.post(reverse("crm:customer_edit", args=[self.customer.pk]), {
+            "c-first_name": "علی", "c-last_name": "رضایی‌نژاد", "c-phone": "۰۹۱۲۱۲۳۴۵۶۷", "c-sms_consent": "on", "c-notes": "",
+            "b-TOTAL_FORMS": "1", "b-INITIAL_FORMS": "1", "b-MIN_NUM_FORMS": "0", "b-MAX_NUM_FORMS": "1000",
+            "b-0-id": self.bike.pk, "b-0-customer": self.customer.pk, "b-0-brand": "SYM", "b-0-model": "J200",
+            "b-0-plate": "۱۲۳-۴۵۶۷۸", "b-0-current_km": "۱۲٬۰۰۰", "b-0-daily_km": "",
+        })
+        self.assertRedirects(resp, reverse("crm:customer_detail", args=[self.customer.pk]))
+        self.bike.refresh_from_db()
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.last_name, self.bike.title, self.bike.current_km), ("رضایی‌نژاد", "SYM J200", 12000))
+        checklist = services.setup_checklist()
+        self.assertEqual(checklist["total"], 7)
+        self.assertFalse(checklist["complete"])
+        self.assertContains(self.client.get(reverse("crm:dashboard")), "راه‌اندازی برنامه")

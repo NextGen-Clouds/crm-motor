@@ -580,3 +580,33 @@ def split_brand(text):
         if text.lower().startswith(brand.lower() + " "):
             return brand, text[len(brand):].strip()
     return "", text
+
+
+def setup_checklist():
+    """کارهای راه‌اندازی اولیه برای مدیر؛ تا همه انجام نشده، روی داشبورد نشان داده می‌شود."""
+    from django.contrib.auth.models import User
+
+    from .models import Part, ServiceType, Technician
+
+    shop = ShopSettings.load()
+    active = ServiceType.objects.filter(is_active=True)
+    priced = active.exclude(default_price=0).count()
+    items = [
+        {"label": "تلفن و آدرس مغازه", "done": bool(shop.phone and shop.address), "url": "crm:settings_shop",
+         "hint": "روی رسید، فاکتور و پیامک‌ها می‌آید"},
+        {"label": "قیمت اجرت خدمات", "done": active.exists() and priced >= active.count() * 0.7,
+         "url": "crm:settings_services", "hint": f"{priced} از {active.count()} خدمت قیمت دارد"},
+        {"label": "شماره کارت برای کارت‌به‌کارت", "done": bool(shop.card_number), "url": "crm:settings_shop",
+         "hint": "مشتری در لینک خودش می‌بیند"},
+        {"label": "موجودی اول صندوق و بانک", "done": bool(shop.opening_cash or shop.opening_bank),
+         "url": "crm:settings_shop", "hint": "تا مانده صندوق درست حساب شود"},
+        {"label": "تعمیرکارها", "done": Technician.objects.exists(), "url": "crm:settings_technicians",
+         "hint": "برای پورسانت و تقسیم کار"},
+        {"label": "حساب کاربری برای شاگرد", "done": User.objects.filter(is_staff=False, is_active=True).exists(),
+         "url": "crm:settings_users", "hint": "بدون دیدن حساب‌ها کار روزانه را ثبت کند"},
+        {"label": "قطعه‌های پرمصرف در انبار", "done": Part.objects.count() >= 5, "url": "crm:part_new",
+         "hint": "روغن، لنت، شمع، زنجیر، فیلتر"},
+    ]
+    done = sum(1 for i in items if i["done"])
+    return {"items": items, "done": done, "total": len(items), "pct": round(100 * done / len(items)),
+            "complete": done == len(items)}

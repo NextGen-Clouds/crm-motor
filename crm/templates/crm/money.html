@@ -68,7 +68,7 @@
     <div class="card">
       <div class="card-head"><h2><span class="h-ico c-slate">{% icon "sliders" %}</span>موجودی اول</h2></div>
       <p class="muted" style="margin:0">موجودی شروع: صندوق {{ shop.opening_cash|money }} · بانک {{ shop.opening_bank|money }} تومان.
-      {% if user.is_staff %}<a href="{% url 'admin:crm_shopsettings_change' 1 %}">تغییر در تنظیمات</a>{% endif %}</p>
+      <a href="{% url 'crm:settings_shop' %}">تغییر</a></p>
     </div>
     <div class="quick-actions" style="grid-template-columns:1fr 1fr">
       <a class="qa c-rose" href="{% url 'crm:expenses' %}"><span class="bubble">{% icon "receipt" %}</span><span>ثبت هزینه</span></a>

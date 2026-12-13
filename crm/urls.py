@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_extra, views_money
+from . import views, views_extra, views_money, views_settings
 
 app_name = "crm"
 
@@ -62,4 +62,18 @@ urlpatterns = [
     path("reminders/send-all/", views.reminders_send_all, name="reminders_send_all"),
     path("report/", views.report, name="report"),
     path("more/", views.more, name="more"),
+    # تنظیمات
+    path("settings/", views_settings.settings_home, name="settings"),
+    path("settings/shop/", views_settings.settings_shop, name="settings_shop"),
+    path("settings/sms/", views_settings.settings_sms, name="settings_sms"),
+    path("settings/services/", views_settings.settings_services, name="settings_services"),
+    path("settings/technicians/", views_settings.settings_technicians, name="settings_technicians"),
+    path("settings/expense-categories/", views_settings.settings_expense_categories, name="settings_expense_categories"),
+    path("settings/bikes/", views_settings.settings_bikes, name="settings_bikes"),
+    path("settings/bikes/<int:pk>/", views_settings.settings_bike_brand, name="settings_bike_brand"),
+    path("settings/users/", views_settings.settings_users, name="settings_users"),
+    path("settings/users/<int:pk>/", views_settings.settings_user_action, name="settings_user_action"),
+    path("settings/password/", views_settings.settings_password, name="settings_password"),
+    path("settings/backup/", views_settings.settings_backup, name="settings_backup"),
+    path("customers/<int:pk>/edit/", views_settings.customer_edit, name="customer_edit"),
 ]

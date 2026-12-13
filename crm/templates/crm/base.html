@@ -45,7 +45,7 @@
     </div>
     {% if user.is_staff %}
     <div class="nav-group">
-      <a class="nav-item" href="{% url 'admin:index' %}">{% icon "sliders" %}تنظیمات</a>
+      <a class="nav-item {% if nav == 'settings' %}active{% endif %}" href="{% url 'crm:settings' %}">{% icon "sliders" %}تنظیمات</a>
     </div>
     {% endif %}
     <div class="shop-box">

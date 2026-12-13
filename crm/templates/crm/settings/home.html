@@ -1,0 +1,44 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}تنظیمات{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-slate">{% icon "sliders" %}</span>تنظیمات</h1><div class="sub">همه تنظیمات تعمیرگاه، در یک جا</div></div>
+  <div class="actions"><a class="btn secondary sm" href="{% url 'crm:settings_password' %}">{% icon "edit" "sm" %}تغییر رمز من</a></div>
+</div>
+
+{% if not checklist.complete %}
+<div class="card accent">
+  <div class="card-head">
+    <h2><span class="h-ico">{% icon "check-circle" %}</span>راه‌اندازی اولیه</h2>
+    <span class="pill c-brand">{{ checklist.done|fa }} از {{ checklist.total|fa }}</span>
+  </div>
+  <div class="meter c-brand" style="margin-bottom:.8rem"><span style="width:{{ checklist.pct }}%"></span></div>
+  <ul class="checklist">
+    {% for i in checklist.items %}
+    <li class="{% if i.done %}done{% endif %}"><a href="{% url i.url %}">
+      <span class="tick">{% if i.done %}{% icon "check" "sm" %}{% endif %}</span>
+      <span class="grow"><span class="strong">{{ i.label }}</span><small>{{ i.hint|fa }}</small></span>
+      {% if not i.done %}{% icon "chev-left" "sm" %}{% endif %}
+    </a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="settings-grid">
+  {% for c in cards %}
+  <a class="set-card c-{{ c.c }}" href="{% url c.url %}">
+    <span class="bubble">{% icon c.icon %}</span>
+    <span class="grow"><span class="strong">{{ c.title }}</span><small>{{ c.sub|fa }}</small>
+      {% if c.warn %}<span class="pill c-amber" style="margin-top:.3rem">{% icon "alert" %}{{ c.warn|fa }}</span>{% endif %}</span>
+    {% icon "chev-left" "sm" %}
+  </a>
+  {% endfor %}
+</div>
+
+<p class="muted" style="text-align:center;margin-top:1.2rem">
+  {{ brand.name }}{% if app_version %} · نسخه {{ app_version }}{% endif %}
+  {% if user.is_superuser %} · <a href="{% url 'admin:index' %}">تنظیمات پیشرفته (پنل فنی)</a>{% endif %}
+</p>
+{% endblock %}

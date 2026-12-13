@@ -70,6 +70,14 @@ tech company. Zero starting capital, very small team.
    So: **pushing to the branch deploys to the server within ~3 minutes.** Run tests before every push.
    The installed version (short SHA) is shown at the bottom of the sidebar and the menu page.
 
+8. In-app settings (`crm/views_settings.py`, `crm/forms_settings.py`, templates in `crm/templates/crm/settings/`)
+   replaced the Django admin for daily configuration: shop, SMS templates (live preview, SMS part count),
+   tariffs/technicians/expense categories/bike brands+models as editable row tables (modelformsets,
+   blank last row ignored via BlankRowMixin), users and roles (owner = is_staff), password change, backup download.
+   Owner dashboard shows a setup checklist until complete. Customer + bike editing in-app.
+   Bike intake uses a smart search box with Persian aliases (کلیک → Click, انمکس → NMAX, پالس → Pulsar ...).
+   The user said the visual design is fine; the main ask was professional settings and usability.
+
 ## Open next steps
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
 - Get an .ir domain, point its A record to the server, rerun `install.sh <domain>` for HTTPS.

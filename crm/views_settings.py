@@ -1,0 +1,245 @@
+"""بخش تنظیمات داخل برنامه، با همان ظاهر بقیه صفحه‌ها. همه‌چیز (جز تغییر رمز خود کاربر) فقط برای مدیر است."""
+import os
+import sqlite3
+import tempfile
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.models import User
+from django.db import transaction
+from django.db.models import Count, Q
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import services
+from .forms_settings import (
+    PLACEHOLDER_LABELS, ROLE_OWNER, SMS_FIELDS, BikeBrandFormSet, BikeModelFormSet, CustomerEditForm,
+    ExpenseCategoryFormSet, MotorcycleFormSet, PasswordResetByOwnerForm, ServiceFormSet, ShopInfoForm,
+    SmsSettingsForm, TechnicianFormSet, UserCreateForm,
+)
+from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, ServiceType, ShopSettings, Technician
+from .permissions import owner_required
+from .version import app_version
+
+
+def _saved(request, text="ذخیره شد."):
+    messages.success(request, text)
+
+
+@owner_required
+def settings_home(request):
+    shop = ShopSettings.load()
+    services_qs = ServiceType.objects.filter(is_active=True)
+    no_price = services_qs.filter(default_price=0).count()
+    users = User.objects.filter(is_active=True)
+    cards = [
+        {"url": "crm:settings_shop", "icon": "store", "c": "brand", "title": "اطلاعات مغازه",
+         "sub": shop.name, "warn": "" if shop.phone else "تلفن وارد نشده"},
+        {"url": "crm:settings_services", "icon": "tag", "c": "blue", "title": "تعرفه اجرت و سرویس دوره‌ای",
+         "sub": f"{services_qs.count()} خدمت فعال", "warn": f"{no_price} خدمت بدون قیمت" if no_price else ""},
+        {"url": "crm:settings_sms", "icon": "message", "c": "violet", "title": "متن پیامک‌ها",
+         "sub": "یادآوری، برآورد، آماده تحویل، بدهی، نوبت", "warn": ""},
+        {"url": "crm:settings_users", "icon": "users", "c": "teal", "title": "کاربران و دسترسی‌ها",
+         "sub": f"{users.filter(is_staff=True).count()} مدیر، {users.filter(is_staff=False).count()} شاگرد", "warn": ""},
+        {"url": "crm:settings_technicians", "icon": "user", "c": "amber", "title": "تعمیرکاران و پورسانت",
+         "sub": f"{Technician.objects.filter(is_active=True).count()} تعمیرکار فعال", "warn": ""},
+        {"url": "crm:settings_bikes", "icon": "bike", "c": "green", "title": "برند و مدل موتورها",
+         "sub": f"{BikeBrand.objects.filter(is_active=True).count()} برند، {BikeModel.objects.filter(is_active=True).count()} مدل", "warn": ""},
+        {"url": "crm:settings_expense_categories", "icon": "list", "c": "rose", "title": "دسته‌های هزینه",
+         "sub": f"{ExpenseCategory.objects.filter(is_active=True).count()} دسته", "warn": ""},
+        {"url": "crm:settings_backup", "icon": "arrow-down", "c": "slate", "title": "پشتیبان (بکاپ)",
+         "sub": "دانلود نسخه کامل اطلاعات", "warn": ""},
+    ]
+    return render(request, "crm/settings/home.html", {
+        "cards": cards, "checklist": services.setup_checklist(), "app_version": app_version(),
+    })
+
+
+@owner_required
+def settings_shop(request):
+    shop = ShopSettings.load()
+    form = ShopInfoForm(request.POST or None, instance=shop)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        _saved(request)
+        return redirect("crm:settings_shop")
+    return render(request, "crm/settings/shop.html", {"form": form})
+
+
+@owner_required
+def settings_sms(request):
+    shop = ShopSettings.load()
+    form = SmsSettingsForm(request.POST or None, instance=shop)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        _saved(request, "متن پیامک‌ها ذخیره شد.")
+        return redirect("crm:settings_sms")
+    sample = {
+        "name": "علی", "service": "تعویض روغن موتور", "bike": "هوندا کلیک ۱۶۰", "code": "۴۸۲", "shop": shop.name,
+        "phone": shop.phone or "۰۲۱-۱۲۳۴۵۶۷۸", "total": "۸۵۰٬۰۰۰", "balance": "۳۵۰٬۰۰۰",
+        "link": "https://…/j/…", "card": f"کارت: {shop.card_number}" if shop.card_number else "",
+        "date": "۱۴۰۵/۰۹/۲۵", "time": "۱۰:۳۰", "work": "تعویض لنت عقب",
+    }
+    blocks = [
+        {"field": form[name], "title": title, "placeholders": [(p, PLACEHOLDER_LABELS[p]) for p in ph]}
+        for name, title, ph in SMS_FIELDS
+    ]
+    return render(request, "crm/settings/sms.html", {"form": form, "blocks": blocks, "sample": sample})
+
+
+def _formset_page(request, formset_class, queryset, template, success, extra_ctx=None):
+    formset = formset_class(request.POST or None, queryset=queryset)
+    if request.method == "POST":
+        if formset.is_valid():
+            with transaction.atomic():
+                formset.save()  # فقط ردیف‌های تغییرکرده؛ ردیف خالی آخر نادیده گرفته می‌شود
+            _saved(request, success)
+            return redirect(request.path)
+        messages.error(request, "بعضی ردیف‌ها خطا دارند؛ قرمزها را درست کنید.")
+    ctx = {"formset": formset}
+    ctx.update(extra_ctx or {})
+    return render(request, template, ctx)
+
+
+@owner_required
+def settings_services(request):
+    return _formset_page(request, ServiceFormSet, ServiceType.objects.all(), "crm/settings/services.html",
+                         "تعرفه‌ها ذخیره شد.")
+
+
+@owner_required
+def settings_technicians(request):
+    return _formset_page(request, TechnicianFormSet, Technician.objects.order_by("-is_active", "name"),
+                         "crm/settings/technicians.html", "تعمیرکاران ذخیره شد.")
+
+
+@owner_required
+def settings_expense_categories(request):
+    return _formset_page(request, ExpenseCategoryFormSet, ExpenseCategory.objects.all(),
+                         "crm/settings/expense_categories.html", "دسته‌ها ذخیره شد.")
+
+
+@owner_required
+def settings_bikes(request):
+    brands = BikeBrand.objects.annotate(
+        model_count=Count("models", filter=Q(models__is_active=True))
+    ).order_by("-is_active", "order", "name")
+    return _formset_page(request, BikeBrandFormSet, brands, "crm/settings/bikes.html", "برندها ذخیره شد.")
+
+
+@owner_required
+def settings_bike_brand(request, pk):
+    brand = get_object_or_404(BikeBrand, pk=pk)
+    formset = BikeModelFormSet(request.POST or None, queryset=brand.models.order_by("-is_active", "order", "name"))
+    if request.method == "POST":
+        if formset.is_valid():
+            with transaction.atomic():
+                for form in formset.forms:
+                    if form.has_changed() and form.cleaned_data.get("name"):
+                        model = form.save(commit=False)
+                        model.brand = brand
+                        if brand.models.filter(name__iexact=model.name).exclude(pk=model.pk).exists():
+                            messages.warning(request, f"مدل «{model.name}» از قبل هست؛ دوباره اضافه نشد.")
+                            continue
+                        model.save()
+            _saved(request, "مدل‌ها ذخیره شد.")
+            return redirect("crm:settings_bike_brand", pk=pk)
+        messages.error(request, "بعضی ردیف‌ها خطا دارند.")
+    return render(request, "crm/settings/bike_brand.html", {"brand": brand, "formset": formset})
+
+
+@owner_required
+def settings_users(request):
+    form = UserCreateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        _saved(request, f"کاربر «{user.username}» ساخته شد. نام کاربری و رمز را به او بدهید.")
+        return redirect("crm:settings_users")
+    users = User.objects.order_by("-is_active", "-is_staff", "username")
+    return render(request, "crm/settings/users.html", {"form": form, "users": users})
+
+
+@owner_required
+@require_POST
+def settings_user_action(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    action = request.POST.get("action")
+    if target == request.user and action in ("worker", "deactivate"):
+        messages.error(request, "دسترسی یا حساب خودتان را نمی‌توانید از اینجا کم کنید.")
+        return redirect("crm:settings_users")
+    if action in (ROLE_OWNER, "worker"):
+        target.is_staff = action == ROLE_OWNER
+        target.save(update_fields=["is_staff"])
+        _saved(request, f"دسترسی «{target.username}» عوض شد.")
+    elif action == "deactivate":
+        target.is_active = False
+        target.save(update_fields=["is_active"])
+        _saved(request, f"حساب «{target.username}» غیرفعال شد و دیگر نمی‌تواند وارد شود.")
+    elif action == "activate":
+        target.is_active = True
+        target.save(update_fields=["is_active"])
+        _saved(request, f"حساب «{target.username}» فعال شد.")
+    elif action == "password":
+        form = PasswordResetByOwnerForm(target, request.POST)
+        if form.is_valid():
+            target.set_password(form.cleaned_data["password"])
+            target.save(update_fields=["password"])
+            if target == request.user:
+                update_session_auth_hash(request, target)
+            _saved(request, f"رمز «{target.username}» عوض شد.")
+        else:
+            messages.error(request, "رمز قبول نشد: " + "؛ ".join(form.errors.get("password", [])))
+    return redirect("crm:settings_users")
+
+
+@login_required
+def settings_password(request):
+    """هر کاربر (مدیر یا شاگرد) رمز خودش را عوض می‌کند."""
+    form = PasswordChangeForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        update_session_auth_hash(request, user)
+        _saved(request, "رمز عبور شما عوض شد.")
+        return redirect("crm:dashboard")
+    return render(request, "crm/settings/password.html", {"form": form})
+
+
+@owner_required
+def settings_backup(request):
+    if request.GET.get("download") != "1":
+        db = settings.DATABASES["default"]["NAME"]
+        size = os.path.getsize(db) if os.path.exists(db) else 0
+        return render(request, "crm/settings/backup.html", {"size_kb": size // 1024})
+    fd, path = tempfile.mkstemp(suffix=".sqlite3")
+    os.close(fd)
+    src = sqlite3.connect(str(settings.DATABASES["default"]["NAME"]))
+    dst = sqlite3.connect(path)
+    with dst:
+        src.backup(dst)
+    src.close()
+    dst.close()
+    handle = open(path, "rb")
+    os.unlink(path)  # فایل تا وقتی باز است خوانده می‌شود
+    stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
+    return FileResponse(handle, as_attachment=True, filename=f"piston-backup-{stamp}.sqlite3")
+
+
+@login_required
+def customer_edit(request, pk):
+    customer = get_object_or_404(Customer, pk=pk)
+    form = CustomerEditForm(request.POST or None, instance=customer, prefix="c")
+    bikes = MotorcycleFormSet(request.POST or None, instance=customer, prefix="b")
+    if request.method == "POST" and form.is_valid() and bikes.is_valid():
+        with transaction.atomic():
+            form.save()
+            bikes.save()
+        _saved(request)
+        return redirect("crm:customer_detail", pk=pk)
+    return render(request, "crm/customer_edit.html", {
+        "customer": customer, "form": form, "bikes": bikes, "catalog": services.bike_catalog(),
+    })

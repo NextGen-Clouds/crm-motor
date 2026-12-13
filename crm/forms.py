@@ -15,7 +15,7 @@ from .models import (
     Visit,
 )
 from .services import attribute_return
-from .utils import jalali_str, normalize_phone, parse_int, parse_jalali, to_en_digits
+from .utils import jalali_str, normalize_phone, parse_int, parse_jalali, to_en_digits, to_fa_digits
 
 MAX_DAILY_KM = 400
 
@@ -29,6 +29,10 @@ class FlexibleIntegerField(forms.CharField):
         attrs = dict(NUMERIC, **({"data-money": "1"} if money else {}))
         kwargs.setdefault("widget", forms.TextInput(attrs=attrs))
         super().__init__(*args, **kwargs)
+
+    def prepare_value(self, value):
+        # نمایش با رقم فارسی؛ موقع ذخیره هر دو نوع رقم قبول می‌شود
+        return to_fa_digits(value) if isinstance(value, int) else value
 
     def to_python(self, value):
         value = super().to_python(value)

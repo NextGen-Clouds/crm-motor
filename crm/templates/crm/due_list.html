@@ -25,7 +25,7 @@
         <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
         <div class="grow">
           <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
-          <div class="muted">{{ card.motorcycle|fa }}</div>
+          <div class="muted">{{ card.motorcycle|bike }}</div>
           <div class="chips">{% for i in card.items %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
           <div class="muted" style="margin-top:.2rem">سررسید {{ card.due_date|jdate }} <span class="pill {% if card.due_date|is_overdue %}c-rose{% else %}c-amber{% endif %}">{{ card.due_date|days_from_today }}</span></div>
         </div>
@@ -60,7 +60,7 @@
     <li class="row">
       <div class="grow">
         <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
-        <div class="muted">{{ card.motorcycle|fa }}</div>
+        <div class="muted">{{ card.motorcycle|bike }}</div>
         <div class="chips">{% for i in card.items %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
       </div>
       <div class="end muted">{{ card.due_date|jdate }}<br>{{ card.due_date|days_from_today }}</div>

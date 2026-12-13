@@ -71,6 +71,7 @@ def dashboard(request):
             "low_count": len(services.low_stock_parts()),
             "top_services": services.top_services(start, end),
             "today": today,
+            "setup": services.setup_checklist() if request.user.is_staff else None,
         },
     )
 

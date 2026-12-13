@@ -8,7 +8,7 @@
     <div class="grow">
       <div class="crumb"><a href="{% url 'crm:jobs_board' %}">کارها</a>{% icon "chev-left" "sm" %}کار #{{ job.pk|fa }} · پذیرش {{ job.date|jdate }}</div>
       <h1 style="margin:0"><a href="{% url 'crm:customer_detail' customer.pk %}" style="color:inherit">{{ customer.full_name|default:customer.phone|fa }}</a></h1>
-      <div class="muted">{% icon "bike" "sm" %} {{ job.motorcycle|fa }}{% if job.km %} · کیلومتر {{ job.km|money }}{% endif %}{% if job.technician %} · تعمیرکار: {{ job.technician }}{% endif %}</div>
+      <div class="muted">{% icon "bike" "sm" %} {{ job.motorcycle|bike }}{% if job.km %} · کیلومتر {{ job.km|money }}{% endif %}{% if job.technician %} · تعمیرکار: {{ job.technician }}{% endif %}</div>
     </div>
     <div class="actions no-print">
       <a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>

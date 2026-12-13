@@ -1,0 +1,23 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}پشتیبان{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="arrow-down" c="slate" title="پشتیبان (بکاپ)" %}
+<div class="grid-2 even">
+  <div class="card">
+    <h2>دانلود نسخه کامل اطلاعات</h2>
+    <p>همه مشتری‌ها، کارها، انبار و حساب‌ها در یک فایل. حجم فعلی حدود {{ size_kb|fa }} کیلوبایت.</p>
+    <p class="muted">هفته‌ای یک بار دانلود کنید و جایی غیر از سرور نگه دارید (کامپیوتر، فلش یا فضای ابری). عکس‌های کارت کار در این فایل نیستند.</p>
+    <a class="btn primary lg block" href="?download=1">{% icon "arrow-down" %}دانلود بکاپ</a>
+  </div>
+  <div class="card">
+    <h2>بکاپ خودکار روی سرور</h2>
+    <ul class="list">
+      <li class="row"><span class="h-ico c-green">{% icon "clock" %}</span><span class="grow">هر شب ساعت ۳: دیتابیس (۳۰ نسخه آخر)</span></li>
+      <li class="row"><span class="h-ico c-green">{% icon "image" %}</span><span class="grow">هر جمعه: عکس‌های کارت کار (۸ نسخه آخر)</span></li>
+      <li class="row"><span class="h-ico c-green">{% icon "swap" %}</span><span class="grow">قبل از هر به‌روزرسانی: یک نسخه از دیتابیس</span></li>
+    </ul>
+    <p class="note warn" style="margin:.6rem 0 0">{% icon "alert" "sm" %} این بکاپ‌ها روی خود سرور هستند. اگر سرور از بین برود، با آن از بین می‌روند؛ دانلود دستی را فراموش نکنید.</p>
+  </div>
+</div>
+{% endblock %}

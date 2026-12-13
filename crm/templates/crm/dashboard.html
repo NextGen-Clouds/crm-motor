@@ -9,6 +9,15 @@
   </div>
 </div>
 
+{% if user.is_staff and not setup.complete %}
+<a class="card accent setup-banner" href="{% url 'crm:settings' %}">
+  <span class="h-ico">{% icon "check-circle" %}</span>
+  <span class="grow"><span class="strong">راه‌اندازی برنامه: {{ setup.done|fa }} از {{ setup.total|fa }} انجام شده</span>
+    <span class="meter c-brand" style="margin-top:.4rem"><span style="width:{{ setup.pct }}%"></span></span></span>
+  <span class="btn primary sm">ادامه {% icon "chev-left" "sm" %}</span>
+</a>
+{% endif %}
+
 <div class="quick-actions">
   <a class="qa main" href="{% url 'crm:job_new' %}"><span class="bubble">{% icon "plus" %}</span><span>پذیرش موتور<small>کارت کار جدید</small></span></a>
   <a class="qa c-blue" href="{% url 'crm:visit_new' %}"><span class="bubble">{% icon "zap" %}</span><span>سرویس سریع<small>تعویض روغن و کار کوتاه</small></span></a>

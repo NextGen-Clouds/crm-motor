@@ -1,0 +1,52 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}کاربران{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="users" c="teal" title="کاربران و دسترسی‌ها" sub="مدیر همه‌چیز را می‌بیند. شاگرد فقط کار روزانه (پذیرش، کارت کار، مشتری، نوبت، انبار، فروش قطعه)؛ صندوق، سود، هزینه و قیمت خرید را نمی‌بیند." %}
+<div class="grid-2">
+  <div class="card flush">
+    <ul class="list pad">
+      {% for u in users %}
+      <li {% if not u.is_active %}style="opacity:.55"{% endif %}>
+        <div class="row">
+          <span class="avatar av-{{ u.username|avatar }}">{{ u.first_name|default:u.username|initial }}</span>
+          <div class="grow">
+            <div class="strong">{{ u.first_name|default:u.username }} {% if u == user %}<span class="pill c-gray">شما</span>{% endif %}</div>
+            <div class="muted" dir="ltr" style="text-align:right">{{ u.username }}</div>
+            <div class="muted small">{% if u.last_login %}آخرین ورود {{ u.last_login|jdate }}{% else %}هنوز وارد نشده{% endif %}</div>
+          </div>
+          {% if not u.is_active %}<span class="pill c-gray">غیرفعال</span>{% elif u.is_staff %}<span class="pill c-violet">{% icon "star" %}مدیر</span>{% else %}<span class="pill c-teal">شاگرد</span>{% endif %}
+        </div>
+        <details class="user-actions">
+          <summary>تغییرات</summary>
+          <form method="post" action="{% url 'crm:settings_user_action' u.pk %}" class="actions" style="justify-content:flex-start;margin-top:.5rem">{% csrf_token %}
+            {% if u != user %}
+              {% if u.is_staff %}<button class="btn secondary sm" name="action" value="worker">تبدیل به شاگرد</button>
+              {% else %}<button class="btn secondary sm" name="action" value="owner">تبدیل به مدیر</button>{% endif %}
+              {% if u.is_active %}<button class="btn ghost sm" name="action" value="deactivate" onclick="return confirm('این حساب غیرفعال شود؟ دیگر نمی‌تواند وارد شود.')">غیرفعال کردن</button>
+              {% else %}<button class="btn secondary sm" name="action" value="activate">فعال کردن</button>{% endif %}
+            {% endif %}
+          </form>
+          <form method="post" action="{% url 'crm:settings_user_action' u.pk %}" class="row" style="margin-top:.5rem">{% csrf_token %}
+            <input type="password" name="password" placeholder="رمز جدید (حداقل ۸ حرف)" autocomplete="new-password" required>
+            <button class="btn secondary sm" name="action" value="password">تغییر رمز</button>
+          </form>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>کاربر جدید</h2></div>
+    <form method="post" class="form-grid" novalidate>{% csrf_token %}
+      {% include "crm/settings/_field.html" with field=form.first_name %}
+      {% include "crm/settings/_field.html" with field=form.username %}
+      {% include "crm/settings/_field.html" with field=form.password %}
+      <div class="field"><label>{{ form.role.label }}</label>
+        <div class="role-pick">{% for r in form.role %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+      </div>
+      <button class="btn primary" type="submit">{% icon "check" "sm" %}ساخت کاربر</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

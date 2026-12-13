@@ -1,0 +1,46 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}ویرایش {{ customer }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:customer_detail' customer.pk %}">{{ customer.full_name|default:customer.phone|fa }}</a></div>
+    <h1><span class="h-ico c-blue">{% icon "edit" %}</span>ویرایش مشتری و موتورها</h1>
+  </div>
+</div>
+<form method="post" novalidate>{% csrf_token %}
+  <div class="card">
+    <div class="section-title">{% icon "user" "sm" %}مشتری</div>
+    <div class="form-grid three">
+      {% include "crm/settings/_field.html" with field=form.first_name %}
+      {% include "crm/settings/_field.html" with field=form.last_name %}
+      {% include "crm/settings/_field.html" with field=form.phone %}
+    </div>
+    <div class="form-grid" style="margin-top:.9rem">
+      {% include "crm/settings/_field.html" with field=form.sms_consent %}
+      {% include "crm/settings/_field.html" with field=form.notes %}
+    </div>
+  </div>
+  {{ bikes.management_form }}
+  {% if bikes.forms %}
+  <div class="card">
+    <div class="section-title">{% icon "bike" "sm" %}موتورها</div>
+    <div class="er-list" style="--cols: 1.2fr 1.2fr 1.2fr 1fr 1fr">
+      <div class="er-head"><span>برند</span><span>مدل</span><span>پلاک</span><span>آخرین کیلومتر</span><span>کیلومتر روزانه</span></div>
+      {% for f in bikes %}
+      <div class="er">
+        {{ f.id }}{{ f.customer }}
+        {% include "crm/settings/_cell.html" with field=f.brand %}
+        {% include "crm/settings/_cell.html" with field=f.model %}
+        {% include "crm/settings/_cell.html" with field=f.plate %}
+        {% include "crm/settings/_cell.html" with field=f.current_km %}
+        {% include "crm/settings/_cell.html" with field=f.daily_km %}
+      </div>
+      {% endfor %}
+    </div>
+    <datalist id="bike-brands">{% for b in catalog %}<option value="{{ b.name }}">{{ b.fa }}</option>{% endfor %}</datalist>
+  </div>
+  {% endif %}
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button></div>
+</form>
+{% endblock %}

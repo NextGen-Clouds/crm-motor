@@ -4,10 +4,10 @@
 {% block content %}
 <div class="page-head">
   <div><h1><span class="h-ico c-blue">{% icon "user" %}</span>حساب تعمیرکاران</h1><div class="sub">پورسانت از اجرت کارهای تحویل‌شده، منهای پرداختی‌ها (حقوق، پورسانت، مساعده)</div></div>
-  <div class="actions">{% include "crm/_month_nav.html" %}{% if user.is_staff %}<a class="btn secondary" href="{% url 'admin:crm_technician_changelist' %}">{% icon "edit" "sm" %}تعریف تعمیرکار</a>{% endif %}</div>
+  <div class="actions">{% include "crm/_month_nav.html" %}<a class="btn secondary" href="{% url 'crm:settings_technicians' %}">{% icon "edit" "sm" %}تعریف تعمیرکار</a></div>
 </div>
 {% if not has_techs %}
-<div class="card"><div class="empty">{% icon "user" %}هنوز تعمیرکاری تعریف نشده.{% if user.is_staff %} <a href="{% url 'admin:crm_technician_add' %}">افزودن تعمیرکار</a>{% endif %}</div></div>
+<div class="card"><div class="empty">{% icon "user" %}هنوز تعمیرکاری تعریف نشده. <a href="{% url 'crm:settings_technicians' %}">افزودن تعمیرکار</a></div></div>
 {% else %}
 <div class="grid-2">
   <div>

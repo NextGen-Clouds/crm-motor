@@ -41,11 +41,21 @@
       <div class="bike-pick" id="bike-pick"></div>
     </div>
     <input type="hidden" name="motorcycle" id="id_motorcycle" value="{{ form.motorcycle.value|default:'' }}">
-    <div class="bike-selects" style="margin-top:.6rem">
-      <div class="field"><label for="brand-select">برند</label><select id="brand-select"></select></div>
-      <div class="field"><label for="model-select">مدل</label><select id="model-select" disabled></select></div>
-      <div class="field" id="brand-text" hidden>{{ form.bike_brand }}</div>
-      <div class="field" id="model-text" hidden>{{ form.bike_model }}</div>
+    <div class="field bike-search" id="bike-search" style="margin-top:.6rem">
+      <label for="bike-q">برند و مدل</label>
+      <div class="bs-box" id="bs-box">
+        <div class="searchbar">{% icon "search" %}<input type="search" id="bike-q" placeholder="بنویسید: کلیک ۱۶۰، S2، پالس، ان‌مکس…" autocomplete="off" enterkeyhint="search"></div>
+        <ul class="bs-results" id="bs-results" role="listbox" hidden></ul>
+      </div>
+      <div class="bs-chosen" id="bs-chosen" hidden>
+        <span class="avatar sm" id="bs-badge"></span>
+        <span class="grow"><span class="strong" id="bs-model"></span><small id="bs-brand"></small></span>
+        <button type="button" class="btn secondary sm" id="bs-change">{% icon "edit" "sm" %}تغییر</button>
+      </div>
+      <div class="form-grid two bs-manual" id="bs-manual" hidden>
+        <div class="field"><label for="id_bike_brand">{{ form.bike_brand.label }}</label>{{ form.bike_brand }}</div>
+        <div class="field"><label for="id_bike_model">{{ form.bike_model.label }}</label>{{ form.bike_model }}</div>
+      </div>
     </div>
     <div class="form-grid two" style="margin-top:.6rem">
       <div class="field"><label for="id_plate">{{ form.plate.label }}</label>{{ form.plate }}</div>
@@ -128,93 +138,177 @@
 {% block scripts %}
 {{ catalog|json_script:"bike-catalog" }}
 <script>
-/* برند و مدل با دو منوی کشویی؛ «سایر» برای تایپ برند/مدلی که در لیست نیست */
+/* جستجوی هوشمند برند و مدل: «کلیک ۱۶۰»، «S2»، «پالس ان اس» … */
 (function () {
-  const OTHER = "__other";
   const catalog = JSON.parse(document.getElementById("bike-catalog").textContent);
+  const q = document.getElementById("bike-q");
+  const list = document.getElementById("bs-results");
+  const box = document.getElementById("bs-box");
+  const chosen = document.getElementById("bs-chosen");
+  const manual = document.getElementById("bs-manual");
   const brandInput = document.getElementById("id_bike_brand");
   const modelInput = document.getElementById("id_bike_model");
-  const brandSel = document.getElementById("brand-select");
-  const modelSel = document.getElementById("model-select");
-  const brandText = document.getElementById("brand-text");
-  const modelText = document.getElementById("model-text");
-  const same = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
-  const find = (name) => catalog.find((b) => same(b.name, name) || (b.fa && same(b.fa, name)));
-  brandInput.placeholder = "نام برند را بنویسید";
-  modelInput.placeholder = "نام مدل را بنویسید";
+  const fa = (s) => String(s).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
 
-  function opt(parent, value, label) {
-    const o = document.createElement("option");
-    o.value = value; o.textContent = label; parent.appendChild(o); return o;
-  }
-  function group(label, brands) {
-    if (!brands.length) return;
-    const g = document.createElement("optgroup"); g.label = label;
-    brands.forEach((b) => opt(g, b.name, b.fa || b.name));
-    brandSel.appendChild(g);
-  }
-  function fillBrands() {
-    brandSel.innerHTML = "";
-    opt(brandSel, "", "— انتخاب برند —");
-    const byOrder = (a, b) => a.order - b.order;
-    group("پرکاربرد در این تعمیرگاه", catalog.filter((b) => b.use > 0).slice(0, 5));
-    group("برندهای خارجی", catalog.filter((b) => !b.iranian).sort(byOrder));
-    group("ساخت داخل", catalog.filter((b) => b.iranian).sort(byOrder));
-    opt(brandSel, OTHER, "+ برند دیگر (بنویسید)");
-  }
-  function fillModels(brand) {
-    modelSel.innerHTML = "";
-    if (!brand) { opt(modelSel, "", "— اول برند —"); modelSel.disabled = true; return; }
-    opt(modelSel, "", "— انتخاب مدل —");
-    brand.models.forEach((m) => opt(modelSel, m, m));
-    opt(modelSel, OTHER, "+ مدل دیگر (بنویسید)");
-    modelSel.disabled = false;
-  }
-  function showText(el, on, focus) {
-    el.hidden = !on;
-    if (on && focus) el.querySelector("input").focus();
+  /* نوشتن فارسی اسم مدل‌ها → همان چیزی که در کاتالوگ است */
+  const ALIASES = [
+    ["کلیک آپ", "click up"], ["کلیک اپ", "click up"], ["کلیک", "click"], ["ان مکس", "nmax"], ["انمکس", "nmax"],
+    ["نمکس", "nmax"], ["ایروکس", "aerox"], ["آیروکس", "aerox"], ["ایکس مکس", "xmax"], ["ایکسمکس", "xmax"],
+    ["پالسار", "pulsar"], ["پالس", "pulsar"], ["ان اس", "ns"], ["آر اس", "rs"], ["اونجر", "avenger"], ["باکسر", "boxer"],
+    ["آپاچی", "apache"], ["اپاچی", "apache"], ["راکز", "rockz"], ["انتورک", "ntorq"], ["ویگو", "wego"], ["استار", "star"],
+    ["هورنت", "hornet"], ["دیو", "dio"], ["سی جی", "cg"], ["سیجی", "cg"], ["سی دی آی", "cdi"], ["سی دی ای", "cdi"],
+    ["پی سی ایکس", "pcx"], ["ای دی وی", "adv"], ["ادونچر", "adv"], ["سی بی", "cb"], ["سی بی آر", "cbr"], ["دوک", "duke"],
+    ["آر سی", "rc"], ["تی ان تی", "tnt"], ["لئونچینو", "leoncino"], ["زافرانو", "zafferano"], ["جوی راید", "joyride"],
+    ["جویراید", "joyride"], ["پریماورا", "primavera"], ["دیفندر", "defender"], ["گلد", "gold"], ["جی تی", "jt"],
+    ["هوندا", "honda"], ["یاماها", "yamaha"], ["باجاج", "bajaj"], ["بنلی", "benelli"], ["کویر", "kavir"],
+  ].sort((a, b) => b[0].length - a[0].length);
+
+  function norm(text) {
+    let t = String(text || "").toLowerCase()
+      .replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c))
+      .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\u200c\-_.]/g, " ").replace(/\s+/g, " ").trim();
+    for (const [from, to] of ALIASES) t = (" " + t + " ").split(" " + from + " ").join(" " + to + " ").trim();
+    /* «s2150» → «s2 150»، «ns200» → «ns 200» */
+    return t.replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2");
   }
 
-  brandSel.addEventListener("change", () => {
-    if (brandSel.value === OTHER) {
-      brandInput.value = ""; modelInput.value = "";
-      fillModels(null);
-      showText(brandText, true, true); showText(modelText, true);
-      return;
-    }
-    const brand = find(brandSel.value);
-    brandInput.value = brand ? brand.name : "";
-    modelInput.value = "";
-    showText(brandText, false); showText(modelText, false);
-    fillModels(brand);
-    if (brand && !brand.models.length) { modelSel.value = OTHER; showText(modelText, true, true); }
+  const entries = [];
+  catalog.forEach((b, bi) => {
+    b.models.forEach((m, mi) => entries.push({
+      brand: b, model: m, rank: bi * 100 + mi,
+      hay: norm(b.name + " " + (b.fa || "") + " " + m),
+      modelKey: norm(m).replace(/ /g, ""),
+    }));
   });
-  modelSel.addEventListener("change", () => {
-    if (modelSel.value === OTHER) { modelInput.value = ""; showText(modelText, true, true); return; }
-    modelInput.value = modelSel.value;
-    showText(modelText, false);
+  const colorOf = (name) => (Array.from(name).reduce((a, c) => a + c.charCodeAt(0), 0) % 8) + 1;
+  const brandLabel = (b) => b.fa || b.name;
+
+  let items = [], active = -1;
+
+  function search(text) {
+    const n = norm(text);
+    if (!n) return entries.slice().sort((a, b) => b.brand.use - a.brand.use || a.rank - b.rank).slice(0, 8);
+    const tokens = n.split(" ");
+    const compact = n.replace(/ /g, "");
+    const hits = entries.filter((e) => {
+      const words = e.hay.split(" ");
+      /* هر کلمه جستجو باید اول یکی از کلمه‌ها باشد؛ «s2150» هم با «S2 150» جور است */
+      if (tokens.every((t) => words.some((w) => w.startsWith(t)))) return true;
+      const m = e.modelKey;
+      return m.startsWith(compact) || (compact.length >= 4 && m.includes(compact));
+    });
+    hits.sort((a, b) => {
+      const sa = norm(a.model).startsWith(tokens[0]) ? 0 : 1, sb = norm(b.model).startsWith(tokens[0]) ? 0 : 1;
+      return sa - sb || b.brand.use - a.brand.use || a.rank - b.rank;
+    });
+    return hits.slice(0, 8);
+  }
+
+  /* برای «ثبت مدل تازه»: اگر اسم برندی در متن هست، بقیه متن مدل است */
+  function guessNew(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return null;
+    const n = norm(raw);
+    for (const b of catalog) {
+      for (const key of [b.name, b.fa].filter(Boolean)) {
+        const k = norm(key);
+        if (n === k || n.startsWith(k + " ")) return { brand: b.name, label: brandLabel(b), model: raw.split(/\s+/).slice(key.split(/\s+/).length).join(" ") };
+      }
+    }
+    return { brand: "", label: "", model: raw };
+  }
+
+  function render() {
+    const text = q.value;
+    items = search(text).map((e) => ({ kind: "pick", e }));
+    const guess = items.length ? null : guessNew(text);
+    if (guess && guess.model) items.push({ kind: "new", guess });
+    items.push({ kind: "manual" });
+    list.innerHTML = "";
+    if (!text.trim() && items.length > 1) {
+      const h = document.createElement("li"); h.className = "bs-head"; h.textContent = "پرکاربرد"; list.appendChild(h);
+    }
+    items.forEach((it, i) => {
+      const li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.dataset.i = i;
+      if (it.kind === "pick") {
+        li.innerHTML = '<span class="avatar sm av-' + colorOf(it.e.brand.name) + '"></span><span class="grow"><b></b><small></small></span>';
+        li.querySelector(".avatar").textContent = Array.from(brandLabel(it.e.brand))[0];
+        li.querySelector("b").textContent = it.e.model;
+        li.querySelector("small").textContent = brandLabel(it.e.brand);
+      } else if (it.kind === "new") {
+        li.className = "bs-new";
+        li.textContent = "+ ثبت «" + it.guess.model + "»" + (it.guess.label ? " برای " + it.guess.label : "") + " به‌عنوان مدل تازه";
+      } else {
+        li.className = "bs-manual-link";
+        li.textContent = "در لیست نیست؟ برند و مدل را خودم می‌نویسم";
+      }
+      li.addEventListener("mousedown", (ev) => { ev.preventDefault(); choose(i); });
+      list.appendChild(li);
+    });
+    active = -1;
+    list.hidden = false;
+  }
+
+  function highlight(i) {
+    active = i;
+    list.querySelectorAll("li[role=option]").forEach((li) => li.classList.toggle("on", Number(li.dataset.i) === i));
+  }
+
+  function showChosen(brandName, model) {
+    const b = catalog.find((x) => x.name.toLowerCase() === brandName.toLowerCase());
+    const label = b ? brandLabel(b) : brandName;
+    document.getElementById("bs-model").textContent = model || "مدل نامشخص";
+    document.getElementById("bs-brand").textContent = label;
+    const badge = document.getElementById("bs-badge");
+    badge.className = "avatar sm av-" + colorOf(b ? b.name : brandName);
+    badge.textContent = Array.from(label || "؟")[0];
+    chosen.hidden = false; box.hidden = true; manual.hidden = true; list.hidden = true;
+  }
+
+  function openManual(brand, model) {
+    brandInput.value = brand || ""; modelInput.value = model || "";
+    manual.hidden = false; box.hidden = true; chosen.hidden = true; list.hidden = true;
+    (brand ? modelInput : brandInput).focus();
+  }
+
+  function choose(i) {
+    const it = items[i];
+    if (!it) return;
+    if (it.kind === "pick") {
+      brandInput.value = it.e.brand.name; modelInput.value = it.e.model;
+      showChosen(it.e.brand.name, it.e.model);
+    } else if (it.kind === "new") {
+      openManual(it.guess.brand, it.guess.model);
+    } else {
+      openManual("", "");
+    }
+  }
+
+  q.addEventListener("focus", render);
+  q.addEventListener("input", render);
+  q.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
+  q.addEventListener("keydown", (ev) => {
+    const max = items.length - 1;
+    if (ev.key === "ArrowDown") { ev.preventDefault(); highlight(Math.min(max, active + 1)); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); highlight(Math.max(0, active - 1)); }
+    else if (ev.key === "Enter") { ev.preventDefault(); choose(active >= 0 ? active : 0); }
+    else if (ev.key === "Escape") { list.hidden = true; }
+  });
+  document.getElementById("bs-change").addEventListener("click", () => {
+    chosen.hidden = true; box.hidden = false; q.value = ""; q.focus();
   });
 
   /* وقتی موتور مشتری قبلی انتخاب می‌شود یا فرم با خطا برمی‌گردد */
   function sync() {
-    const brandName = brandInput.value.trim();
-    const brand = find(brandName);
-    showText(brandText, false); showText(modelText, false);
-    if (!brandName) { brandSel.value = ""; fillModels(null); return; }
-    if (!brand) {
-      brandSel.value = OTHER; fillModels(null);
-      showText(brandText, true); showText(modelText, true);
-      return;
-    }
-    brandSel.value = brand.name;
-    fillModels(brand);
-    const model = brand.models.find((m) => same(m, modelInput.value));
-    if (model) modelSel.value = model;
-    else if (modelInput.value.trim()) { modelSel.value = OTHER; showText(modelText, true); }
-    else modelSel.value = "";
+    const brand = brandInput.value.trim(), model = modelInput.value.trim();
+    if (!brand && !model) { chosen.hidden = true; manual.hidden = true; box.hidden = false; q.value = ""; return; }
+    const b = catalog.find((x) => x.name.toLowerCase() === brand.toLowerCase());
+    if (b && b.models.some((m) => m.toLowerCase() === model.toLowerCase())) showChosen(b.name, model);
+    else { manual.hidden = false; box.hidden = true; chosen.hidden = true; }
   }
   window.syncCatalog = sync;
-  fillBrands();
   sync();
 })();
 </script>

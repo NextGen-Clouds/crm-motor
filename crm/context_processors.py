@@ -16,7 +16,11 @@ NAV = {
     "sales": "sales", "sale_new": "sales", "sale_detail": "sales",
     "suppliers": "suppliers", "supplier_detail": "suppliers", "purchase_new": "suppliers", "purchase_detail": "suppliers",
     "money": "money", "expenses": "expenses", "technicians": "techs", "debtors": "debtors",
-    "report": "report", "more": "more", "search": "search",
+    "report": "report", "more": "more", "search": "search", "customer_edit": "customers",
+    "settings": "settings", "settings_shop": "settings", "settings_sms": "settings", "settings_services": "settings",
+    "settings_technicians": "settings", "settings_expense_categories": "settings", "settings_bikes": "settings",
+    "settings_bike_brand": "settings", "settings_users": "settings", "settings_password": "settings",
+    "settings_backup": "settings",
 }
 
 

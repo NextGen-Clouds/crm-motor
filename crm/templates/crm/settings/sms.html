@@ -1,0 +1,63 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}متن پیامک‌ها{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="message" c="violet" title="متن پیامک‌ها" sub="روی کلمه‌های رنگی بزنید تا جای‌نگهدار در متن قرار بگیرد. پیش‌نمایش با اطلاعات نمونه ساخته می‌شود." %}
+<form method="post" novalidate>{% csrf_token %}
+  <div class="grid-2 even">
+  {% for b in blocks %}
+    <div class="card sms-block">
+      <div class="card-head"><h3>{{ b.title }}</h3><span class="pill c-gray sms-count">—</span></div>
+      {{ b.field }}
+      {% for e in b.field.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      <div class="chips" style="margin:.5rem 0">
+        {% for key, label in b.placeholders %}<button type="button" class="ph" data-ph="{{ key }}">{{ label }}</button>{% endfor %}
+      </div>
+      <div class="sms-preview"><div class="bubble-sms"></div></div>
+    </div>
+  {% endfor %}
+  </div>
+  <div class="card">
+    <div class="section-title">{% icon "sliders" "sm" %}رفتار پیامک‌ها</div>
+    <div class="form-grid two">
+      {% include "crm/settings/_field.html" with field=form.auto_status_sms %}
+      {% include "crm/settings/_field.html" with field=form.lead_days %}
+      {% include "crm/settings/_field.html" with field=form.experiment_enabled %}
+      {% include "crm/settings/_field.html" with field=form.return_window_days %}
+    </div>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره متن پیامک‌ها</button></div>
+</form>
+{{ sample|json_script:"sms-sample" }}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const sample = JSON.parse(document.getElementById("sms-sample").textContent);
+  const fa = (n) => Number(n).toLocaleString("fa-IR");
+  document.querySelectorAll(".sms-block").forEach((block) => {
+    const area = block.querySelector("textarea");
+    const preview = block.querySelector(".bubble-sms");
+    const count = block.querySelector(".sms-count");
+    function render() {
+      const text = area.value.replace(/\{(\w+)\}/g, (m, k) => (k in sample ? sample[k] : m)).trim();
+      preview.textContent = text;
+      const n = [...text].length;
+      const parts = n <= 70 ? 1 : Math.ceil(n / 67);
+      count.textContent = fa(n) + " حرف · " + fa(parts) + " پیامک";
+      count.className = "pill sms-count " + (parts > 2 ? "c-rose" : parts > 1 ? "c-amber" : "c-green");
+    }
+    block.querySelectorAll(".ph").forEach((btn) => btn.addEventListener("click", () => {
+      const token = "{" + btn.dataset.ph + "}";
+      const s = area.selectionStart ?? area.value.length, e = area.selectionEnd ?? s;
+      area.value = area.value.slice(0, s) + token + area.value.slice(e);
+      area.focus(); area.selectionStart = area.selectionEnd = s + token.length;
+      render();
+    }));
+    const grow = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + 4 + "px"; };
+    area.addEventListener("input", () => { render(); grow(); });
+    render(); grow();
+  });
+})();
+</script>
+{% endblock %}

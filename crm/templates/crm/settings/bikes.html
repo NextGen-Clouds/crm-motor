@@ -1,0 +1,24 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}برند و مدل موتورها{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="bike" c="green" title="برند و مدل موتورها" sub="برای پذیرش سریع. هر برند و مدل تازه‌ای که در پذیرش نوشته شود، خودکار این‌جا اضافه می‌شود." %}
+<form method="post" novalidate>{% csrf_token %}{{ formset.management_form }}
+  <div class="card">
+    <div class="er-list" style="--cols: 1.3fr 1.3fr 90px 60px 110px">
+      <div class="er-head"><span>نام (همان که ذخیره می‌شود)</span><span>نام فارسی</span><span>ساخت داخل</span><span>فعال</span><span>مدل‌ها</span></div>
+      {% for f in formset %}
+      <div class="er {% if not f.instance.pk %}new{% elif not f.instance.is_active %}inactive{% endif %}">
+        {{ f.id }}
+        {% include "crm/settings/_cell.html" with field=f.name label=f.instance.pk|yesno:"برند,برند جدید" wide=1 %}
+        {% include "crm/settings/_cell.html" with field=f.name_fa %}
+        {% include "crm/settings/_cell.html" with field=f.is_iranian %}
+        {% include "crm/settings/_cell.html" with field=f.is_active %}
+        <div class="er-cell">{% if f.instance.pk %}<a class="btn soft sm c-green" href="{% url 'crm:settings_bike_brand' f.instance.pk %}">{{ f.instance.model_count|fa }} مدل {% icon "chev-left" "sm" %}</a>{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره برندها</button></div>
+</form>
+{% endblock %}

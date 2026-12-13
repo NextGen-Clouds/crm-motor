@@ -187,3 +187,19 @@ def short_money(value):
     else:
         text = str(v)
     return to_fa_digits(text.replace(".", "٫"))
+
+
+@register.filter
+def addclass(field, css):
+    """{{ form.field|addclass:"switch" }}"""
+    existing = field.field.widget.attrs.get("class", "")
+    return field.as_widget(attrs={"class": f"{existing} {css}".strip()})
+
+
+@register.filter
+def bike(motorcycle):
+    """«Kavir S2 170 · ۱۲۳-۴۵۶۷۸»: کد مدل لاتین می‌ماند، پلاک فارسی می‌شود."""
+    if not motorcycle:
+        return ""
+    title = motorcycle.title or "موتور"
+    return f"{title} · {to_fa_digits(motorcycle.plate)}" if motorcycle.plate else title

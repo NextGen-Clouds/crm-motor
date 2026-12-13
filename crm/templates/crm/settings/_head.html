@@ -1,0 +1,7 @@
+{% load crm_tags %}<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:settings' %}">تنظیمات</a></div>
+    <h1><span class="h-ico c-{{ c|default:'brand' }}">{% icon icon %}</span>{{ title }}</h1>
+    {% if sub %}<div class="sub">{{ sub }}</div>{% endif %}
+  </div>
+</div>
