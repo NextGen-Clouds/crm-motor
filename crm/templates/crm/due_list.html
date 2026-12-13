@@ -81,7 +81,7 @@
       <div class="row top">
         <div class="grow">
           <div class="strong">{{ r.description }}</div>
-          <a class="muted" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }} · {{ r.motorcycle.model|default:"موتور" }}</a>
+          <a class="muted" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }} · {{ r.motorcycle.title|default:"موتور" }}</a>
           <div class="muted">{% if r.estimate %}حدود {{ r.estimate|money }} ت · {% endif %}پیشنهاد {{ r.created_at|jdate }}{% if r.contacted_at %} · آخرین تماس {{ r.contacted_at|jdate }}{% endif %}</div>
         </div>
         <span class="pill {% if r.follow_up|is_overdue %}c-rose{% else %}c-amber{% endif %}">{{ r.follow_up|days_from_today }}</span>

@@ -21,7 +21,7 @@
     <a class="job-card" href="{% url 'crm:job_detail' j.pk %}">
       <div class="num"><span>#{{ j.pk|fa }}</span><span>{{ j.date|days_from_today }}</span></div>
       <div class="who"><span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div></div>
-      <div class="bike">{% icon "bike" "sm" %}{{ j.motorcycle.model|default:"موتور" }}{% if j.motorcycle.plate %} · {{ j.motorcycle.plate|fa }}{% endif %}</div>
+      <div class="bike">{% icon "bike" "sm" %}{{ j.motorcycle.title|default:"موتور" }}{% if j.motorcycle.plate %} · {{ j.motorcycle.plate|fa }}{% endif %}</div>
       {% if j.complaint %}<div class="complaint">{{ j.complaint|truncatechars:60 }}</div>{% endif %}
       {% if j.technician or j.approved_at %}<div class="chips" style="margin-top:.45rem">
         {% if j.technician %}<span class="chip">{{ j.technician }}</span>{% endif %}

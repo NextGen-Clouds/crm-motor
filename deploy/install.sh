@@ -12,6 +12,9 @@
 #   sudo PIP_INDEX_URL=https://<mirror>/simple bash install.sh ...
 #
 # اجرای دوباره بی‌خطر است: دیتابیس، عکس‌ها، .env و رمز مدیر دست نمی‌خورند.
+#
+# به‌روزرسانی خودکار: بعد از نصب، سرور هر ۳ دقیقه گیت‌هاب را چک می‌کند و نسخه تازه را نصب می‌کند
+# (deploy/autoupdate.sh). برای نصب بدون آن: sudo AUTO_UPDATE=0 bash install.sh ...
 set -euo pipefail
 
 REPO="${REPO:-https://github.com/NextGen-Clouds/crm-motor.git}"
@@ -29,11 +32,12 @@ as_crm() { runuser -u crm -- env HOME="$ROOT" "$@"; }
 cd /
 
 # تنظیمات اجرای قبلی (برای به‌روزرسانی بدون آرگومان)
-HOST="" BRANCH=""
+HOST="" BRANCH="" CONF_AUTO_UPDATE=""
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
 HOST="${1:-$HOST}"
 BRANCH="${2:-${BRANCH:-main}}"
+AUTO_UPDATE="${AUTO_UPDATE:-${CONF_AUTO_UPDATE:-1}}"
 [ -n "$HOST" ] || fail "IP یا دامنه سرور را بدهید. مثال: sudo bash install.sh 185.226.116.59"
 
 if [[ "$HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then IS_IP=1; else IS_IP=0; fi
@@ -67,7 +71,7 @@ ok "کاربر crm و پوشه $ROOT"
 say "۳/۸ دریافت کد (شاخه $BRANCH)"
 if [ -d "$APP/.git" ]; then
   as_crm git -C "$APP" fetch -q origin "$BRANCH"
-  as_crm git -C "$APP" checkout -q -B "$BRANCH" "origin/$BRANCH"
+  as_crm git -C "$APP" checkout -q -B "$BRANCH" "${PIN_COMMIT:-origin/$BRANCH}"
 else
   as_crm git clone -q -b "$BRANCH" "$REPO" "$APP" \
     || fail "دریافت کد از گیت‌هاب نشد. اینترنت سرور به github.com را بررسی کنید."
@@ -111,7 +115,7 @@ if [ "$IS_IP" = 1 ]; then
 fi
 chown crm:crm "$ENVF"
 chmod 600 "$ENVF"
-printf 'HOST=%q\nBRANCH=%q\n' "$HOST" "$BRANCH" > "$CONF"
+printf 'HOST=%q\nBRANCH=%q\nCONF_AUTO_UPDATE=%q\n' "$HOST" "$BRANCH" "$AUTO_UPDATE" > "$CONF"
 ok "آدرس: $HOST"
 
 run_manage() { as_crm bash -c "cd '$APP' && set -a && . ./.env && set +a && .venv/bin/python manage.py $*"; }
@@ -155,9 +159,17 @@ if [ "$IS_IP" = 0 ]; then
 fi
 ok "سرویس motor-crm روشن است"
 
-say "۸/۸ کارهای زمان‌بندی‌شده (یادآوری روزانه و بکاپ شبانه)"
+say "۸/۸ کارهای زمان‌بندی‌شده (یادآوری روزانه، بکاپ شبانه، به‌روزرسانی خودکار)"
 crontab -u crm "$APP/deploy/crontab"
 ok "ثبت شد"
+if [ "$AUTO_UPDATE" = 1 ]; then
+  cp "$APP/deploy/motor-crm-update.service" "$APP/deploy/motor-crm-update.timer" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable -q --now motor-crm-update.timer
+  ok "به‌روزرسانی خودکار از گیت‌هاب روشن است (هر ۳ دقیقه، شاخه $BRANCH)"
+else
+  systemctl disable -q --now motor-crm-update.timer 2>/dev/null || true
+fi
 
 # بررسی نهایی
 sleep 2
@@ -172,5 +184,7 @@ if [ -n "$ADMIN_PASS" ]; then
   printf '  این رمز را یادداشت کنید؛ دوباره نشان داده نمی‌شود.\n'
 fi
 [ "$SCHEME" = http ] && printf '  توجه: بدون HTTPS است؛ فقط برای آزمایش. بعد از گرفتن دامنه، اسکریپت را با دامنه اجرا کنید.\n'
-printf '  به‌روزرسانی بعدی:  sudo bash %s/deploy/install.sh\n' "$APP"
+printf '  نسخه نصب‌شده: %s\n' "$(as_crm git -C "$APP" rev-parse --short HEAD)"
+if [ "$AUTO_UPDATE" = 1 ]; then printf '  به‌روزرسانی خودکار روشن است. گزارش: %s/update.log\n' "$ROOT"
+else printf '  به‌روزرسانی دستی:  sudo bash %s/deploy/install.sh\n' "$APP"; fi
 printf '\033[1;32m════════════════════════════════════════════\033[0m\n'

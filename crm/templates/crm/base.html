@@ -50,7 +50,7 @@
     {% endif %}
     <div class="shop-box">
       <span class="avatar sm av-{{ shop.name|avatar }}">{{ shop.name|initial }}</span>
-      <div class="grow"><strong>{{ shop.name }}</strong><span>{{ user.get_username }}</span></div>
+      <div class="grow"><strong>{{ shop.name }}</strong><span>{{ user.get_username }}{% if app_version %} · نسخه {{ app_version }}{% endif %}</span></div>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج">{% icon "logout" %}</button></form>
     </div>
   </aside>

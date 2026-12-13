@@ -23,7 +23,7 @@
     <dt>تاریخ پذیرش</dt><dd>{{ job.date|jdate }} – {{ now|time:"H:i"|fa }}</dd>
     <dt>مشتری</dt><dd>{{ job.customer.full_name|default:"—" }}</dd>
     <dt>موبایل</dt><dd>{{ job.customer.phone|fa }}</dd>
-    <dt>موتور</dt><dd>{{ job.motorcycle.model|default:"—" }}</dd>
+    <dt>موتور</dt><dd>{{ job.motorcycle.title|default:"—" }}</dd>
     {% if job.motorcycle.plate %}<dt>پلاک</dt><dd><span class="ltr">{{ job.motorcycle.plate|fa }}</span></dd>{% endif %}
     {% if job.km %}<dt>کیلومتر</dt><dd>{{ job.km|money }}</dd>{% endif %}
     {% if job.technician %}<dt>تعمیرکار</dt><dd>{{ job.technician }}</dd>{% endif %}

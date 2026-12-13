@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
 from .models import ShopSettings
+from .version import app_version
 
 # هر صفحه زیر کدام بخش منو است (برای پررنگ شدن منو)
 NAV = {
@@ -44,5 +45,6 @@ def shop(request):
         "shop": ShopSettings.load(),
         "nav": NAV.get(match.url_name if match else "", ""),
         "badges": SimpleLazyObject(_badges),
+        "app_version": app_version(),
     })
     return ctx

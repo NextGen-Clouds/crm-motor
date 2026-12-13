@@ -28,7 +28,7 @@ def render_message(customer, motorcycle, service_names, code, shop=None):
         _SafeDict(
             name=customer.first_name or customer.full_name or "",
             service=join_fa(service_names),
-            bike=motorcycle.model or "موتور شما",
+            bike=motorcycle.title or "موتور شما",
             code=code,
             shop=shop.name,
             phone=shop.phone,
@@ -247,7 +247,7 @@ def job_message(visit, kind, link, shop=None):
     return template.format_map(
         _SafeDict(
             name=customer.first_name or customer.full_name or "",
-            bike=visit.motorcycle.model or "موتور",
+            bike=visit.motorcycle.title or "موتور",
             total=_money(visit.grand_total),
             balance=_money(max(visit.balance, 0)),
             link=link,
@@ -453,7 +453,7 @@ def recommendation_message(reco, shop=None):
         _SafeDict(
             name=customer.first_name or customer.full_name or "",
             work=reco.description,
-            bike=reco.motorcycle.model or "موتور شما",
+            bike=reco.motorcycle.title or "موتور شما",
             shop=shop.name,
             phone=shop.phone,
         )
@@ -525,7 +525,7 @@ def search_all(q, limit=8):
     return {
         "customers": list(Customer.objects.filter(customer_q).distinct()[:limit]),
         "bikes": list(
-            Motorcycle.objects.filter(Q(plate__icontains=q) | Q(model__icontains=q))
+            Motorcycle.objects.filter(Q(plate__icontains=q) | Q(model__icontains=q) | Q(brand__icontains=q))
             .select_related("customer")[:limit]
         ),
         "jobs": jobs,
@@ -540,3 +540,43 @@ def jdatetime_month_name(jdate):
     import jdatetime
 
     return f"{jdatetime.date.j_months_fa[jdate.month - 1]} {jdate.year}"
+
+
+def bike_catalog():
+    """
+    برای پذیرش: برندها با مدل‌هایشان، پرکاربردترین‌ها اول.
+    [{"name": "Honda", "fa": "هوندا", "models": ["ADV 150", ...]}, ...]
+    """
+    from django.db.models import Count
+
+    from .models import BikeBrand, Motorcycle
+
+    brand_use = dict(
+        Motorcycle.objects.exclude(brand="").values_list("brand").annotate(n=Count("id")).values_list("brand", "n")
+    )
+    model_use = {
+        (b.lower(), m.lower()): n
+        for b, m, n in Motorcycle.objects.exclude(brand="").values_list("brand", "model").annotate(n=Count("id"))
+        .values_list("brand", "model", "n")
+    }
+    rows = []
+    for brand in BikeBrand.objects.filter(is_active=True).prefetch_related("models"):
+        models = [m for m in brand.models.all() if m.is_active]
+        models.sort(key=lambda m: (-model_use.get((brand.name.lower(), m.name.lower()), 0), m.order, m.name))
+        rows.append({
+            "name": brand.name, "fa": brand.name_fa, "models": [m.name for m in models],
+            "use": sum(n for b, n in brand_use.items() if b.lower() == brand.name.lower()), "order": brand.order,
+        })
+    rows.sort(key=lambda r: (-r["use"], r["order"], r["name"]))
+    return rows
+
+
+def split_brand(text):
+    """«Honda ADV 150» → ("Honda", "ADV 150") اگر برند در کاتالوگ باشد."""
+    from .models import BikeBrand
+
+    text = (text or "").strip()
+    for brand in BikeBrand.objects.values_list("name", flat=True):
+        if text.lower().startswith(brand.lower() + " "):
+            return brand, text[len(brand):].strip()
+    return "", text

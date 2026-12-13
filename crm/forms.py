@@ -9,7 +9,7 @@ from django.utils import timezone
 from itertools import zip_longest
 
 from .models import (
-    ACCOUNT_CASH, ACCOUNT_CHOICES, INTAKE_CHECKLIST, Appointment, CashMove, Customer, Expense,
+    ACCOUNT_CASH, ACCOUNT_CHOICES, INTAKE_CHECKLIST, Appointment, BikeBrand, CashMove, Customer, Expense,
     ExpenseCategory, JobLine, Motorcycle, Part, Payment, PurchaseInvoice, PurchaseLine,
     Recommendation, Sale, SaleLine, ServiceType, StockMove, Supplier, SupplierPayment, Technician,
     Visit,
@@ -103,9 +103,13 @@ class CustomerBikeForm(forms.Form):
     first_name = forms.CharField(label="نام", max_length=50, required=False)
     last_name = forms.CharField(label="نام خانوادگی", max_length=50, required=False)
     motorcycle = forms.CharField(required=False, widget=forms.HiddenInput)
+    bike_brand = forms.CharField(
+        label="برند", max_length=40, required=False,
+        widget=forms.TextInput(attrs={"placeholder": "مثلاً Honda", "list": "bike-brands", "autocomplete": "off"}),
+    )
     bike_model = forms.CharField(
-        label="مدل موتور", max_length=60, required=False,
-        widget=forms.TextInput(attrs={"placeholder": "مثلاً هوندا ۱۲۵", "list": "bike-models"}),
+        label="مدل", max_length=60, required=False,
+        widget=forms.TextInput(attrs={"placeholder": "مثلاً ADV 150", "list": "bike-models", "autocomplete": "off"}),
     )
     plate = forms.CharField(label="پلاک", max_length=30, required=False)
     km = FlexibleIntegerField(label="کیلومتر فعلی", required=False)
@@ -162,8 +166,11 @@ class CustomerBikeForm(forms.Form):
         customer.save()
 
         bike = d.get("motorcycle_obj") or Motorcycle(customer=customer)
+        if d.get("bike_brand"):
+            bike.brand = d["bike_brand"].strip()
         if d.get("bike_model"):
             bike.model = d["bike_model"].strip()
+        BikeBrand.learn(bike.brand, bike.model)
         if d.get("plate"):
             bike.plate = to_en_digits(d["plate"]).strip()
         bike.save()

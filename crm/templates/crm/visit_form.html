@@ -41,7 +41,13 @@
       <div class="bike-pick" id="bike-pick"></div>
     </div>
     <input type="hidden" name="motorcycle" id="id_motorcycle" value="{{ form.motorcycle.value|default:'' }}">
+    <div class="field" style="margin-top:.6rem">
+      <label>برند و مدل <span class="muted">(بزنید تا پر شود)</span></label>
+      <div class="chip-pick" id="brand-chips"></div>
+      <div class="chip-pick models" id="model-chips" hidden></div>
+    </div>
     <div class="form-grid two" style="margin-top:.6rem">
+      <div class="field"><label for="id_bike_brand">{{ form.bike_brand.label }}</label>{{ form.bike_brand }}</div>
       <div class="field"><label for="id_bike_model">{{ form.bike_model.label }}</label>{{ form.bike_model }}</div>
       <div class="field"><label for="id_plate">{{ form.plate.label }}</label>{{ form.plate }}</div>
       <div class="field {% if form.km.errors %}has-error{% endif %}">
@@ -55,7 +61,8 @@
         {% for e in form.daily_km.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
     </div>
-    <datalist id="bike-models">{% for m in bike_models %}<option value="{{ m }}">{% endfor %}</datalist>
+    <datalist id="bike-brands">{% for b in catalog %}<option value="{{ b.name }}">{{ b.fa }}</option>{% endfor %}</datalist>
+    <datalist id="bike-models"></datalist>
   </div>
   </div>
 
@@ -120,6 +127,60 @@
 {% endblock %}
 
 {% block scripts %}
+{{ catalog|json_script:"bike-catalog" }}
+<script>
+/* کاتالوگ برند و مدل: با یک ضربه برند و مدل پر می‌شود */
+(function () {
+  const catalog = JSON.parse(document.getElementById("bike-catalog").textContent);
+  const brandInput = document.getElementById("id_bike_brand");
+  const modelInput = document.getElementById("id_bike_model");
+  const brandBox = document.getElementById("brand-chips");
+  const modelBox = document.getElementById("model-chips");
+  const modelList = document.getElementById("bike-models");
+  const TOP = 8;
+  let showAll = false;
+  const find = (name) => catalog.find((b) => b.name.toLowerCase() === (name || "").trim().toLowerCase() || (b.fa && b.fa === (name || "").trim()));
+
+  function chip(label, sub, on, click) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = on ? "on" : "";
+    b.textContent = label;
+    if (sub) { const s = document.createElement("small"); s.textContent = sub; b.appendChild(s); }
+    b.addEventListener("click", click);
+    return b;
+  }
+
+  function render() {
+    const current = find(brandInput.value);
+    brandBox.innerHTML = "";
+    let list = showAll ? catalog : catalog.slice(0, TOP);
+    if (current && !list.includes(current)) list = [current, ...list];
+    list.forEach((b) => brandBox.appendChild(chip(b.name, b.fa, current === b, () => {
+      brandInput.value = b.name;
+      if (!b.models.some((m) => m.toLowerCase() === modelInput.value.trim().toLowerCase())) modelInput.value = "";
+      render();
+      if (!b.models.length) modelInput.focus();
+    })));
+    if (catalog.length > TOP) brandBox.appendChild(chip(showAll ? "کمتر" : "برندهای دیگر…", "", false, () => { showAll = !showAll; render(); }));
+    modelBox.innerHTML = "";
+    modelList.innerHTML = "";
+    if (current && current.models.length) {
+      current.models.forEach((m) => {
+        modelBox.appendChild(chip(m, "", m.toLowerCase() === modelInput.value.trim().toLowerCase(), () => { modelInput.value = m; render(); }));
+        const o = document.createElement("option"); o.value = m; modelList.appendChild(o);
+      });
+      modelBox.hidden = false;
+    } else {
+      modelBox.hidden = true;
+    }
+  }
+  brandInput.addEventListener("input", render);
+  modelInput.addEventListener("input", render);
+  window.syncCatalog = render;
+  render();
+})();
+</script>
 {{ prices|json_script:"service-prices" }}
 <script>
 (function () {
@@ -148,6 +209,7 @@
   const pick = document.getElementById("bike-pick");
   const bikeInput = document.getElementById("id_motorcycle");
   const model = document.getElementById("id_bike_model");
+  const brand = document.getElementById("id_bike_brand");
   const plate = document.getElementById("id_plate");
   const kmHelp = document.getElementById("km-help");
   const daily = document.getElementById("id_daily_km");
@@ -164,11 +226,14 @@
     const bike = bikes.find((b) => String(b.id) === String(id));
     if (bike) {
       model.value = bike.model || "";
+      brand.value = bike.brand || "";
+      window.syncCatalog && window.syncCatalog();
       plate.value = bike.plate || "";
       kmHelp.textContent = bike.current_km != null ? "آخرین کیلومتر ثبت‌شده: " + fa(bike.current_km) : "";
       daily.placeholder = bike.daily_km ? "قبلی: " + fa(bike.daily_km) : "";
     } else {
-      model.value = ""; plate.value = ""; kmHelp.textContent = ""; daily.placeholder = "";
+      model.value = ""; brand.value = ""; plate.value = ""; kmHelp.textContent = ""; daily.placeholder = "";
+      window.syncCatalog && window.syncCatalog();
     }
   }
 

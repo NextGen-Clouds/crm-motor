@@ -1,0 +1,8 @@
+[Unit]
+Description=Piston: update from GitHub if there is a new version
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /srv/motor-crm/app/deploy/autoupdate.sh

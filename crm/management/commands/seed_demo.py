@@ -21,7 +21,7 @@ NAMES = [
     ("بهزاد", "مرادی"), ("کامران", "شریفی"), ("نیما", "زارعی"), ("پویا", "یوسفی"),
     ("سجاد", "اکبری"), ("میلاد", "باقری"), ("عرفان", "سلیمانی"), ("آرش", "نجفی"),
 ]
-MODELS = ["هوندا ۱۲۵", "هوندا CG ۱۵۰", "باجاج پالس ۱۸۰", "کویر ۲۰۰", "یاماها", "تریل ۲۵۰"]
+MODELS = [("Honda", "CG 125"), ("Honda", "ADV 150"), ("SYM", "J200"), ("Bajaj", "Pulsar 180"), ("Yamaha", "NMAX 155"), ("Benelli", "TNT 150")]
 PRICES = {
     "تعویض روغن موتور": 250000, "روغن‌کاری و تنظیم زنجیر": 150000, "لنت ترمز": 200000,
     "شمع": 100000, "سرویس فیلتر هوا": 120000, "تنظیم سوپاپ": 450000, "سرویس کاربراتور": 550000,
@@ -91,8 +91,9 @@ class Command(BaseCommand):
                 phone=f"0912{1000000 + i * 7919:07d}",
                 defaults={"first_name": first, "last_name": last},
             )
+            brand, model = rnd.choice(MODELS)
             bike = Motorcycle.objects.create(
-                customer=customer, model=rnd.choice(MODELS),
+                customer=customer, brand=brand, model=model,
                 plate=f"{rnd.randint(100, 999)}-{rnd.randint(10000, 99999)}",
                 daily_km=rnd.choice([20, 30, 50, 80, 120]),
             )
@@ -163,7 +164,7 @@ class Command(BaseCommand):
             bike = c.motorcycles.first()
             Appointment.objects.create(
                 date=today + datetime.timedelta(days=i // 2), time=datetime.time(hour, 30 if i % 2 else 0),
-                customer=c, name=c.full_name, phone=c.phone, bike=bike.model if bike else "", service=service,
+                customer=c, name=c.full_name, phone=c.phone, bike=bike.title if bike else "", service=service,
             )
         self.stdout.write(self.style.SUCCESS("demo data created"))
 

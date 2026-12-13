@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (
-    Appointment, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
+    Appointment, BikeBrand, BikeModel, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
     Payment, PurchaseInvoice, PurchaseLine, Recommendation, Reminder, Sale, SaleLine, ServiceType,
     ShopSettings, StockMove, Supplier, SupplierPayment, Technician, Visit, VisitItem,
 )
@@ -37,7 +37,7 @@ class ServiceTypeAdmin(admin.ModelAdmin):
 class MotorcycleInline(admin.TabularInline):
     model = Motorcycle
     extra = 0
-    fields = ("model", "plate", "current_km", "daily_km")
+    fields = ("brand", "model", "plate", "current_km", "daily_km")
 
 
 @admin.register(Customer)
@@ -93,7 +93,7 @@ class VisitAdmin(admin.ModelAdmin):
 @admin.register(Motorcycle)
 class MotorcycleAdmin(admin.ModelAdmin):
     list_display = ("__str__", "customer", "current_km", "daily_km")
-    search_fields = ("model", "plate", "customer__phone", "customer__last_name")
+    search_fields = ("brand", "model", "plate", "customer__phone", "customer__last_name")
 
 
 @admin.register(Reminder)
@@ -205,3 +205,17 @@ class AppointmentAdmin(admin.ModelAdmin):
 @admin.register(JobPhoto)
 class JobPhotoAdmin(admin.ModelAdmin):
     list_display = ("visit", "stage", "created_at")
+
+
+class BikeModelInline(admin.TabularInline):
+    model = BikeModel
+    extra = 1
+    fields = ("name", "order", "is_active")
+
+
+@admin.register(BikeBrand)
+class BikeBrandAdmin(admin.ModelAdmin):
+    list_display = ("name", "name_fa", "order", "is_active")
+    list_editable = ("name_fa", "order", "is_active")
+    search_fields = ("name", "name_fa", "models__name")
+    inlines = [BikeModelInline]

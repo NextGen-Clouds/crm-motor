@@ -360,6 +360,17 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .bike-pick label { border: 1px solid var(--line-2); border-radius: 12px; padding: .5rem .85rem; cursor: pointer; background: #fff; display: inline-flex; gap: .4rem; align-items: center; }
 .bike-pick label:has(input:checked) { border-color: var(--brand); background: var(--brand-50); font-weight: 700; }
 .bike-pick input { display: none; }
+.chip-pick { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip-pick.models { margin-top: .55rem; padding-top: .55rem; border-top: 1px dashed var(--line); }
+.chip-pick button {
+  font: inherit; font-size: .86rem; border: 1px solid var(--line-2); background: #fff; border-radius: 999px;
+  padding: .32rem .85rem; cursor: pointer; color: var(--ink-2); display: inline-flex; gap: .35rem; align-items: center;
+}
+.chip-pick button small { color: var(--muted); font-size: .72rem; }
+.chip-pick button:hover { border-color: var(--brand); }
+.chip-pick button.on { background: var(--brand-50); border-color: var(--brand); color: var(--brand-700); font-weight: 700; box-shadow: inset 0 0 0 1px var(--brand); }
+.chip-pick.models button { background: #f8f9fc; }
+.chip-pick.models button.on { background: var(--brand-50); }
 .lookup-status { font-size: .85rem; margin-top: .3rem; min-height: 1.3em; }
 .lookup-status.found { color: var(--green); font-weight: 700; }
 .lookup-status.new { color: var(--brand-700); }

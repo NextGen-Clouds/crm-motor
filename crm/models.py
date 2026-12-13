@@ -150,10 +150,54 @@ class Customer(models.Model):
         return billed - paid
 
 
+class BikeBrand(models.Model):
+    """کاتالوگ برند موتور برای انتخاب سریع در پذیرش. برند تازه خودکار اضافه می‌شود."""
+
+    name = models.CharField("برند", max_length=40, unique=True)
+    name_fa = models.CharField("نام فارسی", max_length=40, blank=True)
+    order = models.PositiveIntegerField("ترتیب", default=100)
+    is_active = models.BooleanField("فعال", default=True)
+
+    class Meta:
+        verbose_name = "برند موتور"
+        verbose_name_plural = "برندها و مدل‌های موتور"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    @classmethod
+    def learn(cls, brand, model=""):
+        """برند/مدلی که در پذیرش تایپ شده و در کاتالوگ نیست، اضافه می‌شود."""
+        brand, model = (brand or "").strip(), (model or "").strip()
+        if not brand:
+            return
+        obj = cls.objects.filter(name__iexact=brand).first() or cls.objects.create(name=brand)
+        if model and not obj.models.filter(name__iexact=model).exists():
+            BikeModel.objects.create(brand=obj, name=model)
+
+
+class BikeModel(models.Model):
+    brand = models.ForeignKey(BikeBrand, on_delete=models.CASCADE, related_name="models", verbose_name="برند")
+    name = models.CharField("مدل", max_length=60)
+    order = models.PositiveIntegerField("ترتیب", default=100)
+    is_active = models.BooleanField("فعال", default=True)
+
+    class Meta:
+        verbose_name = "مدل موتور"
+        verbose_name_plural = "مدل‌های موتور"
+        ordering = ["order", "name"]
+        constraints = [models.UniqueConstraint(fields=["brand", "name"], name="unique_bike_model")]
+
+    def __str__(self):
+        return f"{self.brand} {self.name}"
+
+
 class Motorcycle(models.Model):
     customer = models.ForeignKey(
         Customer, on_delete=models.CASCADE, related_name="motorcycles", verbose_name="مشتری"
     )
+    brand = models.CharField("برند", max_length=40, blank=True)
     model = models.CharField("مدل موتور", max_length=60, blank=True)
     plate = models.CharField("پلاک", max_length=30, blank=True)
     current_km = models.PositiveIntegerField("آخرین کیلومتر", null=True, blank=True)
@@ -169,8 +213,13 @@ class Motorcycle(models.Model):
         ordering = ["created_at"]
 
     def __str__(self):
-        parts = [p for p in (self.model, self.plate) if p]
+        parts = [p for p in (self.title, self.plate) if p]
         return " - ".join(parts) or f"موتور #{self.pk}"
+
+    @property
+    def title(self):
+        """«Honda ADV 150»"""
+        return " ".join(p for p in (self.brand, self.model) if p)
 
 
 class ServiceType(models.Model):

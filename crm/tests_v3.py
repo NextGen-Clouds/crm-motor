@@ -421,3 +421,35 @@ class ReviewFixTests(Base):
             "line_part": [self.part.pk], "line_desc": [""], "line_qty": ["۱٬۲۰۰"], "line_price": ["۱۰"],
         })
         self.assertEqual(stock(self.part), 1200)
+
+
+class BikeCatalogTests(Base):
+    def test_catalog_seeded_and_learns_new_models(self):
+        from .models import BikeBrand
+
+        sym = BikeBrand.objects.get(name="SYM")
+        self.assertTrue(sym.models.filter(name="J200").exists())
+        self.assertTrue(BikeBrand.objects.get(name="Honda").models.filter(name="ADV 150").exists())
+        resp = self.client.post(reverse("crm:job_new"), {
+            "phone": "09125556677", "motorcycle": "new", "bike_brand": "sym", "bike_model": "Cruisym 300",
+            "date": self.jtoday, "sms_consent": "on",
+        })
+        bike = Motorcycle.objects.get(customer__phone="09125556677")
+        self.assertEqual((bike.brand, bike.model, bike.title), ("sym", "Cruisym 300", "sym Cruisym 300"))
+        # برند تکراری با حروف متفاوت دوباره ساخته نمی‌شود، ولی مدل تازه یاد گرفته می‌شود
+        self.assertEqual(BikeBrand.objects.filter(name__iexact="sym").count(), 1)
+        self.assertTrue(sym.models.filter(name="Cruisym 300").exists())
+        # پرکاربردترین برند اول کاتالوگ می‌آید
+        catalog = services.bike_catalog()
+        self.assertEqual(catalog[0]["name"], "SYM")
+        self.assertEqual(catalog[0]["models"][0], "Cruisym 300")
+        page = self.client.get(reverse("crm:job_new"))
+        self.assertContains(page, "bike-catalog")
+        lookup = self.client.get(reverse("crm:customer_lookup"), {"phone": "09125556677"}).json()
+        self.assertEqual(lookup["motorcycles"][0]["brand"], "sym")
+        self.assertRedirects(self.client.get(reverse("crm:search"), {"q": "Cruisym"}),
+                             reverse("crm:customer_detail", args=[bike.customer_id]))
+
+    def test_split_brand_for_appointments(self):
+        self.assertEqual(services.split_brand("Honda ADV 150"), ("Honda", "ADV 150"))
+        self.assertEqual(services.split_brand("موتور قدیمی"), ("", "موتور قدیمی"))

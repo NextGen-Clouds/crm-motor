@@ -102,8 +102,7 @@ def _form_context(form, quick):
     return {
         "form": form,
         "quick": quick,
-        "bike_models": Motorcycle.objects.exclude(model="")
-        .values_list("model", flat=True).distinct()[:50],
+        "catalog": services.bike_catalog(),
         "prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
     }
 
@@ -128,6 +127,7 @@ def customer_lookup(request):
                 {
                     "id": b.id,
                     "label": str(b),
+                    "brand": b.brand,
                     "model": b.model,
                     "plate": b.plate,
                     "current_km": b.current_km,
@@ -347,7 +347,8 @@ def job_new(request):
                 first, _, last = appt.name.partition(" ")
                 initial.update({"first_name": first, "last_name": last})
             if appt.bike:
-                initial["bike_model"] = appt.bike
+                brand = services.split_brand(appt.bike)
+                initial["bike_brand"], initial["bike_model"] = brand
         form = JobIntakeForm(initial=initial)
     ctx = _form_context(form, quick=False)
     ctx["appointment"] = appt

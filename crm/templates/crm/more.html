@@ -46,5 +46,6 @@
   </div>
 </div>
 {% endif %}
+{% if app_version %}<p class="muted" style="text-align:center">{{ brand.name }} · نسخه {{ app_version }}</p>{% endif %}
 <form method="post" action="{% url 'logout' %}" style="text-align:center;margin-top:1rem">{% csrf_token %}<button class="btn secondary" type="submit">{% icon "logout" "sm" %}خروج از حساب</button></form>
 {% endblock %}

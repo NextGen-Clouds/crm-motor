@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# به‌روزرسانی خودکار از گیت‌هاب. systemd هر ۳ دقیقه اجرایش می‌کند (motor-crm-update.timer).
+#
+# - اگر کد تازه‌ای روی شاخه آمده باشد: اول از دیتابیس بکاپ می‌گیرد، بعد install.sh همان نسخه تازه را اجرا می‌کند.
+# - اگر برنامه بعد از به‌روزرسانی جواب نداد: به نسخه قبلی برمی‌گردد و آن نسخه خراب را دیگر امتحان نمی‌کند
+#   تا نسخه بعدی روی گیت‌هاب بیاید.
+# - گزارش: /srv/motor-crm/update.log
+# خاموش کردن: sudo systemctl disable --now motor-crm-update.timer
+set -uo pipefail
+ROOT=/srv/motor-crm
+APP=$ROOT/app
+DATA=$ROOT/data
+LOG=$ROOT/update.log
+CONF=$DATA/install.conf
+BAD=$DATA/bad-commit
+
+[ -f "$CONF" ] || exit 0
+# shellcheck disable=SC1090
+. "$CONF"
+exec 9>/run/motor-crm-update.lock
+flock -n 9 || exit 0  # یک به‌روزرسانی دیگر در حال اجراست
+cd /
+
+g() { runuser -u crm -- env HOME="$ROOT" git -C "$APP" "$@"; }
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+g fetch -q origin "$BRANCH" 2>/dev/null || exit 0  # اینترنت یا گیت‌هاب در دسترس نیست؛ دفعه بعد
+OLD=$(g rev-parse HEAD)
+NEW=$(g rev-parse "origin/$BRANCH")
+[ "$OLD" = "$NEW" ] && exit 0
+[ -f "$BAD" ] && [ "$(cat "$BAD")" = "$NEW" ] && exit 0
+
+log "به‌روزرسانی ${OLD:0:7} → ${NEW:0:7}: $(g log -1 --format=%s "$NEW")"
+mkdir -p "$ROOT/backups"
+if [ -f "$DATA/db.sqlite3" ]; then
+  sqlite3 "$DATA/db.sqlite3" ".backup '$ROOT/backups/pre-update-${OLD:0:7}.sqlite3'" \
+    && chown crm:www-data "$ROOT/backups/pre-update-${OLD:0:7}.sqlite3"
+  ls -1t "$ROOT"/backups/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
+fi
+
+TMP=$(mktemp)
+g show "$NEW:deploy/install.sh" > "$TMP"
+if bash "$TMP" >> "$LOG" 2>&1; then
+  log "موفق ✔"
+  rm -f "$BAD"
+else
+  log "ناموفق ✘ برگشت به ${OLD:0:7}"
+  echo "$NEW" > "$BAD"
+  g show "$OLD:deploy/install.sh" > "$TMP"
+  if PIN_COMMIT="$OLD" bash "$TMP" >> "$LOG" 2>&1; then log "برگشت موفق"; else log "برگشت هم ناموفق بود؛ لاگ بالا را بررسی کنید"; fi
+fi
+rm -f "$TMP"
