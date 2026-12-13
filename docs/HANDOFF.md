@@ -99,6 +99,11 @@ tech company. Zero starting capital, very small team.
    - **Photos** on `PurchaseInvoice`, `Expense`, `Part` (`crm/photos.py`, generic `record_photo` view; magic-byte check;
      browser shrink via `input[data-shrink]` in `base.html`). Workers no longer see buy price in the part form.
 
+11. Company name **Piston Labs** (`BRAND_COMPANY`); the app itself stays «پیستون» (user's choice). New logo chosen by the
+    user from several rounds: upright piston (3 rings, wrist pin, arched skirt) with an angled connecting rod, white on
+    orange. The first designs looked like a paintbrush; keep the piston clearly mechanical. PNG home-screen icons added.
+    See `docs/brand-fa.md` (note: a US "Saas Car / Piston Labs" exists in the same space).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

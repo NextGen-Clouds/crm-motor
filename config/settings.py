@@ -115,6 +115,8 @@ PHOTO_MAX_BYTES = 6 * 1024 * 1024
 BRAND_NAME = env("BRAND_NAME", "پیستون")
 BRAND_NAME_EN = env("BRAND_NAME_EN", "Piston")
 BRAND_TAGLINE = env("BRAND_TAGLINE", "نرم‌افزار هوشمند تعمیرگاه موتورسیکلت")
+# نام شرکت سازنده؛ کوچک زیر نام برنامه می‌آید (ورود، منو، صفحه مشتری)
+BRAND_COMPANY = env("BRAND_COMPANY", "Piston Labs")
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {

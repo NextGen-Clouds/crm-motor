@@ -47,6 +47,7 @@ def shop(request):
             "name": settings.BRAND_NAME,
             "name_en": settings.BRAND_NAME_EN,
             "tagline": settings.BRAND_TAGLINE,
+            "company": settings.BRAND_COMPANY,
         }
     }
     if not getattr(request, "user", None) or not request.user.is_authenticated:

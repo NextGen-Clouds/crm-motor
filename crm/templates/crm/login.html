@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0f172a">
   <title>ورود · {{ brand.name }}</title>
   <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding:0">
@@ -14,7 +15,8 @@
       <div class="card login-card">
         <img class="logo-big" src="{% static 'crm/logo.svg' %}" alt="">
         <h1 style="text-align:center;margin-bottom:.1rem">{{ brand.name }}</h1>
-        <p class="muted" style="text-align:center">{{ brand.tagline }}</p>
+        <p class="muted" style="text-align:center;margin-bottom:.2rem">{{ brand.tagline }}</p>
+        <p class="company-mark">{{ brand.company }}</p>
         {% if locked %}<ul class="messages"><li class="error">{% icon "alert" %}چند بار رمز اشتباه زده شد. ۱۵ دقیقه دیگر دوباره امتحان کنید.</li></ul>
         {% elif form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز عبور درست نیست.</li></ul>{% endif %}
         <form method="post" class="form-grid">
@@ -36,6 +38,7 @@
           <li><span class="bubble">{% icon "box" %}</span>انبار، خرید و فروش قطعه</li>
           <li><span class="bubble">{% icon "wallet" %}</span>صندوق، هزینه‌ها و سود و زیان ماهانه</li>
         </ul>
+        <p class="company-mark dark">{{ brand.company }}</p>
       </div>
     </div>
   </div>

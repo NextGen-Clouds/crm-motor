@@ -38,7 +38,7 @@
 </div>
 
 <p class="muted" style="text-align:center;margin-top:1.2rem">
-  {{ brand.name }}{% if app_version %} · نسخه {{ app_version }}{% endif %}
+  {{ brand.name }} · <span dir="ltr">{{ brand.company }}</span>{% if app_version %} · نسخه {{ app_version }}{% endif %}
   {% if user.is_superuser %} · <a href="{% url 'admin:index' %}">تنظیمات پیشرفته (پنل فنی)</a>{% endif %}
 </p>
 {% endblock %}
