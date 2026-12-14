@@ -133,22 +133,19 @@ tech company. Zero starting capital, very small team.
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
-- **HTTPS is not working yet (Dec 2026).** Domain pistonlabs.ir is bought, DNS `@`, `www`, `*` all point to
-  185.226.116.59 (ArvanCloud DNS, CDN proxy OFF), version a873c2f installed, the site works on plain HTTP.
-  certbot (HTTP-01) fails for every host with `Timeout during connect (likely firewall problem)`:
-  Let's Encrypt, abroad, cannot open port 80 on the server. Cause is one of: `ufw`/iptables on the server,
-  the hosting provider's firewall / security group, or the provider blocking inbound traffic from outside Iran.
-  Next, in this order:
-  1. On the server: `sudo ufw status verbose`, `sudo iptables -S | head -50`, `sudo ss -ltnp | grep ':80 '`.
-     Open 80/443 if closed. Ask the hosting provider whether inbound international traffic is blocked.
-  2. If inbound from abroad is blocked: use the DNS-01 challenge through the ArvanCloud DNS API
-     (`acme.sh --issue --dns dns_arvan -d pistonlabs.ir -d '*.pistonlabs.ir'`, Arvan API key kept only on the
-     server). That gives one wildcard cert for every shop. `install.sh` must then point nginx at those cert
-     files instead of running certbot, and renew via acme.sh's cron.
-  3. Alternative: ArvanCloud CDN proxy with Arvan's own certificate. Then nginx must trust Arvan's IP ranges
-     and take the client IP from its header, or the login throttle (`crm/auth.py`, keyed by client IP) treats
-     every visitor as the same IP.
-  Cloud sessions cannot SSH to the server; do this from a session running on the user's PC (it holds the key).
+- **HTTPS on pistonlabs.ir (Dec 2026).** DNS `@`, `www`, `*` point to 185.226.116.59 (ArvanCloud DNS, CDN proxy OFF).
+  certbot (HTTP-01) failed for every host with `Timeout during connect`: Let's Encrypt, abroad, cannot open port 80
+  on the server (server firewall, hosting firewall, or inbound international traffic blocked).
+  Built `deploy/https-arvan.sh`: DNS-01 through the ArvanCloud DNS API with acme.sh (pinned v3.1.8, cloned to
+  `/opt/acme.sh`, state in `/etc/piston/acme`, root only). One ECC cert for `pistonlabs.ir` + `*.pistonlabs.ir`,
+  copied to `/etc/piston/ssl/{fullchain,key}.pem`, renewed by `/etc/cron.d/piston-acme`. The user pastes the Arvan
+  API key at a hidden prompt; it is checked against `GET /cdn/4.0/domains/<domain>` first and never leaves the server.
+  `install.sh` now uses that cert when it is valid and covers every host (writes its own 443 server + 80→443
+  redirect, skips certbot); otherwise it falls back to certbot as before. New shops need no new certificate.
+  Rehearsed here: install.sh with a test wildcard cert (HTTPS 200 on every host, redirects, `.env`, add-shop).
+  NOT rehearsed here: the acme.sh/Arvan issuance itself (the sandbox can't reach Arvan or Let's Encrypt, and
+  local stand-ins were not allowed). If it fails, read `/srv/motor-crm/data/acme.log`.
+  Status: waiting for the user to create the Arvan API key and run the script.
 - Merge `claude/v3-accounting-inventory-redesign` into `main` once the brother has tested it.
 - Copy backups off the server regularly (today they stay on the same disk).
 - Show v3 to the brother. Ask what is still missing compared with Finty before he would switch.

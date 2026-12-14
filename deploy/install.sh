@@ -191,50 +191,82 @@ cp "$APP/deploy/motor-crm.service" /etc/systemd/system/motor-crm.service
 systemctl daemon-reload
 systemctl enable -q motor-crm
 systemctl restart motor-crm
-sed "s|^\(\s*server_name\).*|\1 ${HOSTS//,/ };|" "$APP/deploy/nginx.conf" > /etc/nginx/sites-available/motor-crm
+# گواهی یکجا برای دامنه و همه زیردامنه‌ها که deploy/https-arvan.sh از راه DNS آروان گرفته است.
+# اگر هست، معتبر است و همه آدرس‌ها را پوشش می‌دهد، certbot لازم نیست.
+WILD=/etc/piston/ssl
+USE_WILD=0
+if [ "$IS_IP" = 0 ] && [ -s "$WILD/fullchain.pem" ] && [ -s "$WILD/key.pem" ] \
+   && openssl x509 -in "$WILD/fullchain.pem" -noout -checkend 0 >/dev/null 2>&1; then
+  USE_WILD=1
+  for h in ${HOSTS//,/ }; do
+    openssl x509 -in "$WILD/fullchain.pem" -noout -checkhost "$h" 2>/dev/null | grep -q "does match" || USE_WILD=0
+  done
+fi
+if [ "$USE_WILD" = 1 ]; then
+  {
+    printf 'server {\n    listen 80;\n    server_name %s;\n    return 301 https://$host$request_uri;\n}\n\n' "${HOSTS//,/ }"
+    sed -e "s|^\(\s*server_name\).*|\1 ${HOSTS//,/ };|" \
+        -e "s|^\(\s*\)listen 80;|\1listen 443 ssl;\n\1ssl_certificate $WILD/fullchain.pem;\n\1ssl_certificate_key $WILD/key.pem;\n\1ssl_protocols TLSv1.2 TLSv1.3;|" \
+        "$APP/deploy/nginx.conf"
+  } > /etc/nginx/sites-available/motor-crm
+else
+  sed "s|^\(\s*server_name\).*|\1 ${HOSTS//,/ };|" "$APP/deploy/nginx.conf" > /etc/nginx/sites-available/motor-crm
+fi
 ln -sf /etc/nginx/sites-available/motor-crm /etc/nginx/sites-enabled/motor-crm
 [ -L /etc/nginx/sites-enabled/default ] && rm -f /etc/nginx/sites-enabled/default
 nginx -t -q || fail "تنظیمات nginx خطا دارد."
 systemctl reload nginx
 
 SCHEME=http
+https_on() {
+  SCHEME=https
+  set_env DJANGO_HTTPS 1
+  set_env APP_URL "https://$HOST"
+  set_env DJANGO_CSRF_TRUSTED_ORIGINS "$(echo "$HOSTS" | sed 's|[^,]*|https://&|g')"
+}
 if [ "$IS_IP" = 0 ]; then
-  apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
-  CERTBOT=certbot
-  if [ -x /opt/certbot/bin/certbot ] && /opt/certbot/bin/certbot --version >/dev/null 2>&1; then
-    CERTBOT=/opt/certbot/bin/certbot
-  elif ! certbot --version >/dev/null 2>&1; then
-    # certbot سیستم با کتابخانه‌های پایتونِ نصب‌شده با pip ناسازگار است (مثلاً خطای GEN_EMAIL)؛ یک نسخه جدا می‌گذاریم
-    if python3 -m venv /opt/certbot && /opt/certbot/bin/pip install -q certbot certbot-nginx >/dev/null 2>&1 \
-       && /opt/certbot/bin/certbot --version >/dev/null 2>&1; then
-      CERTBOT=/opt/certbot/bin/certbot
-      ok "certbot سیستم خراب بود؛ نسخه جدا در /opt/certbot نصب شد"
-    else
-      printf '\033[1;31m    ✘ certbot کار نمی‌کند و نسخه جدا هم نصب نشد.\033[0m\n'
-    fi
-  fi
-  if [ "$CERTBOT" != certbot ]; then
-    # تمدید خودکار گواهی برای همین نسخه جدا (تایمر سیستم از certbot خراب استفاده می‌کند)
-    printf '# تمدید گواهی HTTPS پیستون\n17 3,15 * * * root %s renew -q\n' "$CERTBOT" > /etc/cron.d/piston-certbot
-  fi
-  CERT_ARGS=""
-  for h in ${HOSTS//,/ }; do CERT_ARGS="$CERT_ARGS -d $h"; done
-  # shellcheck disable=SC2086
-  CERT_LOG="$DATA/certbot.log"
-  if $CERTBOT --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall --expand $CERT_ARGS >"$CERT_LOG" 2>&1; then
-    SCHEME=https
-    set_env DJANGO_HTTPS 1
-    set_env APP_URL "https://$HOST"
-    set_env DJANGO_CSRF_TRUSTED_ORIGINS "$(echo "$HOSTS" | sed 's|[^,]*|https://&|g')"
-    ok "گواهی HTTPS گرفته شد"
+  if [ "$USE_WILD" = 1 ]; then
+    https_on
+    ok "HTTPS با گواهی DNS آروان (اعتبار تا $(openssl x509 -in "$WILD/fullchain.pem" -noout -enddate | cut -d= -f2))"
   else
-    set_env DJANGO_HTTPS 0
-    set_env DJANGO_CSRF_TRUSTED_ORIGINS "http://$HOST"
-    printf '\033[1;31m    ✘ گواهی HTTPS گرفته نشد. فعلاً بدون HTTPS بالا آمد. دلیل (از certbot):\033[0m\n'
-    grep -iE "domain:|type:|detail:|error|too many" "$CERT_LOG" | head -8 | sed 's/^/      /' || true
-    printf '      IP این سرور: %s\n' "$(hostname -I 2>/dev/null | awk '{print $1}')"
-    for h in ${HOSTS//,/ }; do printf '      %s ← %s\n' "$h" "$(getent hosts "$h" | awk '{print $1}' | head -1)"; done
-    printf '      اگر IP آدرس‌ها با IP سرور فرق دارد، پروکسی/CDN (مثل ابر آروان) را خاموش کنید و چند دقیقه بعد دوباره بزنید.\n'
+    apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
+    CERTBOT=certbot
+    if [ -x /opt/certbot/bin/certbot ] && /opt/certbot/bin/certbot --version >/dev/null 2>&1; then
+      CERTBOT=/opt/certbot/bin/certbot
+    elif ! certbot --version >/dev/null 2>&1; then
+      # certbot سیستم با کتابخانه‌های پایتونِ نصب‌شده با pip ناسازگار است (مثلاً خطای GEN_EMAIL)؛ یک نسخه جدا می‌گذاریم
+      if python3 -m venv /opt/certbot && /opt/certbot/bin/pip install -q certbot certbot-nginx >/dev/null 2>&1 \
+         && /opt/certbot/bin/certbot --version >/dev/null 2>&1; then
+        CERTBOT=/opt/certbot/bin/certbot
+        ok "certbot سیستم خراب بود؛ نسخه جدا در /opt/certbot نصب شد"
+      else
+        printf '\033[1;31m    ✘ certbot کار نمی‌کند و نسخه جدا هم نصب نشد.\033[0m\n'
+      fi
+    fi
+    if [ "$CERTBOT" != certbot ]; then
+      # تمدید خودکار گواهی برای همین نسخه جدا (تایمر سیستم از certbot خراب استفاده می‌کند)
+      printf '# تمدید گواهی HTTPS پیستون\n17 3,15 * * * root %s renew -q\n' "$CERTBOT" > /etc/cron.d/piston-certbot
+    fi
+    CERT_ARGS=""
+    for h in ${HOSTS//,/ }; do CERT_ARGS="$CERT_ARGS -d $h"; done
+    # shellcheck disable=SC2086
+    CERT_LOG="$DATA/certbot.log"
+    if $CERTBOT --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall --expand $CERT_ARGS >"$CERT_LOG" 2>&1; then
+      https_on
+      ok "گواهی HTTPS گرفته شد"
+    else
+      set_env DJANGO_HTTPS 0
+      set_env DJANGO_CSRF_TRUSTED_ORIGINS "http://$HOST"
+      printf '\033[1;31m    ✘ گواهی HTTPS گرفته نشد. فعلاً بدون HTTPS بالا آمد. دلیل (از certbot):\033[0m\n'
+      grep -iE "domain:|type:|detail:|error|too many" "$CERT_LOG" | head -8 | sed 's/^/      /' || true
+      printf '      IP این سرور: %s\n' "$(hostname -I 2>/dev/null | awk '{print $1}')"
+      for h in ${HOSTS//,/ }; do printf '      %s ← %s\n' "$h" "$(getent hosts "$h" | awk '{print $1}' | head -1)"; done
+      printf '      اگر IP آدرس‌ها با IP سرور فرق دارد، پروکسی/CDN (مثل ابر آروان) را خاموش کنید و چند دقیقه بعد دوباره بزنید.\n'
+      if grep -qi "timeout during connect" "$CERT_LOG"; then
+        printf '      اگر IP‌ها درست است، سرور از خارج ایران در دسترس نیست. گواهی را از راه DNS آروان بگیرید:\n'
+        printf '        sudo bash %s/deploy/https-arvan.sh\n' "$APP"
+      fi
+    fi
   fi
   systemctl restart motor-crm
   # آدرس‌های قدیمی (مثل IP سرور در پیامک‌هایی که قبلاً رفته) به آدرس اصلی برنامه می‌روند
@@ -267,14 +299,14 @@ fi
 
 # بررسی نهایی
 sleep 2
-CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $HOST" http://127.0.0.1/login/ || true)
-if [ "$SCHEME" = https ]; then CODE=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/login/" || true); fi
+CODE=$(curl -s --noproxy "*" -o /dev/null -w '%{http_code}' -H "Host: $HOST" http://127.0.0.1/login/ || true)
+if [ "$SCHEME" = https ]; then CODE=$(curl -sk --noproxy "*" -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/login/" || true); fi
 [ "$CODE" = 200 ] || { journalctl -u motor-crm -n 30 --no-pager || true; fail "برنامه جواب نداد (کد $CODE). خطاهای بالا را بفرستید."; }
 SITE_URL=""
 if [ -n "$SITE_HOSTS" ]; then
   SH=${SITE_HOSTS%%,*}
-  if [ "$SCHEME" = https ]; then SCODE=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$SH:443:127.0.0.1" "https://$SH/" || true)
-  else SCODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SH" http://127.0.0.1/ || true); fi
+  if [ "$SCHEME" = https ]; then SCODE=$(curl -sk --noproxy "*" -o /dev/null -w '%{http_code}' --resolve "$SH:443:127.0.0.1" "https://$SH/" || true)
+  else SCODE=$(curl -s --noproxy "*" -o /dev/null -w '%{http_code}' -H "Host: $SH" http://127.0.0.1/ || true); fi
   if [ "$SCODE" = 200 ]; then SITE_URL="$SCHEME://$SH"; ok "سایت معرفی: $SITE_URL"
   else printf '\033[1;31m    ✘ سایت معرفی جواب نداد (کد %s).\033[0m\n' "$SCODE"; fi
 fi
