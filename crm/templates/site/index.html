@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>پیستون | نرم‌افزار تعمیرگاه موتورسیکلت</title>
   <meta name="description" content="پیستون، نرم‌افزار ساده تعمیرگاه موتور روی گوشی: پذیرش و کارت کار، پیامک یادآوری سرویس، انبار، صندوق و سود ماهانه. دموی رایگان.">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#0b1220">
   <link rel="canonical" href="{{ canonical }}">
   <meta property="og:type" content="website">
   <meta property="og:title" content="پیستون | نرم‌افزار تعمیرگاه موتورسیکلت">
@@ -13,120 +13,142 @@
   <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'crm/icon-512.png' %}">
   <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
+  <link rel="preload" href="{% static 'crm/fonts/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'site/site.css' %}">
+  <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
-<header class="nav">
+<header class="nav" id="nav">
   <div class="wrap nav-in">
-    <a class="logo" href="#top"><img src="{% static 'crm/logo.svg' %}" alt="">پیستون</a>
-    <nav class="links">
-      <a href="#features">امکانات</a><a href="#learn">آموزش</a><a href="#pricing">تعرفه</a><a href="#faq">سؤال‌ها</a>
+    <a class="logo" href="#top"><img src="{% static 'crm/logo.svg' %}" alt="" width="36" height="36">پیستون</a>
+    <nav class="links" aria-label="بخش‌ها">
+      <a href="#features">امکانات</a><a href="#how">چطور کار می‌کنه</a><a href="#learn">آموزش</a><a href="#pricing">شروع</a><a href="#faq">سؤال‌ها</a>
     </nav>
-    <a class="btn small ghost-light" href="/login/">ورود</a>
+    <div class="nav-actions">
+      <a class="btn small ghost-light" href="/login/">ورود</a>
+      <a class="btn small primary hide-sm" href="{% if demo %}#demo{% else %}#contact{% endif %}">دموی رایگان</a>
+    </div>
   </div>
 </header>
 
 <section class="hero" id="top">
+  <div class="hero-grid" aria-hidden="true"></div>
   <div class="wrap hero-in">
-    <div class="hero-text">
-      <span class="eyebrow">ساخت <span dir="ltr">{{ brand.company }}</span></span>
-      <h1>نرم‌افزار تعمیرگاه موتور،<br><span>ساده و روی گوشی</span></h1>
-      <p>پذیرش موتور، کارت کار، پیامک یادآوری سرویس، انبار و صندوق؛ همه در یک برنامه. بدون نصب، برای صاحب تعمیرگاه و شاگردها.</p>
+    <div class="hero-text reveal">
+      <span class="eyebrow"><i class="dot"></i>ساخت <span dir="ltr">{{ brand.company }}</span> · برای تعمیرگاه‌های موتور ایران</span>
+      <h1>همه کارهای تعمیرگاه موتور،<br><span class="grad">توی جیب شما</span></h1>
+      <p class="hero-lead">پذیرش و کارت کار، پیامک یادآوری سرویس، انبار قطعه و بستن صندوق آخر شب؛ بدون نصب، روی گوشی و کامپیوتر. برای صاحب تعمیرگاه و شاگردها.</p>
       <div class="cta">
-        {% if demo %}<a class="btn primary" href="#demo">{% icon "zap" %}همین حالا امتحان کنید</a>
-        {% else %}<a class="btn primary" href="#contact">{% icon "message" %}درخواست دموی رایگان</a>{% endif %}
-        <a class="btn ghost-light" href="#learn">{% icon "eye" %}ببینید چطور کار می‌کنه</a>
+        {% if demo %}<a class="btn primary lg" href="#demo">{% icon "zap" %}دمو رو همین حالا امتحان کنید</a>
+        {% else %}<a class="btn primary lg" href="#contact">{% icon "message" %}درخواست دموی رایگان</a>{% endif %}
+        <a class="btn ghost-light lg" href="#how">{% icon "eye" %}ببینید چطور کار می‌کنه</a>
       </div>
       <ul class="ticks">
         <li>{% icon "check" %}بدون نصب</li><li>{% icon "check" %}مدیر و شاگرد با دسترسی جدا</li><li>{% icon "check" %}بکاپ با یک دکمه</li>
       </ul>
     </div>
-    <div class="hero-phone">
-      <div class="phone"><img src="{% static 'site/img/dashboard.jpg' %}" alt="داشبورد پیستون روی گوشی" width="600" height="1350"></div>
+    <div class="hero-visual reveal">
+      <div class="glow" aria-hidden="true"></div>
+      <div class="phone back"><img src="{% static 'site/img/job.jpg' %}" alt="" width="600" height="1350"></div>
+      <div class="phone front"><img src="{% static 'site/img/dashboard.jpg' %}" alt="داشبورد پیستون روی گوشی" width="600" height="1350"></div>
       <div class="float f1">{% icon "bell" %}پیامک یادآوری رفت</div>
-      <div class="float f2">{% icon "wallet" %}صندوق امروز بسته شد</div>
+      <div class="float f2">{% icon "check-circle" %}موتور آماده تحویل شد</div>
+      <div class="float f3">{% icon "wallet" %}صندوق امروز بسته شد</div>
     </div>
+  </div>
+  <div class="wrap">
+    <ul class="facts reveal">
+      <li><b>۳۰ ثانیه</b><span>پذیرش یک موتور</span></li>
+      <li><b>بدون نصب</b><span>گوشی و کامپیوتر</span></li>
+      <li><b>دو نقش</b><span>مدیر و شاگرد</span></li>
+      <li><b>یک دکمه</b><span>بکاپ کامل اطلاعات</span></li>
+    </ul>
   </div>
 </section>
 
 <section class="section" id="features">
   <div class="wrap">
-    <h2>همه کارهای تعمیرگاه، در یک برنامه</h2>
-    <p class="lead">برای تعمیرگاه موتور ساخته شده، نه برای حسابدار.</p>
-    <div class="grid">
+    <div class="head reveal">
+      <span class="kicker">امکانات</span>
+      <h2>همه کارهای تعمیرگاه، در یک برنامه</h2>
+      <p class="lead">برای تعمیرگاه موتور ساخته شده، نه برای حسابدار.</p>
+    </div>
+    <div class="features">
       {% for ic, title, text in features %}
-      <div class="feature"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+      <div class="feature reveal"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
       {% endfor %}
     </div>
   </div>
 </section>
 
-<section class="section alt">
+<section class="section soft" id="how">
   <div class="wrap">
-    <div class="show">
-      <div class="show-phone"><div class="phone"><img src="{% static 'site/img/job.jpg' %}" alt="کارت کار" loading="lazy" width="600" height="1350"></div></div>
-      <div class="show-text">
-        <span class="eyebrow dark">کارت کار</span>
-        <h2>هر موتور، از پذیرش تا تحویل</h2>
-        <ul class="bul">
-          <li>{% icon "check" %}وضعیت کار با یک دکمه: در حال تعمیر، منتظر قطعه، آماده تحویل</li>
-          <li>{% icon "check" %}اجرت و قطعه با قیمت تعرفه و موجودی انبار</li>
-          <li>{% icon "check" %}مشتری با یک لینک وضعیت و هزینه رو می‌بینه و تأیید می‌کنه</li>
-        </ul>
-      </div>
+    <div class="head reveal">
+      <span class="kicker">چطور کار می‌کنه</span>
+      <h2>سه قدم، از پذیرش تا تحویل</h2>
     </div>
-    <div class="show rev">
-      <div class="show-phone"><div class="phone"><img src="{% static 'site/img/due.jpg' %}" alt="یادآوری سرویس" loading="lazy" width="600" height="1350"></div></div>
-      <div class="show-text">
-        <span class="eyebrow dark">پیامک یادآوری</span>
-        <h2>مشتری رو برگردونید</h2>
-        <ul class="bul">
-          <li>{% icon "check" %}سرویس بعدی از روی کیلومتر و روزهای سواری</li>
-          <li>{% icon "check" %}پیامک با اسم تعمیرگاه شما، خودکار یا از گوشی</li>
-          <li>{% icon "check" %}گزارش: پیامک‌ها چند مشتری برگردوندن</li>
-        </ul>
-      </div>
+    <ol class="steps">
+      {% for ic, title, text in steps %}
+      <li class="step reveal"><span class="num">{{ forloop.counter|fa }}</span><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="tour">
+  <div class="wrap">
+    <div class="head reveal">
+      <span class="kicker">نگاه نزدیک</span>
+      <h2>این‌طوری روی گوشی دیده می‌شه</h2>
     </div>
-    <div class="show">
-      <div class="show-phone"><div class="phone"><img src="{% static 'site/img/close.jpg' %}" alt="بستن صندوق" loading="lazy" width="600" height="1350"></div></div>
-      <div class="show-text">
-        <span class="eyebrow dark">صندوق و کنترل</span>
-        <h2>آخر شب بدونید صندوق درسته یا نه</h2>
-        <ul class="bul">
-          <li>{% icon "check" %}بستن صندوق با کسری و اضافه</li>
-          <li>{% icon "check" %}هزینه‌ها، پورسانت تعمیرکار و سود ماهانه</li>
-          <li>{% icon "check" %}«چه کسی چه کرد»: کار حساس شاگرد قرمز می‌شه</li>
-        </ul>
+    <div class="tour reveal" data-tour>
+      <div class="tabs" role="tablist" aria-label="صفحه‌های برنامه">
+        {% for key, label, title, bullets in tour %}
+        <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ label }}</button>
+        {% endfor %}
       </div>
+      {% for key, label, title, bullets in tour %}
+      <div class="panel{% if forloop.first %} on{% endif %}" role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}">
+        <div class="panel-phone"><div class="phone"><img src="{% static 'site/img/'|add:key|add:'.jpg' %}" alt="{{ label }} در پیستون" loading="lazy" width="600" height="1350"></div></div>
+        <div class="panel-text">
+          <span class="kicker">{{ label }}</span>
+          <h3>{{ title }}</h3>
+          <ul class="bul">{% for b in bullets %}<li>{% icon "check" %}{{ b }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+      {% endfor %}
     </div>
   </div>
 </section>
 
-<section class="section">
+<section class="section soft">
   <div class="wrap">
-    <h2>دفتر کاغذی یا پیستون؟</h2>
+    <div class="head reveal"><h2>دفتر کاغذی یا پیستون؟</h2></div>
     <div class="compare">
-      <div class="col bad"><h3>الان</h3>
-        <p>{% icon "x" %}دفتر و حافظه</p><p>{% icon "x" %}یادت می‌ره به مشتری زنگ بزنی</p><p>{% icon "x" %}موجودی قطعه معلوم نیست</p><p>{% icon "x" %}آخر شب صندوق کم میاد</p><p>{% icon "x" %}سود ماه معلوم نیست</p>
+      <div class="col bad reveal"><h3>{% icon "file" %}الان</h3>
+        <p>{% icon "x" %}دفتر و حافظه</p><p>{% icon "x" %}یادتون می‌ره به مشتری زنگ بزنید</p><p>{% icon "x" %}موجودی قطعه معلوم نیست</p><p>{% icon "x" %}آخر شب صندوق کم میاد</p><p>{% icon "x" %}سود ماه معلوم نیست</p>
       </div>
-      <div class="col good"><h3>با پیستون</h3>
+      <div class="col good reveal"><h3>{% icon "piston" %}با پیستون</h3>
         <p>{% icon "check" %}کارت کار با عکس</p><p>{% icon "check" %}پیامک یادآوری خودکار</p><p>{% icon "check" %}انبار و لیست خرید</p><p>{% icon "check" %}بستن صندوق آخر روز</p><p>{% icon "check" %}سود و زیان ماهانه</p>
       </div>
     </div>
   </div>
 </section>
 
-<section class="section alt" id="learn">
+<section class="section" id="learn">
   <div class="wrap">
-    <h2>آموزش‌های کوتاه</h2>
-    <p class="lead">هر کدام کمتر از ۱۵ ثانیه.</p>
+    <div class="head reveal">
+      <span class="kicker">آموزش</span>
+      <h2>آموزش‌های کوتاه</h2>
+      <p class="lead">هر کدام کمتر از ۱۵ ثانیه.</p>
+    </div>
     <div class="lessons">
       {% for file, title in lessons %}
-      <figure class="lesson">
+      <figure class="lesson reveal">
         <video controls muted playsinline preload="none" poster="{% static 'site/video/'|add:file|add:'.jpg' %}">
           <source src="{% static 'site/video/'|add:file|add:'.mp4' %}" type="video/mp4">
         </video>
-        <figcaption>{{ title }}</figcaption>
+        <figcaption>{% icon "zap" %}{{ title }}</figcaption>
       </figure>
       {% endfor %}
     </div>
@@ -134,18 +156,22 @@
 </section>
 
 {% if demo %}
-<section class="section demo" id="demo">
-  <div class="wrap narrow">
-    <h2>دمو، همین حالا</h2>
-    <p class="lead">بدون ثبت‌نام. یک تعمیرگاه نمونه با مشتری، کار، انبار و صندوق آماده است؛ هر کاری خواستید بکنید.</p>
-    <div class="demo-card">
-      <dl>
-        <dt>آدرس</dt><dd dir="ltr">{{ demo.host }}</dd>
-        <dt>نام کاربری</dt><dd dir="ltr">{{ demo.user }}</dd>
-        <dt>رمز عبور</dt><dd dir="ltr">{{ demo.password }}</dd>
-      </dl>
-      <a class="btn primary" href="{{ demo.url }}" rel="noopener">{% icon "zap" %}ورود به دمو</a>
-      <p class="small">اطلاعات دمو ساختگی است و هر شب از نو ساخته می‌شود. پیامکی هم واقعاً فرستاده نمی‌شود.</p>
+<section class="section dark" id="demo">
+  <div class="wrap">
+    <div class="demo reveal">
+      <div class="demo-text">
+        <span class="kicker light">بدون ثبت‌نام</span>
+        <h2>دمو، همین حالا</h2>
+        <p>یک تعمیرگاه نمونه با مشتری، کار، انبار و صندوق آماده است؛ هر کاری خواستید بکنید. اطلاعات دمو ساختگی است، هر شب از نو ساخته می‌شود و پیامکی هم واقعاً فرستاده نمی‌شود.</p>
+      </div>
+      <div class="demo-card">
+        <dl>
+          <dt>آدرس</dt><dd dir="ltr">{{ demo.host }}</dd>
+          <dt>نام کاربری</dt><dd dir="ltr"><span>{{ demo.user }}</span><button type="button" class="copy" data-copy="{{ demo.user }}" aria-label="کپی نام کاربری">{% icon "copy" %}</button></dd>
+          <dt>رمز عبور</dt><dd dir="ltr"><span>{{ demo.password }}</span><button type="button" class="copy" data-copy="{{ demo.password }}" aria-label="کپی رمز عبور">{% icon "copy" %}</button></dd>
+        </dl>
+        <a class="btn primary lg block" href="{{ demo.url }}" rel="noopener">{% icon "zap" %}ورود به دمو</a>
+      </div>
     </div>
   </div>
 </section>
@@ -153,52 +179,120 @@
 
 <section class="section" id="pricing">
   <div class="wrap">
-    <h2>تعرفه</h2>
-    <div class="price">
-      <div class="price-tag">{% icon "tag" %}دموی رایگان</div>
-      <p class="big">قبل از هر پرداختی، روی گوشی خودتون امتحان کنید.</p>
-      <ul class="bul center">
-        <li>{% icon "check" %}روی گوشی و کامپیوتر، بدون نصب</li>
-        <li>{% icon "check" %}برای صاحب تعمیرگاه و شاگردها</li>
-        <li>{% icon "check" %}قیمت و شرایط: پیام بدید</li>
-      </ul>
-      {% if demo %}<a class="btn primary" href="#demo">{% icon "zap" %}امتحان دمو</a>
-      {% else %}<a class="btn primary" href="#contact">{% icon "message" %}درخواست دمو</a>{% endif %}
+    <div class="head reveal">
+      <span class="kicker">شروع</span>
+      <h2>اول امتحان، بعد تصمیم</h2>
+      <p class="lead">دموی رایگان؛ قبل از هر پرداختی، روی گوشی خودتون امتحان کنید.</p>
+    </div>
+    <div class="start">
+      <div class="start-card reveal"><span class="num">۱</span><h3>دمو رو امتحان کنید</h3><p>بدون ثبت‌نام، با اطلاعات نمونه، روی گوشی خودتون.</p></div>
+      <div class="start-card reveal"><span class="num">۲</span><h3>پیام بدید</h3><p>قیمت و شرایط رو متناسب با تعمیرگاه شما می‌گیم.</p></div>
+      <div class="start-card hl reveal"><span class="num">۳</span><h3>آدرس اختصاصی شما</h3><p>تعمیرگاه شما با اطلاعات جدا، روی آدرس خودش: <span dir="ltr" class="addr">yourshop.pistonlabs.ir</span></p></div>
+    </div>
+    <ul class="promise reveal">
+      <li>{% icon "shield" %}اطلاعات هر تعمیرگاه جداست</li>
+      <li>{% icon "arrow-down" %}بکاپ کامل با یک دکمه، مال خودتون</li>
+      <li>{% icon "lock" %}حساب‌ها فقط برای مدیر</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section soft" id="faq">
+  <div class="wrap narrow">
+    <div class="head reveal"><span class="kicker">سؤال‌ها</span><h2>سؤال‌های رایج</h2></div>
+    <div class="faq">
+      {% for q, a in faq %}
+      <details class="qa reveal"{% if forloop.first %} open{% endif %}><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>
+      {% endfor %}
     </div>
   </div>
 </section>
 
-<section class="section alt" id="faq">
+<section class="section final" id="contact">
   <div class="wrap narrow">
-    <h2>سؤال‌های رایج</h2>
-    {% for q, a in faq %}
-    <details class="qa"{% if forloop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ a }}</p></details>
-    {% endfor %}
-  </div>
-</section>
-
-<section class="section contact" id="contact">
-  <div class="wrap narrow">
-    <h2>دموی رایگان بگیرید</h2>
-    <p class="lead">پیام بدید؛ دمو رو روی گوشی خودتون راه می‌اندازیم.</p>
-    {% if has_contact %}
-    <div class="contacts">
-      {% if contact.whatsapp %}<a class="btn primary" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
-      {% if contact.instagram %}<a class="btn ghost-light" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام <span dir="ltr">@{{ contact.instagram_id }}</span></a>{% endif %}
-      {% if contact.phone %}<a class="btn ghost-light" href="tel:{{ contact.phone }}">{% icon "phone" %}<span dir="ltr">{{ contact.phone|fa }}</span></a>{% endif %}
-      {% if contact.email %}<a class="btn ghost-light" href="mailto:{{ contact.email }}">{% icon "send" %}<span dir="ltr">{{ contact.email }}</span></a>{% endif %}
+    <div class="final-card reveal">
+      <h2>تعمیرگاهتون رو مرتب کنید</h2>
+      <p class="lead">پیام بدید؛ دموی رایگان رو روی گوشی خودتون راه می‌اندازیم و به همه سؤال‌ها جواب می‌دیم.</p>
+      {% if has_contact %}
+      <div class="contacts">
+        {% if contact.whatsapp %}<a class="btn white lg" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+        {% if contact.instagram %}<a class="btn ghost-light lg" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام <span dir="ltr">@{{ contact.instagram_id }}</span></a>{% endif %}
+        {% if contact.phone %}<a class="btn ghost-light lg" href="tel:{{ contact.phone }}">{% icon "phone" %}<span dir="ltr">{{ contact.phone|fa }}</span></a>{% endif %}
+        {% if contact.email %}<a class="btn ghost-light lg" href="mailto:{{ contact.email }}">{% icon "send" %}<span dir="ltr">{{ contact.email }}</span></a>{% endif %}
+      </div>
+      {% else %}
+      <p class="lead">راه‌های تماس به‌زودی این‌جا قرار می‌گیرد.</p>
+      {% endif %}
     </div>
-    {% else %}
-    <p class="lead">راه‌های تماس به‌زودی این‌جا قرار می‌گیرد.</p>
-    {% endif %}
   </div>
 </section>
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <span class="logo small"><img src="{% static 'crm/logo.svg' %}" alt="">پیستون · <span dir="ltr">{{ brand.company }}</span></span>
-    <a href="/login/">ورود به برنامه</a>
+    <div class="foot-brand">
+      <span class="logo"><img src="{% static 'crm/logo.svg' %}" alt="" width="30" height="30">پیستون</span>
+      <p>نرم‌افزار تعمیرگاه موتور. ساخت <span dir="ltr">{{ brand.company }}</span></p>
+    </div>
+    <nav class="foot-links" aria-label="لینک‌ها">
+      <a href="#features">امکانات</a>
+      <a href="#learn">آموزش</a>
+      {% if demo %}<a href="#demo">دمو</a>{% endif %}
+      <a href="/login/">ورود به برنامه</a>
+      {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noopener">اینستاگرام</a>{% endif %}
+    </nav>
   </div>
+  <div class="wrap copy-line">© <span dir="ltr">{{ brand.company }}</span></div>
 </footer>
+
+<div class="mobile-bar" id="mobile-bar" aria-hidden="true">
+  {% if demo %}<a class="btn primary" href="#demo">{% icon "zap" %}امتحان دمو</a>
+  {% else %}<a class="btn primary" href="#contact">{% icon "message" %}درخواست دمو</a>{% endif %}
+  {% if contact.whatsapp %}<a class="btn wa" href="{{ contact.whatsapp }}" rel="noopener" aria-label="واتس‌اپ">{% icon "message" %}</a>{% endif %}
+  <a class="btn ghost" href="/login/">ورود</a>
+</div>
+
+<script>
+(function () {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ظاهر شدن آرام بخش‌ها
+  var items = document.querySelectorAll(".reveal");
+  if (!reduce && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    items.forEach(function (el) { io.observe(el); });
+  } else {
+    items.forEach(function (el) { el.classList.add("in"); });
+  }
+  // نوار بالا و دکمه‌های پایین گوشی
+  var nav = document.getElementById("nav"), bar = document.getElementById("mobile-bar"), hero = document.getElementById("top");
+  function onScroll() {
+    var y = window.scrollY;
+    nav.classList.toggle("scrolled", y > 10);
+    var show = y > hero.offsetHeight * .7 && (window.innerHeight + y) < document.body.scrollHeight - 120;
+    bar.classList.toggle("show", show);
+    bar.setAttribute("aria-hidden", show ? "false" : "true");
+  }
+  window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  // زبانه‌های «نگاه نزدیک»
+  document.querySelectorAll("[data-tour]").forEach(function (tour) {
+    var tabs = tour.querySelectorAll("[role=tab]"), panels = tour.querySelectorAll("[role=tabpanel]");
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () {
+        tabs.forEach(function (t, j) { t.setAttribute("aria-selected", i === j ? "true" : "false"); });
+        panels.forEach(function (p, j) { p.classList.toggle("on", i === j); });
+      });
+    });
+  });
+  // کپی نام کاربری و رمز دمو
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-copy]");
+    if (!b || !navigator.clipboard) return;
+    navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function () {
+      b.classList.add("done"); setTimeout(function () { b.classList.remove("done"); }, 1500);
+    });
+  });
+})();
+</script>
 </body>
 </html>
