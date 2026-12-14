@@ -5,11 +5,18 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
-from django.db.models import Exists, OuterRef, Q, Sum
+from django.db.models import Exists, Max, OuterRef, Q, Sum
 from django.utils import timezone
+
+
+DEFAULT_INTAKE_FAULTS = "\n".join([
+    "روشن نمی‌شود", "سخت روشن می‌شود", "خاموش می‌کند", "روغن‌ریزی", "صدای موتور", "صدای زنجیر",
+    "ترمز ضعیف است", "دود می‌کند", "باتری خالی می‌شود", "چراغ‌ها کار نمی‌کنند", "سرویس کامل", "تعویض روغن",
+])
+DEFAULT_INTAKE_ITEMS = "\n".join(["سوئیچ", "ریموت", "کلاه کاسکت", "مدارک موتور", "قفل", "باکس / خورجین"])
 
 
 class ShopSettings(models.Model):
@@ -46,6 +53,10 @@ class ShopSettings(models.Model):
         help_text="روی فاکتور و صفحه مشتری نمایش داده می‌شود.",
     )
     card_owner = models.CharField("نام صاحب کارت", max_length=60, blank=True)
+    bank_name = models.CharField("نام بانک", max_length=40, blank=True)
+    iban = models.CharField(
+        "شماره شبا", max_length=34, blank=True, help_text="مثل IR12 3456 ...؛ روی فاکتور و صفحه مشتری می‌آید.",
+    )
     estimate_template = models.TextField(
         "متن پیامک برآورد هزینه",
         default="سلام {name}\nبرآورد هزینه تعمیر {bike}: {total} تومان\nبرای دیدن جزئیات و تأیید:\n{link}\n{shop}",
@@ -101,6 +112,18 @@ class ShopSettings(models.Model):
         default="خرابی ناشی از تصادف، دستکاری یا استفاده نادرست شامل گارانتی نمی‌شود.",
         help_text="زیر فاکتور و در لینک مشتری نشان داده می‌شود.",
     )
+    job_number_start = models.PositiveIntegerField(
+        "شماره اولین پذیرش", default=1,
+        help_text="اگر از برنامه دیگری آمده‌اید، شماره‌ها از این عدد ادامه پیدا می‌کنند.",
+    )
+    intake_faults = models.TextField(
+        "ایرادهای آماده", blank=True, default=DEFAULT_INTAKE_FAULTS,
+        help_text="هر خط یک ایراد. در پذیرش با یک ضربه به شرح مشکل اضافه می‌شود.",
+    )
+    intake_items = models.TextField(
+        "وسایلی که از مشتری تحویل گرفته می‌شود", blank=True, default=DEFAULT_INTAKE_ITEMS,
+        help_text="هر خط یک مورد، مثل سوئیچ یا ریموت. روی رسید پذیرش چاپ می‌شود.",
+    )
 
     class Meta:
         verbose_name = "تنظیمات مغازه"
@@ -117,6 +140,24 @@ class ShopSettings(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+    @staticmethod
+    def _lines(text):
+        seen, out = set(), []
+        for line in (text or "").splitlines():
+            line = line.strip()[:60]
+            if line and line not in seen:
+                seen.add(line)
+                out.append(line)
+        return out[:40]
+
+    @property
+    def fault_list(self):
+        return self._lines(self.intake_faults)
+
+    @property
+    def item_list(self):
+        return self._lines(self.intake_items)
 
 
 def random_group():
@@ -325,6 +366,20 @@ class Visit(models.Model):
         related_name="visits", verbose_name="تعمیرکار",
     )
     intake_checklist = models.JSONField("چک‌لیست پذیرش (موارد سالم)", default=list, blank=True)
+    number = models.PositiveIntegerField("شماره پذیرش", null=True, blank=True, unique=True)
+    promised_date = models.DateField("موعد تحویل", null=True, blank=True)
+    estimate = models.PositiveIntegerField("هزینه تقریبی (تومان)", null=True, blank=True)
+    urgent = models.BooleanField("فوری", default=False)
+    customer_note = models.TextField(
+        "توضیح برای مشتری", blank=True, help_text="روی رسید پذیرش چاپ می‌شود.",
+    )
+    items_received = models.JSONField("وسایل تحویل‌گرفته", default=list, blank=True)
+    status_log = models.JSONField("تاریخچه وضعیت", default=list, blank=True)
+    source = models.CharField("از کجا آمده", max_length=10, blank=True, help_text="مثلاً finty برای انتقال از فینتی.")
+    opening = models.BooleanField(
+        "بدهی قبلی", default=False,
+        help_text="بدهی مشتری از قبل از پیستون (مثلاً انتقال از فینتی). در فروش و سود ماه حساب نمی‌شود.",
+    )
     discount = models.PositiveIntegerField("تخفیف (تومان)", default=0)
     total_price = models.PositiveIntegerField(
         "مبلغ کل (تومان)", null=True, blank=True,
@@ -353,7 +408,72 @@ class Visit(models.Model):
         ordering = ["-date", "-id"]
 
     def __str__(self):
-        return f"کار #{self.pk} - {self.motorcycle}"
+        return f"کار #{self.no} - {self.motorcycle}"
+
+    @property
+    def no(self):
+        """شماره پذیرش که به مشتری گفته و روی رسید چاپ می‌شود."""
+        return self.number or self.pk
+
+    @property
+    def is_late(self):
+        """موعد تحویل گذشته و موتور هنوز آماده نیست (آماده تحویل یعنی کار تعمیرگاه تمام شده)."""
+        return (
+            bool(self.promised_date) and self.is_open and self.status != self.STATUS_READY
+            and self.promised_date < timezone.localdate()
+        )
+
+    # پیامی که مشتری در صفحه پیگیری برای هر وضعیت می‌بیند
+    STATUS_MESSAGES = {
+        STATUS_RECEIVED: "موتور شما پذیرش شد و در نوبت بررسی است.",
+        STATUS_WAITING_APPROVAL: "برآورد هزینه آماده است؛ منتظر تأیید شما هستیم.",
+        STATUS_IN_PROGRESS: "موتور شما در حال تعمیر است.",
+        STATUS_WAITING_PARTS: "منتظر رسیدن قطعه هستیم.",
+        STATUS_READY: "تعمیر تمام شد؛ موتور شما آماده تحویل است.",
+        STATUS_DELIVERED: "موتور تحویل داده شد. ممنون که ما را انتخاب کردید.",
+        STATUS_CANCELLED: "این کار لغو شد.",
+    }
+
+    def save(self, *args, **kwargs):
+        auto_number = False
+        if not self.pk:
+            # بدهی قبلی شماره پذیرش نمی‌گیرد تا شماره کارهای واقعی پشت سر هم بماند
+            if self.number is None and not self.opening:
+                self.number, auto_number = Visit.next_number(), True
+            if not self.status_log:
+                self.status_log = [{"s": self.status, "at": timezone.now().isoformat()}]
+        if not auto_number:
+            return super().save(*args, **kwargs)
+        # دو پذیرش هم‌زمان ممکن است یک شماره بگیرند؛ دومی شماره بعدی را می‌گیرد
+        for attempt in range(3):
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError:
+                if attempt == 2:
+                    raise
+                self.number = Visit.next_number() + attempt
+
+    @property
+    def timeline(self):
+        """تغییرهای وضعیت برای صفحه پیگیری مشتری: [{label, at, message}]"""
+        labels = dict(self.STATUS_CHOICES)
+        rows = []
+        for item in self.status_log or []:
+            try:
+                at = datetime.datetime.fromisoformat(item["at"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            code = item.get("s")
+            rows.append({"code": code, "label": labels.get(code, code), "at": at,
+                         "message": self.STATUS_MESSAGES.get(code, "")})
+        return rows
+
+    @staticmethod
+    def next_number():
+        start = ShopSettings.objects.filter(pk=1).values_list("job_number_start", flat=True).first() or 1
+        last = Visit.objects.aggregate(m=Max("number"))["m"] or 0
+        return max(last + 1, start)
 
     @property
     def customer(self):
@@ -475,8 +595,11 @@ class Visit(models.Model):
             VisitItem.objects.create(visit=self, service_type_id=st_id)
 
     def set_status(self, status):
-        self.status = status
         fields = ["status"]
+        if status != self.status:
+            self.status_log = list(self.status_log or []) + [{"s": status, "at": timezone.now().isoformat()}]
+            fields.append("status_log")
+        self.status = status
         if status == self.STATUS_DELIVERED and not self.delivered_at:
             self.delivered_at = timezone.now()
             fields.append("delivered_at")

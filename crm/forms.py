@@ -11,7 +11,7 @@ from itertools import zip_longest
 from .models import (
     ACCOUNT_CASH, ACCOUNT_CHOICES, INTAKE_CHECKLIST, Appointment, BikeBrand, CashMove, Customer, Expense,
     ExpenseCategory, JobLine, Motorcycle, Part, Payment, PurchaseInvoice, PurchaseLine,
-    Recommendation, Sale, SaleLine, ServiceType, StockMove, Supplier, SupplierPayment, Technician,
+    Recommendation, Sale, SaleLine, ServiceType, ShopSettings, StockMove, Supplier, SupplierPayment, Technician,
     Visit,
 )
 from .services import attribute_return
@@ -290,11 +290,33 @@ class JobIntakeForm(CustomerBikeForm):
         label="چک‌لیست پذیرش: موارد سالم را تیک بزنید", required=False,
         choices=[(c, c) for c in INTAKE_CHECKLIST], widget=forms.CheckboxSelectMultiple,
     )
+    items = forms.MultipleChoiceField(
+        label="وسایلی که از مشتری تحویل گرفتید", required=False, choices=[], widget=forms.CheckboxSelectMultiple,
+    )
+    promised_date = JalaliDateField(label="موعد تحویل", required=False, allow_future=True)
+    estimate = FlexibleIntegerField(money=True, label="هزینه تقریبی (تومان)", required=False)
+    urgent = forms.BooleanField(label="فوری (بالای لیست کارها)", required=False)
+    customer_note = forms.CharField(
+        label="توضیح برای مشتری (روی رسید چاپ می‌شود)", required=False,
+        widget=forms.Textarea(attrs={"rows": 2, "placeholder": "مثلاً: قطعه با هماهنگی شما خریده می‌شود"}),
+    )
+    deposit = FlexibleIntegerField(money=True, label="بیعانه (تومان)", required=False)
+    deposit_method = forms.ChoiceField(label="روش", choices=Payment.METHOD_CHOICES, initial=Payment.METHOD_CASH, required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["services"].queryset = active_services()
         self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
+        self.fields["items"].choices = [(c, c) for c in ShopSettings.load().item_list]
+
+    def clean_deposit(self):
+        deposit = self.cleaned_data.get("deposit") or 0
+        if deposit < 0:
+            raise forms.ValidationError("بیعانه نمی‌تواند منفی باشد.")
+        return deposit
+
+    def clean_deposit_method(self):
+        return self.cleaned_data.get("deposit_method") or Payment.METHOD_CASH
 
     @transaction.atomic
     def save(self):
@@ -303,11 +325,18 @@ class JobIntakeForm(CustomerBikeForm):
         visit = Visit.objects.create(
             motorcycle=bike, date=d["date"], km=d.get("km"), complaint=d.get("complaint", ""),
             technician=d.get("technician"), intake_checklist=d.get("checklist", []),
-            status=Visit.STATUS_RECEIVED,
+            status=Visit.STATUS_RECEIVED, promised_date=d.get("promised_date"), estimate=d.get("estimate") or None,
+            urgent=bool(d.get("urgent")), customer_note=d.get("customer_note", ""), items_received=d.get("items", []),
         )
         add_service_lines(visit, d.get("services") or [])
         visit.recalc()
         attribute_return(visit, d.get("reminder_code", ""))
+        self.deposit_payment = None
+        if d.get("deposit"):
+            self.deposit_payment = Payment.objects.create(
+                visit=visit, amount=d["deposit"], method=d["deposit_method"], date=timezone.localdate(),
+                note="بیعانه پذیرش",
+            )
         return visit
 
 
@@ -382,19 +411,30 @@ class JobEditForm(forms.ModelForm):
     discount = FlexibleIntegerField(money=True, label="تخفیف (تومان)", required=False)
     km = FlexibleIntegerField(label="کیلومتر", required=False)
     warranty_days = FlexibleIntegerField(label="گارانتی (روز)", required=False)
+    promised_date = JalaliDateField(label="موعد تحویل", required=False, allow_future=True)
+    estimate = FlexibleIntegerField(money=True, label="هزینه تقریبی (تومان)", required=False)
 
     class Meta:
         model = Visit
-        fields = ["complaint", "notes", "technician", "km", "discount", "warranty_days"]
+        fields = [
+            "complaint", "notes", "customer_note", "technician", "km", "discount", "warranty_days",
+            "promised_date", "estimate", "urgent",
+        ]
         widgets = {
             "complaint": forms.Textarea(attrs={"rows": 2}),
             "notes": forms.Textarea(attrs={"rows": 3}),
+            "customer_note": forms.Textarea(attrs={"rows": 2}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
         self.fields["technician"].empty_label = "— انتخاب نشده —"
+        if not self.is_bound and self.instance.promised_date:
+            self.initial["promised_date"] = jalali_str(self.instance.promised_date)
+
+    def clean_estimate(self):
+        return self.cleaned_data.get("estimate") or None
 
     def clean_discount(self):
         return self.cleaned_data.get("discount") or 0

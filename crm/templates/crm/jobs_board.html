@@ -18,8 +18,9 @@
   <div class="col c-{{ col.code|status_class }}">
     <div class="col-head"><span class="title">{% icon col.code|status_icon "sm" %}{{ col.label }}</span><span class="count">{{ col.jobs|length|fa }}</span></div>
     {% for j in col.jobs %}{% with c=j.motorcycle.customer %}
-    <a class="job-card" href="{% url 'crm:job_detail' j.pk %}">
-      <div class="num"><span>#{{ j.pk|fa }}</span><span>{{ j.date|days_from_today }}</span></div>
+    <a class="job-card{% if j.urgent %} urgent{% endif %}" href="{% url 'crm:job_detail' j.pk %}">
+      <div class="num"><span>#{{ j.no|fa }}{% if j.urgent %} <span class="pill tag-urgent">فوری</span>{% endif %}</span><span>{{ j.date|days_from_today }}</span></div>
+      {% if j.promised_date %}<div class="small" style="margin:.1rem 0 .2rem">{% if j.is_late %}<span class="pill tag-late">{% icon "clock" %}دیر شده · موعد {{ j.promised_date|jdate }}</span>{% else %}<span class="muted">{% icon "clock" "sm" %} موعد تحویل: {{ j.promised_date|jdate }} ({{ j.promised_date|days_from_today }})</span>{% endif %}</div>{% endif %}
       <div class="who"><span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div></div>
       <div class="bike">{% icon "bike" "sm" %}{{ j.motorcycle.title|default:"موتور" }}{% if j.motorcycle.plate %} · {{ j.motorcycle.plate|fa }}{% endif %}</div>
       {% if j.complaint %}<div class="complaint">{{ j.complaint|truncatechars:60 }}</div>{% endif %}
@@ -43,7 +44,7 @@
     {% for j in delivered %}{% with c=j.motorcycle.customer %}
     <li class="clickable"><a class="row" href="{% url 'crm:job_detail' j.pk %}">
       <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
-      <div class="grow"><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div><div class="muted ellipsis">#{{ j.pk|fa }} · {{ j.motorcycle|bike }} · {{ j.date|jdate }}</div></div>
+      <div class="grow"><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div><div class="muted ellipsis">#{{ j.no|fa }} · {{ j.motorcycle|bike }} · {{ j.date|jdate }}</div></div>
       <div class="end"><div class="strong">{{ j.total_price|money }} <span class="muted">ت</span></div>
         {% if j.balance > 0 %}<span class="pill c-rose">مانده {{ j.balance|money }}</span>{% else %}<span class="pill c-green">تسویه</span>{% endif %}</div>
     </a></li>

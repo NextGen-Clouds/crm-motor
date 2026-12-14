@@ -87,7 +87,7 @@ def visit_new(request):
             visit = form.save()
             customer = visit.motorcycle.customer
             activity.record(
-                request, activity.JOB, f"سرویس سریع: کار #{visit.pk} – {customer.full_name or customer.phone}",
+                request, activity.JOB, f"سرویس سریع: کار #{visit.no} – {customer.full_name or customer.phone}",
                 amount=visit.total_price, url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
             )
             msg = "سرویس ثبت شد."
@@ -112,6 +112,7 @@ def _form_context(form, quick):
         "quick": quick,
         "catalog": services.bike_catalog(),
         "prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
+        "faults": [] if quick else ShopSettings.load().fault_list,
     }
 
 
@@ -320,12 +321,16 @@ def _job_qs():
 
 @login_required
 def jobs_board(request):
-    open_jobs = list(_job_qs().filter(status__in=Visit.OPEN_STATUSES).order_by("date", "id"))
+    # فوری‌ها اول، بعد هر کدام موعدش نزدیک‌تر، بعد قدیمی‌ترها
+    open_jobs = sorted(
+        _job_qs().filter(status__in=Visit.OPEN_STATUSES),
+        key=lambda j: (not j.urgent, j.promised_date or datetime.date.max, j.date, j.id),
+    )
     columns = []
     for code, label in Visit.STATUS_CHOICES:
         if code in Visit.OPEN_STATUSES:
             columns.append({"code": code, "label": label, "jobs": [j for j in open_jobs if j.status == code]})
-    delivered = _job_qs().filter(status=Visit.STATUS_DELIVERED).prefetch_related("lines", "payments")[:15]
+    delivered = _job_qs().filter(status=Visit.STATUS_DELIVERED, opening=False).prefetch_related("lines", "payments")[:15]
     return render(
         request, "crm/jobs_board.html",
         {"columns": columns, "delivered": delivered, "open_count": len(open_jobs)},
@@ -346,11 +351,21 @@ def job_new(request):
                 appt.status, appt.visit, appt.customer = Appointment.STATUS_ARRIVED, visit, visit.customer
                 appt.save(update_fields=["status", "visit", "customer"])
             customer = visit.customer
+            url = reverse("crm:job_detail", args=[visit.pk])
             activity.record(
-                request, activity.JOB, f"پذیرش موتور: کار #{visit.pk} – {customer.full_name or customer.phone}",
-                url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
+                request, activity.JOB, f"پذیرش موتور: کار #{visit.no} – {customer.full_name or customer.phone}",
+                url=url, visit=visit,
             )
-            messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.pk}")
+            deposit = form.deposit_payment
+            if deposit:
+                activity.record(
+                    request, activity.MONEY,
+                    f"بیعانه {deposit.get_method_display()} از {customer.full_name or customer.phone} برای کار #{visit.no}",
+                    amount=deposit.amount, url=url, visit=visit,
+                )
+            messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.no}" + ("؛ بیعانه ثبت شد." if deposit else ""))
+            if request.POST.get("then") == "print":
+                return redirect("crm:job_receipt", pk=visit.pk)
             return redirect("crm:job_detail", pk=visit.pk)
     else:
         initial = _phone_initial(request)
@@ -431,7 +446,7 @@ def job_status(request, pk):
         if previous != status:
             activity.record(
                 request, activity.JOB,
-                f"وضعیت کار #{pk}: از «{dict(Visit.STATUS_CHOICES)[previous]}» به «{visit.get_status_display()}»",
+                f"وضعیت کار #{visit.no}: از «{dict(Visit.STATUS_CHOICES)[previous]}» به «{visit.get_status_display()}»",
                 url=reverse("crm:job_detail", args=[pk]), visit=visit,
                 sensitive=status == Visit.STATUS_CANCELLED or previous == Visit.STATUS_DELIVERED,
             )
@@ -468,19 +483,19 @@ def job_update(request, pk):
         if visit.discount != old_discount:
             activity.record(
                 request, activity.MONEY,
-                f"تخفیف کار #{pk}: از {activity.toman(old_discount)} به {activity.toman(visit.discount)}",
+                f"تخفیف کار #{visit.no}: از {activity.toman(old_discount)} به {activity.toman(visit.discount)}",
                 amount=visit.discount, url=url, visit=visit, sensitive=visit.discount > old_discount,
             )
         if visit.warranty_days != old_warranty:
             days = "پیش‌فرض مغازه" if visit.warranty_days is None else f"{visit.warranty_days} روز"
             activity.record(
-                request, activity.JOB, f"گارانتی کار #{pk}: {days}", url=url, visit=visit,
+                request, activity.JOB, f"گارانتی کار #{visit.no}: {days}", url=url, visit=visit,
                 sensitive=(visit.warranty_days or 0) > ShopSettings.load().warranty_days,
             )
         others = [form.fields[f].label for f in form.changed_data if f not in ("discount", "warranty_days")]
         if others:
             activity.record(
-                request, activity.JOB, f"ویرایش کار #{pk}: {'، '.join(others)}", url=url, visit=visit,
+                request, activity.JOB, f"ویرایش کار #{visit.no}: {'، '.join(others)}", url=url, visit=visit,
             )
     else:
         messages.error(request, "اطلاعات کار ذخیره نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
@@ -501,7 +516,7 @@ def job_line_add(request, pk):
         below = bool(reference and line.unit_price < reference)
         activity.record(
             request, activity.JOB,
-            f"ردیف «{line.description}» به کار #{pk} اضافه شد"
+            f"ردیف «{line.description}» به کار #{visit.no} اضافه شد"
             + (f" (کمتر از قیمت {activity.toman(reference)})" if below else ""),
             amount=int(line.amount), url=reverse("crm:job_detail", args=[pk]), visit=visit, sensitive=below,
         )
@@ -519,7 +534,7 @@ def job_line_add(request, pk):
 def job_line_delete(request, pk, line_id):
     line = get_object_or_404(JobLine, pk=line_id, visit_id=pk)
     visit = line.visit
-    text, amount = f"ردیف «{line.description}» از کار #{pk} حذف شد", int(line.amount)
+    text, amount = f"ردیف «{line.description}» از کار #{visit.no} حذف شد", int(line.amount)
     line.delete()
     visit.recalc()
     activity.record(
@@ -542,7 +557,7 @@ def job_payment_add(request, pk):
         customer = visit.customer
         activity.record(
             request, activity.MONEY,
-            f"دریافت {payment.get_method_display()} از {customer.full_name or customer.phone} برای کار #{pk}",
+            f"دریافت {payment.get_method_display()} از {customer.full_name or customer.phone} برای کار #{visit.no}",
             amount=payment.amount, url=reverse("crm:job_detail", args=[pk]), visit=visit,
         )
     else:
@@ -563,7 +578,7 @@ def job_payment_delete(request, pk, payment_id):
     messages.success(request, "پرداخت حذف شد.")
     activity.record(
         request, activity.MONEY,
-        f"حذف دریافت {payment.get_method_display()} (تاریخ {jdate(payment.date)}) از کار #{pk}",
+        f"حذف دریافت {payment.get_method_display()} (تاریخ {jdate(payment.date)}) از کار #{payment.visit.no}",
         amount=payment.amount, url=reverse("crm:job_detail", args=[pk]), visit=payment.visit, sensitive=True,
     )
     return redirect(back)
@@ -591,20 +606,20 @@ def job_comeback(request, pk):
     with transaction.atomic():
         visit = Visit.objects.create(
             motorcycle=root.motorcycle, date=today, km=km, technician=tech,
-            complaint=complaint or f"برگشتی کار #{root.pk}", warranty_of=root, warranty_covered=covered,
+            complaint=complaint or f"برگشتی کار #{root.no}", warranty_of=root, warranty_covered=covered,
         )
         if km and (not root.motorcycle.current_km or km > root.motorcycle.current_km):
             Motorcycle.objects.filter(pk=root.motorcycle_id).update(current_km=km)
     activity.record(
         request, activity.JOB,
-        f"برگشتی کار #{root.pk} پذیرش شد: کار #{visit.pk}"
+        f"برگشتی کار #{root.no} پذیرش شد: کار #{visit.no}"
         + (" – رایگان (در گارانتی)" if covered else " – خارج از گارانتی، پولی"),
         url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
     )
     if covered:
-        messages.success(request, f"برگشتی ثبت شد (کار #{visit.pk}). در گارانتی است و برای مشتری رایگان حساب می‌شود.")
+        messages.success(request, f"برگشتی ثبت شد (کار #{visit.no}). در گارانتی است و برای مشتری رایگان حساب می‌شود.")
     else:
-        messages.warning(request, f"برگشتی ثبت شد (کار #{visit.pk}). گارانتی تمام شده؛ هزینه با مشتری است مگر رایگانش کنید.")
+        messages.warning(request, f"برگشتی ثبت شد (کار #{visit.no}). گارانتی تمام شده؛ هزینه با مشتری است مگر رایگانش کنید.")
     return redirect("crm:job_detail", pk=visit.pk)
 
 
@@ -621,13 +636,13 @@ def job_warranty(request, pk):
             messages.error(request, "کار قبلیِ در گارانتی برای این موتور پیدا نشد.")
             return redirect(url)
         visit.warranty_of, visit.warranty_covered = source, True
-        text, sensitive = f"کار #{pk} برگشتی گارانتی کار #{source.pk} شد (رایگان)", True
+        text, sensitive = f"کار #{visit.no} برگشتی گارانتی کار #{source.no} شد (رایگان)", True
     elif action == "unlink" and visit.warranty_of_id:
         visit.warranty_of, visit.warranty_covered = None, False
-        text, sensitive = f"کار #{pk} دیگر برگشتی حساب نمی‌شود", False
+        text, sensitive = f"کار #{visit.no} دیگر برگشتی حساب نمی‌شود", False
     elif action in ("cover", "charge") and visit.warranty_of_id:
         visit.warranty_covered = action == "cover"
-        text = f"کار #{pk} رایگان (گارانتی) شد" if visit.warranty_covered else f"کار #{pk} پولی شد (بدون گارانتی)"
+        text = f"کار #{visit.no} رایگان (گارانتی) شد" if visit.warranty_covered else f"کار #{visit.no} پولی شد (بدون گارانتی)"
         sensitive = visit.warranty_covered
     else:
         messages.error(request, "درخواست نامعتبر است.")
@@ -691,7 +706,7 @@ def public_job_approve(request, token):
         visit.save(update_fields=["approved_at"])
         visit.set_status(Visit.STATUS_IN_PROGRESS)
         activity.record(
-            request, activity.JOB, f"مشتری برآورد کار #{visit.pk} را از لینک خودش تأیید کرد",
+            request, activity.JOB, f"مشتری برآورد کار #{visit.no} را از لینک خودش تأیید کرد",
             amount=visit.grand_total, url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
         )
     return redirect("crm:public_job", token=token)

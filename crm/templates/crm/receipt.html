@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>رسید پذیرش #{{ job.pk|fa }}</title>
+  <title>رسید پذیرش #{{ job.no|fa }}</title>
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding:0">
@@ -18,7 +18,7 @@
     {% if shop.phone %}<div class="muted">تلفن: <span class="ltr">{{ shop.phone|fa }}</span></div>{% endif %}
   </div>
   <div style="text-align:center" class="muted">رسید پذیرش موتور</div>
-  <div class="big-no">شماره کار {{ job.pk|fa }}</div>
+  <div class="big-no">شماره کار {{ job.no|fa }}</div>
   <dl>
     <dt>تاریخ پذیرش</dt><dd>{{ job.date|jdate }} – {{ now|time:"H:i"|fa }}</dd>
     <dt>مشتری</dt><dd>{{ job.customer.full_name|default:"—" }}</dd>
@@ -27,8 +27,13 @@
     {% if job.motorcycle.plate %}<dt>پلاک</dt><dd><span class="ltr">{{ job.motorcycle.plate|fa }}</span></dd>{% endif %}
     {% if job.km %}<dt>کیلومتر</dt><dd>{{ job.km|money }}</dd>{% endif %}
     {% if job.technician %}<dt>تعمیرکار</dt><dd>{{ job.technician }}</dd>{% endif %}
+    {% if job.promised_date %}<dt>موعد تحویل</dt><dd>{{ job.promised_date|jdate }}</dd>{% endif %}
+    {% if job.estimate %}<dt>هزینه تقریبی</dt><dd>{{ job.estimate|money }} تومان</dd>{% endif %}
+    {% if paid %}<dt>بیعانه دریافتی</dt><dd>{{ paid|money }} تومان</dd>{% endif %}
   </dl>
   {% if job.complaint %}<div><span class="muted">شرح مشکل:</span> {{ job.complaint }}</div>{% endif %}
+  {% if job.items_received %}<div style="margin-top:.3rem"><span class="muted">وسایل تحویل‌گرفته:</span> {{ job.items_received|join:"، " }}</div>{% endif %}
+  {% if job.customer_note %}<div style="margin-top:.3rem"><span class="muted">توضیح:</span> {{ job.customer_note|linebreaksbr }}</div>{% endif %}
   {% if job.intake_checklist %}
   <div style="margin-top:.5rem"><span class="muted">وضعیت موقع تحویل گرفتن:</span>
     <div class="check-list" style="margin-top:.2rem">{% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}</div>

@@ -207,9 +207,10 @@ def experiment_report(today=None):
 def dashboard_stats(today=None):
     today = today or timezone.localdate()
     month_start = today - datetime.timedelta(days=30)
-    visits_30 = Visit.objects.filter(date__gte=month_start, status=Visit.STATUS_DELIVERED)
+    # بدهی قبلی (مثلاً انتقال از فینتی) فروش این ماه نیست
+    visits_30 = Visit.objects.filter(date__gte=month_start, status=Visit.STATUS_DELIVERED, opening=False)
     return {
-        "today_visits": Visit.objects.filter(date=today).exclude(status=Visit.STATUS_CANCELLED).count(),
+        "today_visits": Visit.objects.filter(date=today, opening=False).exclude(status=Visit.STATUS_CANCELLED).count(),
         "open_jobs": Visit.objects.filter(status__in=Visit.OPEN_STATUSES).count(),
         "ready_jobs": Visit.objects.filter(status=Visit.STATUS_READY).count(),
         "month_visits": visits_30.count(),
@@ -326,7 +327,7 @@ def monthly_report(start, end):
     from .models import JobLine, Payment, Technician
 
     visits = list(
-        Visit.objects.filter(status=Visit.STATUS_DELIVERED, date__gte=start, date__lte=end)
+        Visit.objects.filter(status=Visit.STATUS_DELIVERED, date__gte=start, date__lte=end, opening=False)
         .select_related("technician")
         .prefetch_related("lines")
     )
@@ -550,7 +551,7 @@ def search_all(q, limit=8):
     number = parse_int(q.lstrip("#"))
     jobs = []
     if number and q.lstrip("#").isdigit() and len(q.lstrip("#")) <= 6:
-        jobs = list(Visit.objects.filter(pk=number).select_related("motorcycle__customer"))
+        jobs = list(Visit.objects.filter(number=number).select_related("motorcycle__customer"))
     return {
         "customers": list(Customer.objects.filter(customer_q).distinct()[:limit]),
         "bikes": list(

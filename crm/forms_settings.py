@@ -1,4 +1,6 @@
 """فرم‌های بخش تنظیمات داخل برنامه (به‌جای پنل مدیریت جنگو)."""
+import re
+
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
@@ -33,14 +35,22 @@ class ShopInfoForm(forms.ModelForm):
         label="یا تا چند کیلومتر", required=False,
         help_text="هرکدام زودتر تمام شود. صفر یعنی محدودیت کیلومتر ندارد.",
     )
+    job_number_start = FlexibleIntegerField(
+        label="شماره اولین پذیرش", required=False,
+        help_text="اگر از برنامه دیگری آمده‌اید (مثلاً فینتی)، شماره کارهای تازه از این عدد ادامه پیدا می‌کند.",
+    )
 
     class Meta:
         model = ShopSettings
         fields = [
-            "name", "phone", "address", "card_number", "card_owner", "opening_cash", "opening_bank", "receipt_note",
-            "warranty_days", "warranty_km", "warranty_note",
+            "name", "phone", "address", "card_number", "card_owner", "bank_name", "iban", "opening_cash", "opening_bank",
+            "receipt_note", "warranty_days", "warranty_km", "warranty_note", "job_number_start", "intake_faults",
+            "intake_items",
         ]
-        widgets = {"receipt_note": forms.Textarea(attrs={"rows": 3}), "warranty_note": forms.Textarea(attrs={"rows": 2})}
+        widgets = {
+            "receipt_note": forms.Textarea(attrs={"rows": 3}), "warranty_note": forms.Textarea(attrs={"rows": 2}),
+            "intake_faults": forms.Textarea(attrs={"rows": 6}), "intake_items": forms.Textarea(attrs={"rows": 4}),
+        }
         help_texts = {
             "card_number": "روی فاکتور، لینک مشتری و پیامک بدهی نشان داده می‌شود.",
         }
@@ -62,6 +72,19 @@ class ShopInfoForm(forms.ModelForm):
 
     def clean_card_number(self):
         return to_en_digits(self.cleaned_data.get("card_number", "")).strip()
+
+    def clean_iban(self):
+        iban = re.sub(r"[\s\-]", "", to_en_digits(self.cleaned_data.get("iban", ""))).upper()
+        if iban and not iban.startswith("IR"):
+            iban = "IR" + iban
+        if iban and not re.fullmatch(r"IR\d{24}", iban):
+            raise forms.ValidationError("شماره شبا باید IR و ۲۴ رقم باشد.")
+        # چهار رقم چهار رقم، مثل روی کارت
+        return " ".join(iban[i:i + 4] for i in range(0, len(iban), 4))
+
+    def clean_job_number_start(self):
+        start = self.cleaned_data.get("job_number_start") or 1
+        return max(1, start)
 
 
 SMS_FIELDS = [

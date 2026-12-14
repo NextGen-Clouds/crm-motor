@@ -1,12 +1,12 @@
 {% extends "crm/base.html" %}
 {% load crm_tags %}
-{% block title %}کار #{{ job.pk|fa }}{% endblock %}
+{% block title %}کار #{{ job.no|fa }}{% endblock %}
 {% block content %}
 <div class="card">
   <div class="job-hero">
     <span class="avatar lg av-{{ customer.phone|avatar }}">{{ customer.full_name|default:"؟"|initial }}</span>
     <div class="grow">
-      <div class="crumb"><a href="{% url 'crm:jobs_board' %}">کارها</a>{% icon "chev-left" "sm" %}کار #{{ job.pk|fa }} · پذیرش {{ job.date|jdate }}</div>
+      <div class="crumb"><a href="{% url 'crm:jobs_board' %}">کارها</a>{% icon "chev-left" "sm" %}کار #{{ job.no|fa }} · پذیرش {{ job.date|jdate }}</div>
       <h1 style="margin:0"><a href="{% url 'crm:customer_detail' customer.pk %}" style="color:inherit">{{ customer.full_name|default:customer.phone|fa }}</a></h1>
       <div class="muted">{% icon "bike" "sm" %} {{ job.motorcycle|bike }}{% if job.km %} · کیلومتر {{ job.km|money }}{% endif %}{% if job.technician %} · تعمیرکار: {{ job.technician }}{% endif %}</div>
     </div>
@@ -21,12 +21,14 @@
         {% if code == "cancelled" %}onclick="return confirm('این کار لغو شود؟')"{% endif %}>{% icon code|status_icon %}{{ label }}</button>
     {% endfor %}
   </form>
+  {% if job.opening %}<p class="note" style="margin:.8rem 0 0">{% icon "history" "sm" %} این کارت <b>بدهی قبلی</b> مشتری است (از قبل از پیستون). در مانده و بدهکاران هست، ولی در فروش و سود ماه حساب نمی‌شود. پرداختش را مثل بقیه کارها ثبت کنید.</p>{% endif %}
+  {% if job.urgent or job.promised_date %}<p class="small" style="margin:.6rem 0 0">{% if job.urgent %}<span class="pill tag-urgent">فوری</span> {% endif %}{% if job.promised_date %}{% if job.is_late %}<span class="pill tag-late">{% icon "clock" %}دیر شده · موعد {{ job.promised_date|jdate }}</span>{% else %}<span class="muted">{% icon "clock" "sm" %} موعد تحویل: {{ job.promised_date|jdate }}</span>{% endif %}{% endif %}{% if job.estimate %} <span class="muted">· هزینه تقریبی {{ job.estimate|money }} تومان</span>{% endif %}</p>{% endif %}
   {% if job.warranty_of %}
     <div class="note {% if job.warranty_covered %}{% else %}warn{% endif %}" style="margin:.8rem 0 0">
       <div class="warranty-box">
         <span class="h-ico c-teal">{% icon "shield" %}</span>
         <div class="grow">
-          <div class="strong">برگشتی کار <a href="{% url 'crm:job_detail' job.warranty_of.pk %}">#{{ job.warranty_of.pk|fa }}</a> (تحویل {{ job.warranty_of.delivered_at|jdate }})</div>
+          <div class="strong">برگشتی کار <a href="{% url 'crm:job_detail' job.warranty_of.pk %}">#{{ job.warranty_of.no|fa }}</a> (تحویل {{ job.warranty_of.delivered_at|jdate }})</div>
           <div>{% if job.warranty_covered %}رایگان: مشتری بابت این کار پولی نمی‌دهد و پورسانت حساب نمی‌شود.{% else %}پولی: گارانتی شامل این کار نشد.{% endif %}</div>
         </div>
       </div>
@@ -43,7 +45,7 @@
     <div class="note warn no-print" style="margin:.8rem 0 0">
       <div class="warranty-box">
         <span class="h-ico c-teal">{% icon "shield" %}</span>
-        <div class="grow">این موتور هنوز در گارانتی <a href="{% url 'crm:job_detail' warranty_source.pk %}">کار #{{ warranty_source.pk|fa }}</a> است (تحویل {{ warranty_source.delivered_at|jdate }}).
+        <div class="grow">این موتور هنوز در گارانتی <a href="{% url 'crm:job_detail' warranty_source.pk %}">کار #{{ warranty_source.no|fa }}</a> است (تحویل {{ warranty_source.delivered_at|jdate }}).
           اگر برای ایراد همان تعمیر برگشته، برگشتی ثبت کنید تا رایگان حساب شود و در آمار کیفیت تعمیرکار بیاید.</div>
       </div>
       <form method="post" action="{% url 'crm:job_warranty' job.pk %}" class="inline-form">{% csrf_token %}
@@ -178,7 +180,7 @@
     {% if shop.warranty_note %}<p class="muted small" style="margin:.5rem 0 0">{{ shop.warranty_note|linebreaksbr }}</p>{% endif %}
     {% if job.comebacks.all %}
       <div class="muted" style="margin-top:.7rem">برگشتی‌ها:
-        {% for c in job.comebacks.all %}<a class="chip" href="{% url 'crm:job_detail' c.pk %}">کار #{{ c.pk|fa }} · {{ c.date|jdate }}{% if c.warranty_covered %} · رایگان{% endif %}</a>{% endfor %}
+        {% for c in job.comebacks.all %}<a class="chip" href="{% url 'crm:job_detail' c.pk %}">کار #{{ c.no|fa }} · {{ c.date|jdate }}{% if c.warranty_covered %} · رایگان{% endif %}</a>{% endfor %}
       </div>
     {% endif %}
     <details class="fold no-print" style="margin-top:.8rem">
@@ -243,10 +245,18 @@
         {% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}
       </div>
     {% endif %}
+    {% if job.items_received %}
+      <div class="muted" style="margin-bottom:.3rem">وسایل تحویل‌گرفته از مشتری:</div>
+      <div class="check-list" style="margin-bottom:.9rem">{% for c in job.items_received %}<span class="ok">✔ {{ c }}</span>{% endfor %}</div>
+    {% endif %}
     <form method="post" action="{% url 'crm:job_update' job.pk %}" class="form-grid">{% csrf_token %}
       <div class="field"><label for="id_complaint">مشکل از زبان مشتری</label>{{ edit_form.complaint }}</div>
-      <div class="field"><label for="id_notes">یادداشت تعمیرکار (عیب‌یابی)</label>{{ edit_form.notes }}</div>
+      <div class="field"><label for="id_notes">یادداشت تعمیرکار (عیب‌یابی) <span class="muted small">— به مشتری نشان داده نمی‌شود</span></label>{{ edit_form.notes }}</div>
+      <div class="field"><label for="id_customer_note">توضیح برای مشتری <span class="muted small">— روی رسید چاپ می‌شود</span></label>{{ edit_form.customer_note }}</div>
       <div class="form-grid two">
+        <div class="field"><label for="id_promised_date">موعد تحویل</label>{{ edit_form.promised_date }}{% for e in edit_form.promised_date.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+        <div class="field"><label for="id_estimate">هزینه تقریبی (تومان)</label>{{ edit_form.estimate }}</div>
+        <label class="check span-all">{{ edit_form.urgent }} فوری (بالای لیست کارها)</label>
         <div class="field"><label for="id_technician">تعمیرکار</label>{{ edit_form.technician }}</div>
         <div class="field"><label for="id_km">کیلومتر</label>{{ edit_form.km }}</div>
         <div class="field"><label for="id_discount">تخفیف (تومان)</label>{{ edit_form.discount }}</div>

@@ -96,7 +96,7 @@
       {% for j in open_jobs %}{% with c=j.motorcycle.customer %}
       <li class="clickable"><a class="row" href="{% url 'crm:job_detail' j.pk %}">
         <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
-        <div class="grow"><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div><div class="muted ellipsis">#{{ j.pk|fa }} · {{ j.motorcycle.title|default:"موتور" }}{% if j.technician %} · {{ j.technician }}{% endif %}</div></div>
+        <div class="grow"><div class="strong ellipsis">{{ c.full_name|default:c.phone|fa }}</div><div class="muted ellipsis">#{{ j.no|fa }} · {{ j.motorcycle.title|default:"موتور" }}{% if j.technician %} · {{ j.technician }}{% endif %}</div></div>
         <span class="pill c-{{ j.status|status_class }}">{% icon j.status|status_icon %}{{ j.get_status_display }}</span>
       </a></li>
       {% endwith %}{% endfor %}

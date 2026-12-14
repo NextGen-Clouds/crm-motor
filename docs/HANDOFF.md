@@ -144,6 +144,23 @@ tech company. Zero starting capital, very small team.
       nginx `*.pistonlabs.ir`, so panel-created shops work immediately. Unknown subdomains → 404 page; `app.` → /login.
     - Instagram is `piston.labs` (install.sh rewrites the old `pistonlabs` value in `.env`).
 
+15. **Finty comparison → intake upgrades + Finty import (Dec 2026).** The brother's current software is Finty
+    (fix.finty.ir, generic device-repair SaaS, ~5 USD/month). A local session listed its menus and export columns.
+    - Visit: `number` (unique, shown everywhere as `job.no`; continues from `ShopSettings.job_number_start`; existing
+      jobs got number = pk in migration 0010; retry on a simultaneous duplicate), `promised_date`, `estimate`, `urgent`,
+      `customer_note` (printed; `notes` stays internal), `items_received`, `status_log` (customer-page timeline,
+      appended in `set_status`), `opening` (old debt: in balance/debtors, excluded from monthly revenue and dashboard,
+      takes no number), `source` ("finty").
+    - Intake: fault chips (`ShopSettings.intake_faults`), items (`intake_items`), deposit → Payment "بیعانه پذیرش",
+      "ثبت و چاپ رسید". Board sorts urgent first, then by promised date; `is_late` excludes "ready".
+    - `crm/xlsx.py`: stdlib xlsx reader/writer. `crm/finty_import.py` + `settings/import/`: detects the 4 Finty exports
+      by header, preview = same import in a rolled-back transaction, parsed rows kept 1 h in cache keyed by host.
+      Rial → toman (÷10). Status map: نوبت بررسی→received, … ; «عدم پذیرش/غیر قابل تعمیر/ایرادی مشاهده نشد» →
+      ready (delivered if it has an exit date). Persian brand names map to the catalog (اس وای ام → SYM).
+    - Not done yet (group 2/3 from the comparison): Excel export of lists, separate parts/labor commission, invoice
+      add-ons and tax, customer statement link with "seen", online payment link, cheques, several bank accounts,
+      partner prices, SMS 2FA. Ask the brother which matter.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

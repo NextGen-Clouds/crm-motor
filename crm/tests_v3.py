@@ -1223,3 +1223,274 @@ class PlatformPanelTests(TestCase):
             self.assertTrue(User.objects.filter(username="boss").exists())
         self.assertIsNone(t.current())
         self.assertFalse(User.objects.filter(username="boss").exists())
+
+
+# ---------------------------------------------------------------------------
+# پذیرش کامل‌تر: شماره پذیرش، موعد تحویل، هزینه تقریبی، فوری، بیعانه، وسایل، تاریخچه وضعیت
+
+class IntakeUpgradeTests(Base):
+    def intake(self, **extra):
+        data = {
+            "phone": "09125556677", "motorcycle": "new", "bike_brand": "SYM", "bike_model": "NA 180",
+            "date": self.jtoday, "sms_consent": "on",
+        }
+        data.update(extra)
+        return self.client.post(reverse("crm:job_new"), data)
+
+    def test_job_numbers_continue_from_setting(self):
+        shop = ShopSettings.load()
+        shop.job_number_start = 500
+        shop.save()
+        first, second = self.job(), self.job()
+        self.assertEqual((first.number, second.number, first.no), (500, 501, 500))
+        # کار انتقالی از فینتی با شماره خودش؛ شماره بعدی بعد از بزرگ‌ترین شماره
+        Visit.objects.create(motorcycle=self.bike, date=self.today, number=900)
+        self.assertEqual(self.job().number, 901)
+        found = services.search_all("901")["jobs"]
+        self.assertEqual([v.number for v in found], [901])
+        # اگر هم‌زمان کسی همان شماره را گرفته باشد، شماره بعدی گرفته می‌شود
+        with mock.patch.object(Visit, "next_number", side_effect=[901, 902]):
+            self.assertEqual(self.job().number, 902)
+
+    def test_full_intake_with_deposit_and_print(self):
+        promised = jalali_str(self.today + datetime.timedelta(days=3))
+        resp = self.intake(
+            promised_date=promised, estimate="۱٬۵۰۰٬۰۰۰", urgent="on", items=["سوئیچ", "کلاه کاسکت"],
+            customer_note="قطعه با هماهنگی شما خریده می‌شود", complaint="روشن نمی‌شود",
+            deposit="۲۰۰٬۰۰۰", deposit_method="pos", then="print",
+        )
+        self.assertEqual(resp.status_code, 302, resp.context and resp.context["form"].errors)
+        visit = Visit.objects.get(motorcycle__customer__phone="09125556677")
+        self.assertRedirects(resp, reverse("crm:job_receipt", args=[visit.pk]), fetch_redirect_response=False)
+        self.assertEqual(visit.promised_date, self.today + datetime.timedelta(days=3))
+        self.assertEqual((visit.estimate, visit.urgent, visit.items_received), (1500000, True, ["سوئیچ", "کلاه کاسکت"]))
+        payment = visit.payments.get()
+        self.assertEqual((payment.amount, payment.method, payment.note), (200000, "pos", "بیعانه پذیرش"))
+        self.assertTrue(ActivityLog.objects.filter(area="money", text__contains="بیعانه", amount=200000).exists())
+        receipt = self.client.get(reverse("crm:job_receipt", args=[visit.pk])).content.decode()
+        for text in ("موعد تحویل", "۱٬۵۰۰٬۰۰۰", "بیعانه دریافتی", "۲۰۰٬۰۰۰", "کلاه کاسکت", "با هماهنگی شما"):
+            self.assertIn(text, receipt)
+        # بدون بیعانه و بدون چاپ: مستقیم کارت کار
+        resp = self.intake(phone="09125550000")
+        other = Visit.objects.get(motorcycle__customer__phone="09125550000")
+        self.assertRedirects(resp, reverse("crm:job_detail", args=[other.pk]), fetch_redirect_response=False)
+        self.assertFalse(other.payments.exists())
+
+    def test_internal_note_is_not_shown_to_customer(self):
+        visit = self.job()
+        visit.notes, visit.customer_note = "واشر سرسیلندر مشکوک", "تا پنجشنبه آماده است"
+        visit.save()
+        public = self.client.get(reverse("crm:public_job", args=[visit.token.hex])).content.decode()
+        receipt = self.client.get(reverse("crm:job_receipt", args=[visit.pk])).content.decode()
+        for page in (public, receipt):
+            self.assertIn("تا پنجشنبه آماده است", page)
+            self.assertNotIn("واشر سرسیلندر مشکوک", page)
+
+    def test_board_puts_urgent_and_late_jobs_first(self):
+        normal = self.job()
+        late = self.job()
+        late.promised_date = self.today - datetime.timedelta(days=1)
+        late.save()
+        urgent = self.job()
+        urgent.urgent = True
+        urgent.save()
+        page = self.client.get(reverse("crm:jobs_board")).content.decode()
+        order = [page.index(f"#{money(v.no)}") for v in (urgent, late, normal)]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("دیر شده", page)
+        self.assertTrue(late.is_late)
+        self.assertFalse(normal.is_late)
+        late.set_status(Visit.STATUS_READY)  # آماده تحویل دیگر «دیر» نیست
+        self.assertFalse(late.is_late)
+
+    def test_status_timeline_on_customer_page(self):
+        visit = self.job()
+        visit.set_status(Visit.STATUS_IN_PROGRESS)
+        visit.set_status(Visit.STATUS_IN_PROGRESS)  # تکراری ثبت نمی‌شود
+        visit.set_status(Visit.STATUS_READY)
+        visit.refresh_from_db()
+        self.assertEqual([t["code"] for t in visit.timeline], ["received", "progress", "ready"])
+        page = self.client.get(reverse("crm:public_job", args=[visit.token.hex]))
+        self.assertContains(page, "پیگیری وضعیت")
+        self.assertContains(page, "آماده تحویل است")
+
+    def test_opening_debt_counts_in_balance_not_in_sales(self):
+        before = services.monthly_report(self.today.replace(day=1), self.today)["revenue"]
+        opening = Visit.objects.create(motorcycle=self.bike, date=self.today, status=Visit.STATUS_DELIVERED,
+                                       opening=True, delivered_at=timezone.now(), warranty_days=0)
+        JobLine.objects.create(visit=opening, kind="other", description="بدهی قبلی", unit_price=680000)
+        opening.recalc()
+        self.assertEqual(self.customer.balance(), 680000)
+        self.assertIn(self.customer, [c for c, _ in services.debtors()])
+        self.assertEqual(services.monthly_report(self.today.replace(day=1), self.today)["revenue"], before)
+        self.assertEqual(services.dashboard_stats()["month_revenue"], 0)
+
+    def test_bank_details_and_intake_lists_in_settings(self):
+        resp = self.client.post(reverse("crm:settings_shop"), {
+            "name": "کویر موتور", "card_number": "۶۰۳۷۹۹۱۱۲۲۳۳۴۴۵۵", "iban": "ir12 3456 7890 1234 5678 9012 34",
+            "bank_name": "ملی", "warranty_days": "30", "warranty_km": "1000", "job_number_start": "38",
+            "intake_faults": "روشن نمی‌شود\nروغن‌ریزی\nروغن‌ریزی", "intake_items": "سوئیچ\nریموت",
+        })
+        self.assertRedirects(resp, reverse("crm:settings_shop"), fetch_redirect_response=False)
+        shop = ShopSettings.load()
+        self.assertEqual(shop.iban, "IR12 3456 7890 1234 5678 9012 34")
+        self.assertEqual((shop.job_number_start, shop.fault_list, shop.item_list),
+                         (38, ["روشن نمی‌شود", "روغن‌ریزی"], ["سوئیچ", "ریموت"]))
+        bad = self.client.post(reverse("crm:settings_shop"), {"name": "x", "iban": "IR12"})
+        self.assertEqual(bad.status_code, 200)
+        page = self.client.get(reverse("crm:job_new")).content.decode()
+        self.assertIn('data-fault="روغن‌ریزی"', page)
+        self.assertIn("ریموت", page)
+        visit = self.job()
+        self.assertEqual(visit.number, 38)
+        public = self.client.get(reverse("crm:public_job", args=[visit.token.hex]))
+        self.assertContains(public, "IR12 3456")
+
+
+# ---------------------------------------------------------------------------
+# انتقال از فینتی: فایل‌های نمونه با همان ستون‌های خروجی اکسل فینتی (اطلاعات ساختگی)
+
+FINTY_CUSTOMERS = [
+    ["عنوان", "نام طرف حساب", "گروههای کاربری", "نام شرکت / فروشگاه", "وضعیت", "شماره همراه", "شماره ثابت", "استان",
+     "آدرس", "پست الکترونیک", "کد ملی / شناسه", "کد پستی", "شماره اقتصادی"],
+    ["آقای", "وحید رضوانی", "مشتریان", "", "فعال", "09190000077", "", "", "", "", "", "", ""],
+    ["آقای", "مهدی رنجبر جهانی", "مشتریان", "", "فعال", "09120000058", "02155550000", "", "جوادیه", "", "", "", ""],
+    ["", "لوازم یدکی نمونه", "تامین کنندگان", "", "فعال", "09350000001", "", "", "", "", "", "", ""],
+    ["آقای", "بی‌شماره", "مشتریان", "", "فعال", "undefined", "", "", "", "", "", "", ""],
+]
+FINTY_JOBS = [
+    ["نام و نام خانوادگی", "شماره همراه", "ش پذیرش", "شماره قفسه", "تاریخ ورود", "ساعت ورود", "تاریخ خروج", "ساعت خروج",
+     "دستگاه", "برند", "مدل", "سریال", "نمایش در پنل", "موعد تقریبی تحویل", "وضعیت پذیرش", "وضعیت دستگاه",
+     "توضیحات تعمیرکار", "توضیحات برای مشتری"],
+    ["احمد بهرامی", "09190000097", "23", "", "1405/07/06", "20:11", "undefined", "undefined", "موتور سیکلت", "تی وی اس",
+     "آپاچی 180", "", "undefined", "-", "نوبت بررسی", "نامشخص", "تعمیرات انجین (موتور خاموش)", ""],
+    ["وحید رضوانی", "09190000077", "30", "4", "1405/07/30", "00:25", "1405/08/02", "18:40", "موتور سیکلت", "اس وای ام",
+     "NA 180", "123ب45", "امیر", "-", "تحویل شده", "تعمیر شد", "", "صدای زنجیر رفع شد"],
+    ["رضا نوری", "09100000006", "31", "", "1405/08/01", "10:00", "undefined", "undefined", "موتور سیکلت", "یاماها",
+     "MX-KING", "", "امیر", "1405/08/05", "نوبت بررسی", "عدم پذیرش تعمیر", "", ""],
+]
+FINTY_PARTS = [
+    ["گروه", "زیرگروه", "عنوان کالا", "موجودی کل", "موجودی اول دوره", "واحد اندازه گیری", "قیمت خرید اول دوره", "قیمت فروش",
+     "آخرین قیمت خرید", "آخرین قیمت دلاری", "تاریخ آخرین خرید", "آخرین قیمت فروش", "تاریخ آخرین فروش", "کد کالا"],
+    ["فیلتر روغن", "اصلی", "فیلتر روغن", "3", "4", "عدد", "3000000", "4500000", "3000000", "", "1405/09/22", "4500000",
+     "1405/09/22", ""],
+    ["لنت ها", "اصلی", "لنت عقب پالس", "1", "2", "عدد", "20000000", "25000000", "20000000", "", "1405/09/22", "25000000",
+     "1405/09/22", "LP-1"],
+]
+FINTY_DEBTS = [
+    ["نام طرف حساب", "شماره همراه", "بدهکار", "بستانکار", "مانده حساب"],
+    ["وحید رضوانی", "09190000077", "68000000", "0", "68000000"],
+    ["مهدی رنجبر جهانی", "09120000058", "25000000", "0", "25000000"],
+    ["لوازم یدکی نمونه", "09350000001", "0", "12000000", "-12000000"],
+    ["", "", "93000000", "12000000", "81000000"],
+]
+
+
+def xlsx_file(name, rows):
+    from .xlsx import write_rows
+
+    return SimpleUploadedFile(name, write_rows(rows),
+                              content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+class FintyImportTests(Base):
+    def finty_files(self):
+        return [xlsx_file("a.xlsx", FINTY_CUSTOMERS), xlsx_file("b.xlsx", FINTY_JOBS),
+                xlsx_file("c.xlsx", FINTY_PARTS), xlsx_file("d.xlsx", FINTY_DEBTS)]
+
+    def preview(self):
+        resp = self.client.post(reverse("crm:settings_import"), {"files": self.finty_files()})
+        self.assertEqual(resp.status_code, 200)
+        return resp
+
+    def test_reader_handles_shared_strings_and_numbers(self):
+        import io
+        import zipfile
+
+        from .xlsx import read_rows
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("xl/sharedStrings.xml", '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                        "<si><t>نام</t></si><si><r><t>موبا</t></r><r><t>یل</t></r></si><si><t>0912</t></si></sst>")
+            zf.writestr("xl/worksheets/sheet1.xml",
+                        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row>'
+                        '<row r="2"><c r="A2"><v>3000000.0</v></c><c r="C2" t="s"><v>2</v></c></row>'
+                        "</sheetData></worksheet>")
+        self.assertEqual(read_rows(buf), [["نام", "", "موبایل"], ["3000000", "", "0912"]])
+
+    def test_preview_saves_nothing_then_confirm_imports_everything(self):
+        resp = self.preview()
+        preview = resp.context["preview"]["counts"]
+        self.assertEqual(len(resp.context["files_info"]), 4)
+        self.assertEqual(preview["jobs_new"], 3)
+        self.assertFalse(Customer.objects.filter(phone="09190000077").exists())  # فقط پیش‌نمایش
+        resp = self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": resp.context["token"]})
+        counts = resp.context["result"]["counts"]
+        self.assertEqual(counts, dict(counts, customers_new=4, suppliers_new=1, jobs_new=3, parts_new=2, debts_new=2,
+                                      debt_total=9300000, technicians_new=1))
+        # مشتری‌ها و فروشنده
+        vahid = Customer.objects.get(phone="09190000077")
+        self.assertEqual((vahid.first_name, vahid.last_name), ("وحید", "رضوانی"))
+        self.assertIn("02155550000", Customer.objects.get(phone="09120000058").notes)
+        self.assertTrue(Supplier.objects.filter(name="لوازم یدکی نمونه").exists())
+        self.assertFalse(Customer.objects.filter(phone="09350000001").exists())
+        # کارها، موتورها و وضعیت‌ها
+        waiting = Visit.objects.get(number=23)
+        self.assertEqual((waiting.status, waiting.motorcycle.brand, waiting.motorcycle.model), ("received", "TVS", "آپاچی 180"))
+        self.assertEqual(waiting.notes, "تعمیرات انجین (موتور خاموش)")
+        self.assertIsNone(waiting.technician)
+        done = Visit.objects.get(number=30)
+        self.assertEqual((done.status, done.motorcycle.brand, done.motorcycle.plate), ("delivered", "SYM", "123ب45"))
+        self.assertEqual(timezone.localtime(done.delivered_at).strftime("%H:%M"), "18:40")
+        self.assertEqual((done.technician.name, done.customer_note), ("امیر", "صدای زنجیر رفع شد"))
+        self.assertIn("قفسه: 4", done.notes)
+        refused = Visit.objects.get(number=31)
+        self.assertEqual(refused.status, "ready")  # تعمیر نشد ولی هنوز در تعمیرگاه است
+        self.assertIsNotNone(refused.promised_date)
+        self.assertEqual([t["code"] for t in done.timeline], ["received", "delivered"])
+        # قطعه‌ها: ریال → تومان و موجودی
+        pad = services.parts_with_stock().get(name="لنت عقب پالس")
+        self.assertEqual((pad.buy_price, pad.sell_price, pad.code, pad.stock), (2000000, 2500000, "LP-1", 1))
+        # بدهی قبلی: در مانده و بدهکاران، ولی نه در فروش ماه
+        self.assertEqual(vahid.balance(), 6800000)
+        self.assertEqual(services.dashboard_stats()["month_revenue"], 0)
+        self.assertTrue(any("بستانکار" in w for w in resp.context["result"]["warnings"]))
+        self.assertTrue(ActivityLog.objects.filter(text__startswith="انتقال از فینتی").exists())
+        # کار بعدی از بعد از بزرگ‌ترین شماره ادامه می‌دهد
+        self.assertEqual(self.job().number, 32)
+
+    def test_importing_twice_adds_nothing(self):
+        resp = self.preview()
+        self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": resp.context["token"]})
+        totals = (Customer.objects.count(), Visit.objects.count(), Part.objects.count(), Motorcycle.objects.count())
+        again = self.preview().context["preview"]["counts"]
+        self.assertEqual(again.get("jobs_new", 0) + again.get("customers_new", 0) + again.get("debts_new", 0), 0)
+        self.assertEqual(again["jobs_existing"], 3)
+        resp = self.preview()
+        self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": resp.context["token"]})
+        self.assertEqual(totals, (Customer.objects.count(), Visit.objects.count(), Part.objects.count(),
+                                  Motorcycle.objects.count()))
+
+    def test_number_taken_by_a_piston_job_gets_a_new_number(self):
+        own = self.job()
+        Visit.objects.filter(pk=own.pk).update(number=23)
+        resp = self.preview()
+        self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": resp.context["token"]})
+        moved = Visit.objects.get(source="finty", motorcycle__customer__phone="09190000097")
+        self.assertNotEqual(moved.number, 23)
+        self.assertIn("شماره پذیرش در فینتی: 23", moved.notes)
+        self.assertEqual(Visit.objects.get(number=23).pk, own.pk)
+
+    def test_bad_files_and_access(self):
+        resp = self.client.post(reverse("crm:settings_import"), {"files": [
+            SimpleUploadedFile("x.xlsx", b"not a zip"), xlsx_file("y.xlsx", [["ستون", "دیگر"], ["1", "2"]]),
+        ]})
+        self.assertEqual(len(resp.context["errors"]), 2)
+        self.assertNotIn("token", resp.context)
+        expired = self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": "abc123"})
+        self.assertRedirects(expired, reverse("crm:settings_import"), fetch_redirect_response=False)
+        worker = User.objects.create_user("worker", password="pass-12345")
+        self.client.force_login(worker)
+        self.assertNotEqual(self.client.get(reverse("crm:settings_import")).status_code, 200)

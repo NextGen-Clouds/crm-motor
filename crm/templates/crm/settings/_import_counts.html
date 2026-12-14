@@ -1,0 +1,16 @@
+{% load crm_tags %}{% with c=r.counts %}
+<div class="tiles three">
+  <div class="tile"><div class="label">مشتری تازه</div><div class="value">{{ c.customers_new|default:0|fa }}</div>{% if c.customers_existing %}<div class="hint">{{ c.customers_existing|fa }} نفر از قبل بودند</div>{% endif %}</div>
+  <div class="tile"><div class="label">کار (پذیرش)</div><div class="value">{{ c.jobs_new|default:0|fa }}</div><div class="hint">{{ c.bikes_new|default:0|fa }} موتور تازه{% if c.jobs_existing %} · {{ c.jobs_existing|fa }} از قبل{% endif %}</div></div>
+  <div class="tile"><div class="label">قطعه</div><div class="value">{{ c.parts_new|default:0|fa }}</div>{% if c.parts_existing %}<div class="hint">{{ c.parts_existing|fa }} از قبل بودند</div>{% endif %}</div>
+  <div class="tile"><div class="label">بدهی قبلی</div><div class="value">{{ c.debts_new|default:0|fa }} <small>مشتری</small></div><div class="hint">جمع {{ c.debt_total|default:0|money }} تومان</div></div>
+  <div class="tile"><div class="label">فروشنده</div><div class="value">{{ c.suppliers_new|default:0|fa }}</div></div>
+  <div class="tile"><div class="label">تعمیرکار</div><div class="value">{{ c.technicians_new|default:0|fa }}</div></div>
+</div>
+{% if r.warnings %}
+<details class="note warn" style="margin-top:.6rem"{% if r.warnings|length < 6 %} open{% endif %}>
+  <summary>{{ c.warnings|fa }} مورد وارد نشد یا نیاز به بررسی دارد</summary>
+  <ul style="margin:.5rem 0 0;padding-inline-start:1.2rem">{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endwith %}

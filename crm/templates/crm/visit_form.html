@@ -78,7 +78,9 @@
   {% if not quick %}
   <div class="card">
     <div class="section-title"><span class="step">۳</span>مشکل و کار درخواستی</div>
-    <div class="field"><label for="id_complaint">{{ form.complaint.label }}</label>{{ form.complaint }}</div>
+    <div class="field"><label for="id_complaint">{{ form.complaint.label }}</label>
+      {% if faults %}<div class="chips fault-chips">{% for f in faults %}<button type="button" class="chip" data-fault="{{ f }}">{% icon "plus" "sm" %}{{ f }}</button>{% endfor %}</div>{% endif %}
+      {{ form.complaint }}</div>
     <div class="section-title" style="margin-top:1rem">{{ form.services.label }}</div>
     <div class="service-grid">
       {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
@@ -92,10 +94,40 @@
     <div class="service-grid checks">
       {% for cb in form.checklist %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
+    {% if form.items.field.choices %}
+    <div class="section-title" style="margin-top:1rem">{{ form.items.label }}</div>
+    <div class="service-grid checks">
+      {% for cb in form.items %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
+    </div>
+    {% endif %}
     <p class="muted" style="margin:.6rem 0 0">بعد از ثبت، می‌توانید از بدنه عکس بگیرید و رسید پذیرش با QR چاپ کنید.</p>
     <div class="field" style="margin-top:.9rem;max-width:260px">
       <label for="id_date">{{ form.date.label }}</label>{{ form.date }}
       {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="section-title"><span class="step">۵</span>تحویل، هزینه و بیعانه</div>
+    <div class="form-grid two">
+      <div class="field {% if form.promised_date.errors %}has-error{% endif %}">
+        <label for="id_promised_date">{{ form.promised_date.label }}</label>{{ form.promised_date }}
+        <div class="help">خالی بماند اگر معلوم نیست. کار دیرشده در لیست قرمز می‌شود.</div>
+        {% for e in form.promised_date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="field {% if form.estimate.errors %}has-error{% endif %}">
+        <label for="id_estimate">{{ form.estimate.label }}</label>{{ form.estimate }}
+        {% for e in form.estimate.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="field span-all"><label for="id_customer_note">{{ form.customer_note.label }}</label>{{ form.customer_note }}</div>
+      <label class="check span-all">{{ form.urgent }} {{ form.urgent.label }}</label>
+      <div class="field {% if form.deposit.errors %}has-error{% endif %}">
+        <label for="id_deposit">{{ form.deposit.label }}</label>{{ form.deposit }}
+        <div class="help">اگر پیش‌پرداخت گرفتید، همین‌جا ثبت می‌شود و در صندوق می‌آید.</div>
+        {% for e in form.deposit.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+      </div>
+      <div class="field"><label>{{ form.deposit_method.label }}</label>
+        <div class="segmented">{% for v, label in form.fields.deposit_method.choices %}<label><input type="radio" name="deposit_method" value="{{ v }}" {% if form.deposit_method.value == v or not form.deposit_method.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      </div>
     </div>
   </div>
   {% else %}
@@ -131,13 +163,29 @@
     </div>
   </div>
 
-  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}{% if quick %}ذخیره سرویس{% else %}ثبت پذیرش و رفتن به کارت کار{% endif %}</button></div>
+  <div class="sticky-submit">
+    {% if quick %}<button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره سرویس</button>
+    {% else %}<div class="submit-pair">
+      <button class="btn primary lg" type="submit">{% icon "check" %}ثبت پذیرش</button>
+      <button class="btn secondary lg" type="submit" name="then" value="print">{% icon "printer" %}ثبت و چاپ رسید</button>
+    </div>{% endif %}
+  </div>
 </form>
 {% endblock %}
 
 {% block scripts %}
 {{ catalog|json_script:"bike-catalog" }}
 <script>
+// ایرادهای آماده: با یک ضربه به «مشکل از زبان مشتری» اضافه می‌شود
+document.querySelectorAll("[data-fault]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const box = document.getElementById("id_complaint");
+    const text = chip.dataset.fault;
+    if (!box || box.value.includes(text)) return;
+    box.value = box.value.trim() ? box.value.trim() + "، " + text : text;
+    chip.classList.add("on");
+  });
+});
 /* جستجوی هوشمند برند و مدل: «کلیک ۱۶۰»، «S2»، «پالس ان اس» … */
 (function () {
   const catalog = JSON.parse(document.getElementById("bike-catalog").textContent);

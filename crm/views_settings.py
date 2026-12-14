@@ -64,6 +64,8 @@ def settings_home(request):
          "sub": f"{ExpenseCategory.objects.filter(is_active=True).count()} دسته", "warn": ""},
         {"url": "crm:settings_backup", "icon": "arrow-down", "c": "slate", "title": "پشتیبان (بکاپ)",
          "sub": "دانلود نسخه کامل اطلاعات", "warn": ""},
+        {"url": "crm:settings_import", "icon": "swap", "c": "blue", "title": "انتقال از فینتی",
+         "sub": "مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها از فایل اکسل", "warn": ""},
     ]
     return render(request, "crm/settings/home.html", {
         "cards": cards, "checklist": services.setup_checklist(), "app_version": app_version(),
@@ -268,3 +270,71 @@ def customer_edit(request, pk):
     return render(request, "crm/customer_edit.html", {
         "customer": customer, "form": form, "bikes": bikes, "catalog": services.bike_catalog(),
     })
+
+
+# ---------------------------------------------------------------------------
+# انتقال از فینتی (crm/finty_import.py)
+
+IMPORT_MAX_FILES = 6
+IMPORT_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _import_key(request, token):
+    # برای هر تعمیرگاه جدا (آدرس در کلید)، و فقط یک ساعت
+    return f"finty-import:{request.get_host()}:{token}"
+
+
+@owner_required
+def settings_import(request):
+    import secrets as _secrets
+
+    from django.core.cache import cache
+
+    from . import finty_import
+    from .xlsx import XlsxError
+
+    if tenancy.current() == tenancy.DEMO and request.method == "POST":
+        messages.info(request, "در نسخه دمو انتقال اطلاعات بسته است.")
+        return redirect("crm:settings_import")
+    ctx = {"labels": finty_import.KIND_LABELS}
+    if request.method == "POST" and request.POST.get("step") == "confirm":
+        token = request.POST.get("token", "")
+        datasets = cache.get(_import_key(request, token)) if token.isalnum() else None
+        if not datasets:
+            messages.error(request, "مهلت تأیید تمام شد. فایل‌ها را دوباره انتخاب کنید.")
+            return redirect("crm:settings_import")
+        result = finty_import.run_import(datasets)
+        cache.delete(_import_key(request, token))
+        c = result["counts"]
+        activity.record(
+            request, activity.SETTINGS,
+            f"انتقال از فینتی: {c.get('customers_new', 0)} مشتری، {c.get('jobs_new', 0)} کار، "
+            f"{c.get('parts_new', 0)} قطعه، {c.get('debts_new', 0)} بدهی",
+            amount=c.get("debt_total") or None, sensitive=True,
+        )
+        return render(request, "crm/settings/import.html", dict(ctx, result=result, done=True))
+    if request.method == "POST":
+        files = request.FILES.getlist("files")[:IMPORT_MAX_FILES]
+        datasets, files_info, errors = {}, [], []
+        for f in files:
+            if f.size > IMPORT_MAX_BYTES:
+                errors.append(f"«{f.name}» بزرگ‌تر از ۵ مگابایت است.")
+                continue
+            try:
+                kind, rows = finty_import.parse_file(f)
+            except XlsxError as exc:
+                errors.append(f"«{f.name}»: {exc}")
+                continue
+            if kind is None:
+                errors.append(f"«{f.name}» شبیه هیچ‌کدام از خروجی‌های فینتی نیست (ستون‌هایش شناخته نشد).")
+                continue
+            datasets.setdefault(kind, []).append(rows)
+            files_info.append({"name": f.name, "kind": finty_import.KIND_LABELS[kind], "rows": len(rows)})
+        if not files:
+            errors.append("هیچ فایلی انتخاب نشد.")
+        ctx.update(errors=errors, files_info=files_info)
+        if datasets:
+            token = _secrets.token_hex(12)
+            cache.set(_import_key(request, token), datasets, 3600)
+            ctx.update(token=token, preview=finty_import.run_import(datasets, dry_run=True))
+    return render(request, "crm/settings/import.html", ctx)

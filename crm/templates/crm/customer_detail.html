@@ -46,7 +46,7 @@
           <div class="grow"><span class="strong">{{ v.date|jdate }}</span> <span class="pill c-{{ v.status|status_class }}">{{ v.get_status_display }}</span>{% if v.warranty_of_id %} <span class="pill c-teal">{% icon "shield" %}برگشتی{% if v.warranty_covered %} · رایگان{% endif %}</span>{% endif %}</div>
           <div class="strong">{% if v.total_price %}{{ v.total_price|money }} <span class="muted">ت</span>{% endif %}</div>
         </a>
-        <div class="muted">#{{ v.pk|fa }} · {{ v.motorcycle|bike }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
+        <div class="muted">{% if v.opening %}بدهی قبلی{% else %}#{{ v.no|fa }}{% endif %} · {{ v.motorcycle|bike }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
         <div class="chips">{% for l in v.lines.all %}<span class="chip">{{ l.description }}</span>{% endfor %}</div>
         {% if v.complaint %}<div class="muted" style="margin-top:.3rem">{{ v.complaint }}</div>{% endif %}
       </li>

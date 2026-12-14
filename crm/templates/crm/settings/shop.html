@@ -16,6 +16,8 @@
       <div class="form-grid">
         {% include "crm/settings/_field.html" with field=form.card_number %}
         {% include "crm/settings/_field.html" with field=form.card_owner %}
+        {% include "crm/settings/_field.html" with field=form.bank_name %}
+        {% include "crm/settings/_field.html" with field=form.iban %}
       </div>
     </div>
     <div class="card">
@@ -29,6 +31,14 @@
     <div class="card">
       <div class="section-title">{% icon "receipt" "sm" %}رسید پذیرش</div>
       {% include "crm/settings/_field.html" with field=form.receipt_note %}
+      {% include "crm/settings/_field.html" with field=form.job_number_start %}
+    </div>
+    <div class="card">
+      <div class="section-title">{% icon "list" "sm" %}فرم پذیرش</div>
+      <div class="form-grid">
+        {% include "crm/settings/_field.html" with field=form.intake_faults %}
+        {% include "crm/settings/_field.html" with field=form.intake_items %}
+      </div>
     </div>
     <div class="card">
       <div class="section-title">{% icon "shield" "sm" %}گارانتی تعمیر</div>

@@ -20,7 +20,7 @@ NAV = {
     "settings": "settings", "settings_shop": "settings", "settings_sms": "settings", "settings_services": "settings",
     "settings_technicians": "settings", "settings_expense_categories": "settings", "settings_bikes": "settings",
     "settings_bike_brand": "settings", "settings_users": "settings", "settings_password": "settings",
-    "settings_backup": "settings",
+    "settings_backup": "settings", "settings_import": "settings",
     "cash_close": "money", "activity": "activity",
 }
 

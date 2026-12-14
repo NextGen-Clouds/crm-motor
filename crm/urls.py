@@ -80,5 +80,6 @@ urlpatterns = [
     path("settings/users/<int:pk>/", views_settings.settings_user_action, name="settings_user_action"),
     path("settings/password/", views_settings.settings_password, name="settings_password"),
     path("settings/backup/", views_settings.settings_backup, name="settings_backup"),
+    path("settings/import/", views_settings.settings_import, name="settings_import"),
     path("customers/<int:pk>/edit/", views_settings.customer_edit, name="customer_edit"),
 ]

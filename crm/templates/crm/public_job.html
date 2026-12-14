@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0f172a">
-  <title>{{ shop.name }} – کار #{{ job.pk|fa }}</title>
+  <title>{{ shop.name }} – کار #{{ job.no|fa }}</title>
   <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
@@ -24,7 +24,7 @@
         <div class="strong">{{ job.customer.full_name|default:"مشتری گرامی" }}</div>
         <div class="muted">{{ job.motorcycle|bike }}</div>
       </div>
-      <div class="end muted">کار #{{ job.pk|fa }}<br>{{ job.date|jdate }}</div>
+      <div class="end muted">کار #{{ job.no|fa }}<br>{{ job.date|jdate }}</div>
     </div>
     {% if job.status == "cancelled" %}
       <p class="pill c-gray" style="margin-top:.7rem">این کار لغو شده است.</p>
@@ -32,11 +32,28 @@
       <div class="steps no-print" style="margin-top:1rem">{% for label, done in steps %}<div class="st {% if done %}done{% endif %}"><span class="circle">{% if done %}{% icon "check" "sm" %}{% else %}{{ forloop.counter|fa }}{% endif %}</span>{{ label }}</div>{% endfor %}</div>
       {% if job.status == "parts" %}<p class="note" style="margin:.8rem 0 0">در انتظار رسیدن قطعه هستیم.</p>{% endif %}
       {% if job.status == "ready" %}<p class="note" style="margin:.8rem 0 0;background:var(--green-50);border-color:var(--green-100);color:#065f46">موتور شما آماده تحویل است. 🎉</p>{% endif %}
+      {% if job.promised_date and job.is_open %}<p class="muted" style="margin:.7rem 0 0">{% icon "clock" "sm" %} موعد تقریبی تحویل: {{ job.promised_date|jdate }}</p>{% endif %}
     {% endif %}
   </div>
 
-  {% if job.complaint %}
-  <div class="card"><div class="muted">مشکل اعلام‌شده:</div>{{ job.complaint|linebreaksbr }}</div>
+  {% with tl=job.timeline %}{% if tl %}
+  <div class="card">
+    <h2 style="margin-bottom:.7rem">پیگیری وضعیت</h2>
+    <ul class="timeline">
+      {% for t in tl reversed %}<li class="{% if forloop.first %}now{% endif %}">
+        <div class="t-head"><span>{{ t.label }}</span><time>{{ t.at|jdate }} · {{ t.at|time:"H:i"|fa }}</time></div>
+        {% if t.message %}<p>{{ t.message }}</p>{% endif %}
+      </li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}{% endwith %}
+
+  {% if job.complaint or job.customer_note or job.items_received %}
+  <div class="card">
+    {% if job.complaint %}<div class="muted">مشکل اعلام‌شده:</div>{{ job.complaint|linebreaksbr }}{% endif %}
+    {% if job.items_received %}<div class="muted" style="margin-top:.5rem">وسایل تحویل‌گرفته:</div>{{ job.items_received|join:"، " }}{% endif %}
+    {% if job.customer_note %}<div class="muted" style="margin-top:.5rem">توضیح تعمیرگاه:</div>{{ job.customer_note|linebreaksbr }}{% endif %}
+  </div>
   {% endif %}
 
   <div class="card">
@@ -73,7 +90,7 @@
       <span class="h-ico c-teal">{% icon "shield" %}</span>
       <div class="grow">
         {% if job.warranty_of %}
-          <div class="strong">{% if job.warranty_covered %}این کار در گارانتی تعمیر قبلی و رایگان انجام می‌شود.{% else %}این کار مربوط به تعمیر قبلی (کار #{{ job.warranty_of.pk|fa }}) است.{% endif %}</div>
+          <div class="strong">{% if job.warranty_covered %}این کار در گارانتی تعمیر قبلی و رایگان انجام می‌شود.{% else %}این کار مربوط به تعمیر قبلی (کار #{{ job.warranty_of.no|fa }}) است.{% endif %}</div>
         {% else %}
           <div class="strong">گارانتی تعمیر: تا {{ warranty.until|jdate }}{% if warranty.km_until %} یا {{ warranty.km_until|money }} کیلومتر، هرکدام زودتر{% endif %}</div>
           <div class="muted small">اگر در این مدت ایراد همین تعمیر برگشت، با تعمیرگاه تماس بگیرید.</div>
@@ -98,10 +115,11 @@
   </div>
   {% endif %}
 
-  {% if shop.card_number and job.balance > 0 %}
+  {% if job.balance > 0 and shop.card_number or job.balance > 0 and shop.iban %}
   <div class="pay-card">
-    <div class="muted" style="color:#94a3b8">پرداخت کارت‌به‌کارت</div>
-    <div class="no" dir="ltr">{{ shop.card_number|fa }}</div>
+    <div class="muted" style="color:#94a3b8">پرداخت {% if shop.card_number %}کارت‌به‌کارت{% else %}به حساب{% endif %}{% if shop.bank_name %} · بانک {{ shop.bank_name }}{% endif %}</div>
+    {% if shop.card_number %}<div class="no" dir="ltr">{{ shop.card_number|fa }}</div>{% endif %}
+    {% if shop.iban %}<div dir="ltr" style="font-size:.9rem;margin-top:.2rem">{{ shop.iban }}</div>{% endif %}
     {% if shop.card_owner %}<div>به نام {{ shop.card_owner }}</div>{% endif %}
   </div>
   {% endif %}

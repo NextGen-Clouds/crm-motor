@@ -112,7 +112,7 @@ def job_receipt(request, pk):
     link = request.build_absolute_uri(reverse("crm:public_job", args=[visit.token.hex]))
     return render(request, "crm/receipt.html", {
         "job": visit, "shop": ShopSettings.load(), "qr": qr_svg(link), "link": link,
-        "checklist_all": INTAKE_CHECKLIST, "now": timezone.localtime(),
+        "checklist_all": INTAKE_CHECKLIST, "now": timezone.localtime(), "paid": visit.paid,
     })
 
 
