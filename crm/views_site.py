@@ -1,0 +1,58 @@
+"""صفحه معرفی پیستون: امکانات، آموزش، تعرفه، سؤال‌ها و تماس."""
+from django.conf import settings
+from django.http import Http404, HttpResponse
+from django.shortcuts import redirect, render
+
+FEATURES = [
+    ("wrench", "کارت کار دیجیتال", "پذیرش موتور با جستجوی هوشمند مدل، چک‌لیست، عکس قبل و بعد تعمیر و رسید QR."),
+    ("bell", "پیامک یادآوری سرویس", "سرویس بعدی از روی کیلومتر و روزهای سواری حساب می‌شه و سر وقت به مشتری پیامک می‌ره."),
+    ("box", "انبار و فروش قطعه", "موجودی با هر کار و فروش کم می‌شه، قطعه رو به اتمام هشدار می‌ده، فاکتور خرید با عکس."),
+    ("wallet", "صندوق و سود ماهانه", "بستن صندوق آخر شب با کسری و اضافه، هزینه‌ها، پورسانت تعمیرکار و سود و زیان."),
+    ("history", "چه کسی چه کرد", "هر پرداخت، تخفیف و حذف با اسم کاربر ثبت می‌شه؛ کار حساس شاگرد قرمز می‌شه."),
+    ("shield", "گارانتی و برگشتی", "گارانتی هر تعمیر با تاریخ و کیلومتر؛ برگشتی رایگان و آمار کیفیت هر تعمیرکار."),
+]
+
+LESSONS = [
+    ("3-1-paziresh", "پذیرش موتور در ۳۰ ثانیه"),
+    ("3-2-bastan", "بستن صندوق آخر شب"),
+    ("3-3-garanti", "ثبت برگشتی گارانتی"),
+]
+
+FAQ = [
+    ("باید چیزی نصب کنم؟", "نه. پیستون روی مرورگر گوشی و کامپیوتر باز می‌شه. اگه بخواید، مثل یک برنامه به صفحه اصلی گوشی اضافه می‌شه."),
+    ("شاگردها حساب‌ها رو می‌بینن؟", "نه. شاگرد کار روزانه رو انجام می‌ده (پذیرش، کارت کار، فروش قطعه)، ولی صندوق، سود، قیمت خرید و هزینه‌ها فقط برای مدیره."),
+    ("پیامک‌ها چطور فرستاده می‌شن؟", "با پنل پیامک خودتون خودکار، یا بدون پنل با یک دکمه از گوشی خودتون."),
+    ("اطلاعاتم امنه؟", "هر تعمیرگاه اطلاعات جدای خودش رو داره و با یک دکمه می‌تونید نسخه کامل پشتیبان دانلود کنید."),
+    ("قبل از خرید می‌شه امتحانش کرد؟", "بله. دموی رایگان روی گوشی خودتون؛ فقط پیام بدید."),
+]
+
+
+def _contact():
+    c = settings.SITE_CONTACT
+    return {
+        "whatsapp": f"https://wa.me/{c['whatsapp'].lstrip('+')}" if c.get("whatsapp") else "",
+        "instagram": f"https://instagram.com/{c['instagram'].lstrip('@')}" if c.get("instagram") else "",
+        "instagram_id": c.get("instagram", "").lstrip("@"),
+        "phone": c.get("phone", ""),
+        "email": c.get("email", ""),
+    }
+
+
+def home(request):
+    contact = _contact()
+    return render(request, "site/index.html", {
+        "features": FEATURES, "lessons": LESSONS, "faq": FAQ, "contact": contact,
+        "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email")),
+        "app_url": settings.APP_URL,
+        "canonical": request.build_absolute_uri("/"),
+    })
+
+
+def robots(request):
+    return HttpResponse("User-agent: *\nAllow: /\n", content_type="text/plain")
+
+
+def to_app(request):
+    if not settings.APP_URL:
+        raise Http404
+    return redirect(settings.APP_URL + request.get_full_path())

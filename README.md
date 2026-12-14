@@ -168,6 +168,25 @@ sudo apt-get update && sudo apt-get install -y git && rm -rf /tmp/piston \
 - **به‌روزرسانی دستی:** `sudo bash /srv/motor-crm/app/deploy/install.sh` (همان تنظیمات قبلی را یادش هست).
 - اگر سرور به pypi.org وصل نشد: `sudo PIP_INDEX_URL=https://<mirror>/simple bash ...`
 
+### دامنه و سایت معرفی (pistonlabs.ir)
+
+خود برنامه روی `app.pistonlabs.ir` است و صفحه معرفی پیستون روی `pistonlabs.ir`، هر دو روی همین سرور.
+
+1. در پنل DNS دامنه، سه رکورد **A** به IP سرور بسازید: `@` (خود pistonlabs.ir)، `www` و `app`.
+2. چند دقیقه (گاهی چند ساعت) صبر کنید تا DNS برسد، بعد روی سرور:
+
+```bash
+sudo SITE_DOMAIN=pistonlabs.ir SITE_INSTAGRAM=pistonlabs SITE_WHATSAPP=98912xxxxxxx \
+  bash /srv/motor-crm/app/deploy/install.sh app.pistonlabs.ir claude/v3-accounting-inventory-redesign
+```
+
+- برای هر سه آدرس گواهی HTTPS گرفته می‌شود.
+- لینک‌های قدیمی با IP سرور (مثلاً در پیامک‌هایی که قبلاً رفته) خودکار به `app.pistonlabs.ir` می‌روند.
+- راه‌های تماس سایت معرفی (`SITE_WHATSAPP` با کد ۹۸ و بدون صفر، `SITE_INSTAGRAM`، `SITE_PHONE`، `SITE_EMAIL`)
+  در `.env` سرور ذخیره می‌شوند، نه در کد. برای عوض کردن، همین دستور را با مقدار تازه بزنید.
+- این تنظیمات ذخیره می‌شوند؛ به‌روزرسانی خودکار بعدی هم همین‌ها را نگه می‌دارد، حتی اگر DNS لحظه‌ای قطع باشد.
+- متن صفحه معرفی: `crm/templates/site/index.html` و `crm/views_site.py`.
+
 اسکریپت همان مراحل پایین را خودکار انجام می‌دهد. مراحل دستی فقط برای مرجع است.
 
 ## نصب دستی روی سرور (مرجع)

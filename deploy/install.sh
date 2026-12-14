@@ -32,15 +32,26 @@ as_crm() { runuser -u crm -- env HOME="$ROOT" "$@"; }
 cd /
 
 # تنظیمات اجرای قبلی (برای به‌روزرسانی بدون آرگومان)
-HOST="" BRANCH="" CONF_AUTO_UPDATE=""
+HOST="" BRANCH="" CONF_AUTO_UPDATE="" CONF_HOSTS="" CONF_SITE_HOSTS="" CONF_SITE_DOMAIN=""
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
+# اجرای دستی (با آرگومان): DNS دوباره بررسی می‌شود. اجرای خودکار (به‌روزرسانی): همان آدرس‌های ذخیره‌شده.
+MANUAL=0; [ -n "${1:-}" ] && MANUAL=1
 HOST="${1:-$HOST}"
+# سایت معرفی (مثلاً pistonlabs.ir) کنار خود برنامه: sudo SITE_DOMAIN=pistonlabs.ir bash install.sh app.pistonlabs.ir
+SITE_DOMAIN="${SITE_DOMAIN:-$CONF_SITE_DOMAIN}"
 BRANCH="${2:-${BRANCH:-main}}"
 AUTO_UPDATE="${AUTO_UPDATE:-${CONF_AUTO_UPDATE:-1}}"
 [ -n "$HOST" ] || fail "IP یا دامنه سرور را بدهید. مثال: sudo bash install.sh 185.226.116.59"
 
 if [[ "$HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then IS_IP=1; else IS_IP=0; fi
+if [ "$IS_IP" = 0 ] && [ "$MANUAL" = 1 ] && ! getent hosts "$HOST" >/dev/null; then
+  fail "دامنه $HOST هنوز به این سرور نمی‌رسد. در پنل DNS دامنه، رکورد A آن را به IP همین سرور بدهید و بعد از چند دقیقه (گاهی چند ساعت) دوباره بزنید."
+fi
+if [ "$IS_IP" = 1 ] && [ -n "$SITE_DOMAIN" ]; then
+  printf '\033[1;31m    سایت معرفی فقط با دامنه کار می‌کند؛ فعلاً نادیده گرفته شد.\033[0m\n'
+  SITE_DOMAIN=""
+fi
 
 . /etc/os-release
 case "${ID:-}" in
@@ -106,16 +117,36 @@ SMS_SENDER=
 EOF
   ok "فایل .env با کلید تصادفی ساخته شد"
 fi
-HOSTS="$HOST"
-if [ "$IS_IP" = 0 ] && getent hosts "www.$HOST" >/dev/null; then HOSTS="$HOST,www.$HOST"; fi
+if [ "$MANUAL" = 1 ] || [ -z "$CONF_HOSTS" ]; then
+  HOSTS="$HOST"
+  if [ "$IS_IP" = 0 ] && getent hosts "www.$HOST" >/dev/null; then HOSTS="$HOST,www.$HOST"; fi
+  SITE_HOSTS=""
+  if [ -n "$SITE_DOMAIN" ]; then
+    for h in "$SITE_DOMAIN" "www.$SITE_DOMAIN"; do
+      if getent hosts "$h" >/dev/null; then SITE_HOSTS="${SITE_HOSTS:+$SITE_HOSTS,}$h"
+      else printf '\033[1;31m    %s هنوز به سرور نمی‌رسد (رکورد A)؛ فعلاً بدون آن.\033[0m\n' "$h"; fi
+    done
+  fi
+  [ -n "$SITE_HOSTS" ] && HOSTS="$HOSTS,$SITE_HOSTS"
+else
+  HOSTS="$CONF_HOSTS"
+  SITE_HOSTS="$CONF_SITE_HOSTS"
+fi
 set_env DJANGO_ALLOWED_HOSTS "$HOSTS"
+set_env SITE_HOSTS "$SITE_HOSTS"
+set_env APP_URL "http://$HOST"
+# راه‌های تماس سایت معرفی؛ فقط اگر در دستور داده شده باشند عوض می‌شوند
+for v in SITE_WHATSAPP SITE_INSTAGRAM SITE_PHONE SITE_EMAIL; do
+  if [ -n "${!v+x}" ]; then set_env "$v" "${!v}"; fi
+done
 if [ "$IS_IP" = 1 ]; then
   set_env DJANGO_HTTPS 0
   set_env DJANGO_CSRF_TRUSTED_ORIGINS "http://$HOST"
 fi
 chown crm:crm "$ENVF"
 chmod 600 "$ENVF"
-printf 'HOST=%q\nBRANCH=%q\nCONF_AUTO_UPDATE=%q\n' "$HOST" "$BRANCH" "$AUTO_UPDATE" > "$CONF"
+printf 'HOST=%q\nBRANCH=%q\nCONF_AUTO_UPDATE=%q\nCONF_HOSTS=%q\nCONF_SITE_HOSTS=%q\nCONF_SITE_DOMAIN=%q\n' \
+  "$HOST" "$BRANCH" "$AUTO_UPDATE" "$HOSTS" "$SITE_HOSTS" "$SITE_DOMAIN" > "$CONF"
 ok "آدرس: $HOST"
 
 run_manage() { as_crm bash -c "cd '$APP' && set -a && . ./.env && set +a && .venv/bin/python manage.py $*"; }
@@ -145,9 +176,13 @@ systemctl reload nginx
 SCHEME=http
 if [ "$IS_IP" = 0 ]; then
   apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
-  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall -d "$HOST" $([ "$HOSTS" != "$HOST" ] && echo "-d www.$HOST") >/dev/null 2>&1; then
+  CERT_ARGS=""
+  for h in ${HOSTS//,/ }; do CERT_ARGS="$CERT_ARGS -d $h"; done
+  # shellcheck disable=SC2086
+  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall $CERT_ARGS >/dev/null 2>&1; then
     SCHEME=https
     set_env DJANGO_HTTPS 1
+    set_env APP_URL "https://$HOST"
     set_env DJANGO_CSRF_TRUSTED_ORIGINS "$(echo "$HOSTS" | sed 's|[^,]*|https://&|g')"
     ok "گواهی HTTPS گرفته شد"
   else
@@ -156,7 +191,20 @@ if [ "$IS_IP" = 0 ]; then
     printf '\033[1;31m    ✘ گواهی HTTPS گرفته نشد. رکورد A دامنه باید به IP همین سرور اشاره کند. فعلاً بدون HTTPS بالا آمد.\033[0m\n'
   fi
   systemctl restart motor-crm
+  # آدرس‌های قدیمی (مثل IP سرور در پیامک‌هایی که قبلاً رفته) به آدرس اصلی برنامه می‌روند
+  cat > /etc/nginx/sites-available/motor-crm-default <<NGX
+server {
+    listen 80 default_server;
+    server_name _;
+    return 301 $SCHEME://$HOST\$request_uri;
+}
+NGX
+  ln -sf /etc/nginx/sites-available/motor-crm-default /etc/nginx/sites-enabled/motor-crm-default
+else
+  rm -f /etc/nginx/sites-enabled/motor-crm-default /etc/nginx/sites-available/motor-crm-default
 fi
+nginx -t -q || fail "تنظیمات nginx خطا دارد."
+systemctl reload nginx
 ok "سرویس motor-crm روشن است"
 
 say "۸/۸ کارهای زمان‌بندی‌شده (یادآوری روزانه، بکاپ شبانه، به‌روزرسانی خودکار)"
@@ -176,14 +224,27 @@ sleep 2
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $HOST" http://127.0.0.1/login/ || true)
 if [ "$SCHEME" = https ]; then CODE=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$HOST:443:127.0.0.1" "https://$HOST/login/" || true); fi
 [ "$CODE" = 200 ] || { journalctl -u motor-crm -n 30 --no-pager || true; fail "برنامه جواب نداد (کد $CODE). خطاهای بالا را بفرستید."; }
+SITE_URL=""
+if [ -n "$SITE_HOSTS" ]; then
+  SH=${SITE_HOSTS%%,*}
+  if [ "$SCHEME" = https ]; then SCODE=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$SH:443:127.0.0.1" "https://$SH/" || true)
+  else SCODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $SH" http://127.0.0.1/ || true); fi
+  if [ "$SCODE" = 200 ]; then SITE_URL="$SCHEME://$SH"; ok "سایت معرفی: $SITE_URL"
+  else printf '\033[1;31m    ✘ سایت معرفی جواب نداد (کد %s).\033[0m\n' "$SCODE"; fi
+fi
 
 printf '\n\033[1;32m════════════════════════════════════════════\033[0m\n'
 printf '\033[1;32m  پیستون آماده است: %s://%s\033[0m\n' "$SCHEME" "$HOST"
+[ -n "$SITE_URL" ] && printf '\033[1;32m  سایت معرفی:      %s\033[0m\n' "$SITE_URL"
 if [ -n "$ADMIN_PASS" ]; then
   printf '  نام کاربری: admin\n  رمز عبور:  %s\n' "$ADMIN_PASS"
   printf '  این رمز را یادداشت کنید؛ دوباره نشان داده نمی‌شود.\n'
 fi
-[ "$SCHEME" = http ] && printf '  توجه: بدون HTTPS است؛ فقط برای آزمایش. بعد از گرفتن دامنه، اسکریپت را با دامنه اجرا کنید.\n'
+if [ "$SCHEME" = http ] && [ "$IS_IP" = 1 ]; then
+  printf '  توجه: بدون HTTPS است؛ فقط برای آزمایش. بعد از گرفتن دامنه، اسکریپت را با دامنه اجرا کنید.\n'
+elif [ "$SCHEME" = http ]; then
+  printf '  توجه: گواهی HTTPS گرفته نشد. وقتی DNS دامنه‌ها کامل رسید، همین دستور را دوباره بزنید.\n'
+fi
 printf '  نسخه نصب‌شده: %s\n' "$(as_crm git -C "$APP" rev-parse --short HEAD)"
 if [ "$AUTO_UPDATE" = 1 ]; then printf '  به‌روزرسانی خودکار روشن است. گزارش: %s/update.log\n' "$ROOT"
 else printf '  به‌روزرسانی دستی:  sudo bash %s/deploy/install.sh\n' "$APP"; fi

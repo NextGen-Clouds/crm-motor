@@ -48,6 +48,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "crm.site.SiteHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -117,6 +118,18 @@ BRAND_NAME_EN = env("BRAND_NAME_EN", "Piston")
 BRAND_TAGLINE = env("BRAND_TAGLINE", "نرم‌افزار هوشمند تعمیرگاه موتورسیکلت")
 # نام شرکت سازنده؛ کوچک زیر نام برنامه می‌آید (ورود، منو، صفحه مشتری)
 BRAND_COMPANY = env("BRAND_COMPANY", "Piston Labs")
+
+# سایت معرفی (مثلاً pistonlabs.ir): روی این آدرس‌ها صفحه معرفی می‌آید، نه خود برنامه
+SITE_HOSTS = [h.lower() for h in env_list("SITE_HOSTS", "")]
+# آدرس خود برنامه (مثلاً https://app.pistonlabs.ir)؛ دکمه «ورود» سایت معرفی به این‌جا می‌رود
+APP_URL = env("APP_URL", "").rstrip("/")
+# راه‌های تماس روی سایت معرفی (در .env سرور، نه در کد)
+SITE_CONTACT = {
+    "whatsapp": env("SITE_WHATSAPP", ""),    # مثل 989121234567
+    "instagram": env("SITE_INSTAGRAM", ""),  # مثل pistonlabs
+    "phone": env("SITE_PHONE", ""),          # مثل 09121234567
+    "email": env("SITE_EMAIL", ""),
+}
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {

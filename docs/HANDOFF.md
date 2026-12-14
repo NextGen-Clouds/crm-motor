@@ -104,6 +104,17 @@ tech company. Zero starting capital, very small team.
     orange. The first designs looked like a paintbrush; keep the piston clearly mechanical. PNG home-screen icons added.
     See `docs/brand-fa.md` (note: a US "Saas Car / Piston Labs" exists in the same space).
 
+12. Domain **pistonlabs.ir** (bought by the user). Layout chosen by the user: `pistonlabs.ir` (+www) = landing page
+    (`crm/views_site.py`, `crm/templates/site/index.html`, `crm/static/site/`), `app.pistonlabs.ir` = the app.
+    One Django project serves both: `crm.site.SiteHostMiddleware` switches `request.urlconf` to `crm/site_urls.py`
+    for `SITE_HOSTS`; other paths there redirect to `APP_URL`. Contacts come from `.env` (`SITE_WHATSAPP` …).
+    `install.sh` takes `SITE_DOMAIN=…`, checks DNS only on manual runs, stores the host list in `install.conf`
+    (auto-updates reuse it), gets one certificate for all names, and adds a default nginx server that 301s old
+    IP links to the app. Rehearsed here with fake DNS (certbot cannot reach Let's Encrypt from this sandbox).
+    **The app is single-tenant**: app.pistonlabs.ir is Javid's shop only. A second shop needs its own instance
+    (suggested: per-shop subdomain and separate data) before anyone else logs in.
+    Instagram kit and animated highlight stories: `docs/brand/instagram/` (videos are not in git).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

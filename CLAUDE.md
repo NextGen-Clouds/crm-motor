@@ -10,5 +10,6 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
 - Tests: `python manage.py test crm` (Django TestCase, not pytest). Add tests to `crm/tests_v3.py`.
 - Money is integer toman; inputs accept Persian digits; dates are Jalali in the UI.
 - Money pages are owner-only (`owner_required`, `user.is_staff`).
+- Addresses: `app.pistonlabs.ir` = the app (single shop: Javid), `pistonlabs.ir` = landing page (`crm/views_site.py`).
 - Cloud sessions cannot reach the server (SSH/IP blocked). Never claim the server was checked;
   the installed version is shown at the bottom of the app menu.

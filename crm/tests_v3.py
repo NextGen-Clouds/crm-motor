@@ -837,3 +837,53 @@ class RecordPhotoTests(Base):
         log = ActivityLog.objects.exclude(area="login").get(user=self.worker)
         self.assertTrue(log.important)
         self.assertIn("قیمت فروش", log.text)
+
+
+# ---------------------------------------------------------------------------
+# سایت معرفی (pistonlabs.ir) کنار خود برنامه (app.pistonlabs.ir)
+
+SITE = dict(
+    ALLOWED_HOSTS=["testserver", "pistonlabs.ir", "www.pistonlabs.ir", "app.pistonlabs.ir"],
+    SITE_HOSTS=["pistonlabs.ir", "www.pistonlabs.ir"], APP_URL="https://app.pistonlabs.ir",
+)
+
+
+@override_settings(**SITE, SITE_CONTACT={"whatsapp": "989121234567", "instagram": "@pistonlabs", "phone": "", "email": ""})
+class LandingSiteTests(TestCase):
+    def test_landing_on_site_host(self):
+        page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(page.status_code, 200)
+        self.assertTemplateUsed(page, "site/index.html")
+        html = page.content.decode()
+        for text in ("نرم‌افزار تعمیرگاه موتور", "آموزش‌های کوتاه", "دموی رایگان", "سؤال‌های رایج",
+                     "https://app.pistonlabs.ir/login/", "https://wa.me/989121234567", "instagram.com/pistonlabs"):
+            self.assertIn(text, html)
+        self.assertNotIn("تعمیرگاه موتور جاوید", html)
+        self.assertEqual(self.client.get("/", HTTP_HOST="www.pistonlabs.ir").status_code, 200)
+        self.assertContains(self.client.get("/robots.txt", HTTP_HOST="pistonlabs.ir"), "Allow: /")
+
+    def test_other_paths_on_site_go_to_app(self):
+        resp = self.client.get("/login/?next=/jobs/", HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "https://app.pistonlabs.ir/login/?next=/jobs/", fetch_redirect_response=False)
+        resp = self.client.get("/j/abc/", HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "https://app.pistonlabs.ir/j/abc/", fetch_redirect_response=False)
+
+    def test_app_host_is_the_app(self):
+        resp = self.client.get("/", HTTP_HOST="app.pistonlabs.ir")
+        self.assertRedirects(resp, "/login/?next=/", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/login/", HTTP_HOST="app.pistonlabs.ir"), "رمز عبور")
+        self.assertEqual(self.client.get("/", HTTP_HOST="pistonlabs.ir").status_code, 200)
+
+    @override_settings(SITE_CONTACT={"whatsapp": "", "instagram": "", "phone": "", "email": ""}, APP_URL="")
+    def test_without_contacts_or_app_url(self):
+        page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "راه‌های تماس به‌زودی")
+        self.assertNotContains(page, "ورود به برنامه")
+        self.assertEqual(self.client.get("/login/", HTTP_HOST="pistonlabs.ir").status_code, 404)
+
+
+@override_settings(SITE_HOSTS=[])
+class NoSiteConfiguredTests(TestCase):
+    def test_root_is_the_app_when_no_site(self):
+        resp = self.client.get("/")
+        self.assertRedirects(resp, "/login/?next=/", fetch_redirect_response=False)
