@@ -115,6 +115,21 @@ tech company. Zero starting capital, very small team.
     (suggested: per-shop subdomain and separate data) before anyone else logs in.
     Instagram kit and animated highlight stories: `docs/brand/instagram/` (videos are not in git).
 
+13. **Multi-shop (database per shop)**, agreed with the user as the growth path. The main shop is now
+    «کویر موتور جوادیه» at `kavir-javadieh.pistonlabs.ir` (the original database, untouched). Other shops live at
+    `<slug>.pistonlabs.ir` with `data/tenants/<slug>/db.sqlite3` and `data/tenant-media/<slug>/` (`crm/tenancy.py`).
+    `TenantMiddleware` swaps the thread's `connections["default"]` to the shop's DB for the request (so ORM,
+    `transaction.atomic`, sessions and the activity log need no changes) and `TenantFileSystemStorage` picks the
+    shop's media folder. Rules: never read `settings.DATABASES`/`MEDIA_ROOT` directly (use `connection.settings_dict`,
+    `default_storage`); no module-level caches of model data; only the main shop sends real SMS.
+    Commands: `create_tenant`, `tenants <cmd>` (runs for every shop), `reset_demo` (nightly cron). Server:
+    `install.sh` with `DEMO=1` creates `demo.pistonlabs.ir` (user demo/demo, password and users locked);
+    `deploy/add-shop.sh <slug> "<name>"` adds a shop and re-runs install for nginx + certificate (`--expand`).
+    DNS: records `@`, `www` and `*`. Rehearsed here end to end (install, demo login, photo upload via nginx,
+    add-shop, demo reset, per-shop backups and reminders); isolation tests in `TenancyTests`.
+    Next steps (not built): app.pistonlabs.ir "which shop?" page, self-service signup + trial + payment
+    (needs اینماد), per-shop SMS settings, moving shop creation into a small admin panel.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

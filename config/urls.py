@@ -19,4 +19,5 @@ urlpatterns = [
 
 if settings.DEBUG:
     # روی سرور، nginx خودش عکس‌ها را سرو می‌کند
+    urlpatterns += static(settings.MEDIA_URL + "t/", document_root=settings.TENANT_MEDIA_ROOT)
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

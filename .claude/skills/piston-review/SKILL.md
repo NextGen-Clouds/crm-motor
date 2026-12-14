@@ -21,6 +21,16 @@ project-specific rules were added. Report findings as `[CRITICAL|HIGH|MEDIUM] fi
 - File uploads: check magic bytes and size like `views_extra.job_photo_add`; never trust the extension.
 - No `mark_safe` on user input; use `format_html`. `|safe` only for our own SVG (QR) output.
 
+## CRITICAL: multi-shop isolation (`crm/tenancy.py`)
+
+- Each shop has its own database and media folder, chosen per request from the host. Code must not read
+  `settings.DATABASES[...]["NAME"]` or `settings.MEDIA_ROOT` to open files: use `connection.settings_dict["NAME"]`
+  and `default_storage`. A backup or export built from settings would hand the main shop's data to another shop.
+- No module-level or `lru_cache` caches of model data (they would leak between shops); Django's cache keys that
+  depend on the shop must include the host.
+- Anything that costs money or reaches the outside (SMS) must check `tenancy.current()`.
+- New management commands that touch data should work under `tenancy.using(slug)` and via `manage.py tenants <cmd>`.
+
 ## CRITICAL: data integrity
 
 - Multi-step writes (job lines + stock moves, purchase + supplier payment, sale + lines) run inside

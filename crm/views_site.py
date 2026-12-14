@@ -3,6 +3,9 @@ from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
+from . import tenancy
+from .management.commands.create_tenant import DEMO_PASSWORD, DEMO_USER
+
 FEATURES = [
     ("wrench", "کارت کار دیجیتال", "پذیرش موتور با جستجوی هوشمند مدل، چک‌لیست، عکس قبل و بعد تعمیر و رسید QR."),
     ("bell", "پیامک یادآوری سرویس", "سرویس بعدی از روی کیلومتر و روزهای سواری حساب می‌شه و سر وقت به مشتری پیامک می‌ره."),
@@ -40,7 +43,12 @@ def _contact():
 
 def home(request):
     contact = _contact()
+    demo = None
+    if tenancy.exists(tenancy.DEMO) and settings.TENANT_DOMAIN:
+        host = tenancy.host_for(tenancy.DEMO)
+        demo = {"url": f"{request.scheme}://{host}/login/", "host": host, "user": DEMO_USER, "password": DEMO_PASSWORD}
     return render(request, "site/index.html", {
+        "demo": demo,
         "features": FEATURES, "lessons": LESSONS, "faq": FAQ, "contact": contact,
         "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email")),
         "app_url": settings.APP_URL,

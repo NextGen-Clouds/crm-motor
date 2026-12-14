@@ -48,6 +48,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "crm.tenancy.TenantMiddleware",
     "crm.site.SiteHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
@@ -119,6 +120,11 @@ BRAND_TAGLINE = env("BRAND_TAGLINE", "نرم‌افزار هوشمند تعمی�
 # نام شرکت سازنده؛ کوچک زیر نام برنامه می‌آید (ورود، منو، صفحه مشتری)
 BRAND_COMPANY = env("BRAND_COMPANY", "Piston Labs")
 
+# چند تعمیرگاه (crm/tenancy.py): هر تعمیرگاه دیگر روی <slug>.<TENANT_DOMAIN> با دیتابیس و عکس جدا
+TENANT_DOMAIN = env("TENANT_DOMAIN", "").lower()
+TENANTS_DIR = Path(env("TENANTS_DIR", DATABASES["default"]["NAME"].parent / "tenants"))
+TENANT_MEDIA_ROOT = Path(env("TENANT_MEDIA_ROOT", DATABASES["default"]["NAME"].parent / "tenant-media"))
+
 # سایت معرفی (مثلاً pistonlabs.ir): روی این آدرس‌ها صفحه معرفی می‌آید، نه خود برنامه
 SITE_HOSTS = [h.lower() for h in env_list("SITE_HOSTS", "")]
 # آدرس خود برنامه (مثلاً https://app.pistonlabs.ir)؛ دکمه «ورود» سایت معرفی به این‌جا می‌رود
@@ -131,7 +137,7 @@ SITE_CONTACT = {
     "email": env("SITE_EMAIL", ""),
 }
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": {"BACKEND": "crm.tenancy.TenantFileSystemStorage"},
     "staticfiles": {
         "BACKEND": (
             "django.contrib.staticfiles.storage.StaticFilesStorage"

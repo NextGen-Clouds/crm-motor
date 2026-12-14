@@ -37,6 +37,15 @@ if [ -f "$DATA/db.sqlite3" ]; then
     && chown crm:www-data "$ROOT/backups/pre-update-${OLD:0:7}.sqlite3"
   ls -1t "$ROOT"/backups/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
 fi
+for T in "$DATA"/tenants/*/db.sqlite3; do
+  [ -f "$T" ] || continue
+  S=$(basename "$(dirname "$T")")
+  [ "$S" = demo ] && continue
+  mkdir -p "$ROOT/backups/tenants/$S"
+  sqlite3 "$T" ".backup '$ROOT/backups/tenants/$S/pre-update-${OLD:0:7}.sqlite3'" || true
+  ls -1t "$ROOT/backups/tenants/$S"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
+done
+chown -R crm:www-data "$ROOT/backups" 2>/dev/null || true
 
 TMP=$(mktemp)
 g show "$NEW:deploy/install.sh" > "$TMP"

@@ -1,5 +1,6 @@
 """تست‌های نسخه ۳: حسابداری، انبار، فروش مستقیم، عکس، رسید، کار پیشنهادی، نوبت و جستجو."""
 import datetime
+import os
 import shutil
 import tempfile
 from decimal import Decimal
@@ -887,3 +888,138 @@ class NoSiteConfiguredTests(TestCase):
     def test_root_is_the_app_when_no_site(self):
         resp = self.client.get("/")
         self.assertRedirects(resp, "/login/?next=/", fetch_redirect_response=False)
+
+
+# ---------------------------------------------------------------------------
+# چند تعمیرگاه: هر تعمیرگاه دیتابیس و عکس جدا دارد و اطلاعاتش به دیگری نمی‌رسد
+
+TENANT_HOSTS = ["testserver", "pistonlabs.ir", "shop2.pistonlabs.ir", "demo.pistonlabs.ir", "kavir.pistonlabs.ir"]
+
+
+@override_settings(TENANT_DOMAIN="pistonlabs.ir", ALLOWED_HOSTS=TENANT_HOSTS, SITE_HOSTS=["pistonlabs.ir"],
+                   APP_URL="https://kavir.pistonlabs.ir")
+class TenancyTests(TestCase):
+    def setUp(self):
+        from io import StringIO
+        from pathlib import Path
+
+        from django.core.cache import cache
+        from django.core.management import call_command
+
+        from . import tenancy
+
+        cache.clear()
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        paths = override_settings(TENANTS_DIR=root / "tenants", TENANT_MEDIA_ROOT=root / "tenant-media")
+        paths.enable()
+        self.addCleanup(paths.disable)
+        self.addCleanup(tenancy.deactivate)
+        self.tenancy, self.call = tenancy, call_command
+        Customer.objects.create(phone="09120000001", first_name="مشتری‌اصلی")
+        call_command("create_tenant", "shop2", password="pass-12345", name="تعمیرگاه دوم", stdout=StringIO())
+
+    def login(self, host, user="admin", password="pass-12345"):
+        resp = self.client.post("/login/", {"username": user, "password": password}, HTTP_HOST=host)
+        self.assertEqual(resp.status_code, 302, resp.content[:300])
+
+    def test_shops_do_not_see_each_others_data(self):
+        with self.tenancy.using("shop2"):
+            self.assertFalse(Customer.objects.filter(phone="09120000001").exists())
+            Customer.objects.create(phone="09129999999", first_name="مشتری‌دوم")
+            self.assertEqual(ShopSettings.load().name, "تعمیرگاه دوم")
+        self.assertFalse(Customer.objects.filter(phone="09129999999").exists())
+        self.assertTrue(Customer.objects.filter(phone="09120000001").exists())
+        self.login("shop2.pistonlabs.ir")
+        page = self.client.get("/customers/", HTTP_HOST="shop2.pistonlabs.ir").content.decode()
+        self.assertIn("مشتری‌دوم", page)
+        self.assertNotIn("مشتری‌اصلی", page)
+        # نشست ورود مال همان تعمیرگاه است؛ روی تعمیرگاه اصلی کار نمی‌کند
+        self.assertRedirects(self.client.get("/customers/"), "/login/?next=/customers/", fetch_redirect_response=False)
+        self.assertEqual(self.tenancy.current(), None)
+
+    def test_backup_download_is_the_shops_own_database(self):
+        import sqlite3
+
+        self.login("shop2.pistonlabs.ir")
+        resp = self.client.get("/settings/backup/", {"download": "1"}, HTTP_HOST="shop2.pistonlabs.ir")
+        data = b"".join(resp.streaming_content)
+        path = tempfile.mktemp(suffix=".sqlite3")
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        open(path, "wb").write(data)
+        names = [r[0] for r in sqlite3.connect(path).execute("select first_name from crm_customer")]
+        self.assertNotIn("مشتری‌اصلی", names)
+        shop = sqlite3.connect(path).execute("select name from crm_shopsettings").fetchone()[0]
+        self.assertEqual(shop, "تعمیرگاه دوم")
+
+    def test_photos_and_sms_per_shop(self):
+        from django.core.files.storage import default_storage
+
+        from . import sms
+
+        with self.settings(SMS_BACKEND="kavenegar", KAVENEGAR_API_KEY="x"):
+            self.assertTrue(sms.auto_send_enabled())
+            with self.tenancy.using("shop2"):
+                self.assertFalse(sms.auto_send_enabled())
+                with mock.patch("crm.sms._send_kavenegar") as real:
+                    self.assertEqual(sms.send_sms("09120000000", "سلام"), (True, ""))
+                    real.assert_not_called()
+                self.assertIn("tenant-media", default_storage.path("jobs/a.jpg"))
+                self.assertEqual(default_storage.url("jobs/a.jpg"), "/media/t/shop2/jobs/a.jpg")
+        self.assertEqual(default_storage.url("jobs/a.jpg"), "/media/jobs/a.jpg")
+
+    def test_addresses(self):
+        t = self.tenancy
+        self.assertEqual(t.slug_for_host("shop2.pistonlabs.ir"), "shop2")
+        self.assertEqual(t.slug_for_host("SHOP2.pistonlabs.ir:443"), "shop2")
+        for host in ("nope.pistonlabs.ir", "pistonlabs.ir", "shop2.example.com", "testserver"):
+            self.assertIsNone(t.slug_for_host(host), host)
+        for slug in ("www", "app", "../x", "a_b", "-x", "x" * 31, ""):
+            self.assertFalse(t.valid_slug(slug), slug)
+        self.assertEqual(t.all_slugs(), ["shop2"])
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            self.call("create_tenant", "shop2")
+        with self.assertRaises(CommandError):
+            self.call("create_tenant", "www")
+
+    def test_command_for_every_shop(self):
+        from io import StringIO
+
+        out = StringIO()
+        self.call("tenants", "reminders", stdout=out)
+        self.assertIn("== shop2", out.getvalue())
+
+    def test_demo_shop_landing_and_lock(self):
+        from io import StringIO
+
+        self.call("create_tenant", "demo", demo=True, stdout=StringIO())
+        landing = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(landing, "demo.pistonlabs.ir")
+        self.assertContains(landing, "ورود به دمو")
+        self.login("demo.pistonlabs.ir", "demo", "demo")
+        page = self.client.get("/", HTTP_HOST="demo.pistonlabs.ir")
+        self.assertContains(page, "تعمیرگاه نمونه")
+        self.assertNotContains(page, "جاوید")
+        resp = self.client.post("/settings/password/", {
+            "old_password": "demo", "new_password1": "brand-new-pass-77", "new_password2": "brand-new-pass-77",
+        }, HTTP_HOST="demo.pistonlabs.ir")
+        self.assertRedirects(resp, "/", fetch_redirect_response=False)
+        with self.tenancy.using("demo"):
+            from django.contrib.auth.models import User as U
+
+            self.assertTrue(U.objects.get(username="demo").check_password("demo"))
+            customers = Customer.objects.count()
+            Customer.objects.create(phone="09125555555")
+        self.call("reset_demo", stdout=StringIO())
+        with self.tenancy.using("demo"):
+            self.assertEqual(Customer.objects.count(), customers)
+
+    def test_login_lock_is_per_shop(self):
+        for _ in range(5):
+            self.client.post("/login/", {"username": "admin", "password": "wrong"}, HTTP_HOST="shop2.pistonlabs.ir")
+        self.assertContains(self.client.post("/login/", {"username": "admin", "password": "pass-12345"},
+                                             HTTP_HOST="shop2.pistonlabs.ir"), "۱۵ دقیقه")
+        main = self.client.post("/login/", {"username": "javid", "password": "nope"})
+        self.assertNotContains(main, "۱۵ دقیقه")

@@ -168,20 +168,31 @@ sudo apt-get update && sudo apt-get install -y git && rm -rf /tmp/piston \
 - **به‌روزرسانی دستی:** `sudo bash /srv/motor-crm/app/deploy/install.sh` (همان تنظیمات قبلی را یادش هست).
 - اگر سرور به pypi.org وصل نشد: `sudo PIP_INDEX_URL=https://<mirror>/simple bash ...`
 
-### دامنه و سایت معرفی (pistonlabs.ir)
+### دامنه، سایت معرفی و چند تعمیرگاه (pistonlabs.ir)
 
-خود برنامه روی `app.pistonlabs.ir` است و صفحه معرفی پیستون روی `pistonlabs.ir`، هر دو روی همین سرور.
+همه روی همین سرور و همین برنامه؛ هر تعمیرگاه دیتابیس و عکس جدا دارد:
 
-1. در پنل DNS دامنه، سه رکورد **A** به IP سرور بسازید: `@` (خود pistonlabs.ir)، `www` و `app`.
+| آدرس | چیست |
+|---|---|
+| `pistonlabs.ir` | سایت معرفی (امکانات، آموزش، دمو، تماس) |
+| `kavir-javadieh.pistonlabs.ir` | کویر موتور جوادیه (تعمیرگاه اصلی، همان دیتابیس همیشگی) |
+| `demo.pistonlabs.ir` | دمو با داده نمونه؛ کاربر `demo` رمز `demo`؛ هر شب ساعت ۴ از نو ساخته می‌شود |
+| `<نام>.pistonlabs.ir` | هر تعمیرگاه تازه |
+
+1. در پنل DNS دامنه، سه رکورد **A** به IP سرور بسازید: `@`، `www` و `*` (ستاره: همه زیرآدرس‌ها).
 2. چند دقیقه (گاهی چند ساعت) صبر کنید تا DNS برسد، بعد روی سرور:
 
 ```bash
-sudo SITE_DOMAIN=pistonlabs.ir SITE_INSTAGRAM=pistonlabs SITE_WHATSAPP=98912xxxxxxx \
-  bash /srv/motor-crm/app/deploy/install.sh app.pistonlabs.ir claude/v3-accounting-inventory-redesign
+sudo SITE_DOMAIN=pistonlabs.ir DEMO=1 SITE_INSTAGRAM=pistonlabs SITE_WHATSAPP=98912xxxxxxx \
+  bash /srv/motor-crm/app/deploy/install.sh kavir-javadieh.pistonlabs.ir claude/v3-accounting-inventory-redesign
 ```
 
-- برای هر سه آدرس گواهی HTTPS گرفته می‌شود.
-- لینک‌های قدیمی با IP سرور (مثلاً در پیامک‌هایی که قبلاً رفته) خودکار به `app.pistonlabs.ir` می‌روند.
+- برای همه آدرس‌ها گواهی HTTPS گرفته می‌شود.
+- لینک‌های قدیمی با IP سرور (مثلاً در پیامک‌هایی که قبلاً رفته) خودکار به آدرس تعمیرگاه اصلی می‌روند.
+- **تعمیرگاه تازه:** `sudo bash /srv/motor-crm/app/deploy/add-shop.sh rezamotor "تعمیرگاه رضا موتور"`
+  دیتابیس، پوشه عکس، کاربر `admin` با رمز تصادفی و گواهی HTTPS ساخته می‌شود. رمز را به صاحب تعمیرگاه بدهید.
+- تعمیرگاه‌های دیگر و دمو فعلاً پیامک را از گوشی خودشان می‌فرستند؛ پنل پیامک سرور فقط مال تعمیرگاه اصلی است.
+- بکاپ شبانه و یادآوری روزانه برای همه تعمیرگاه‌ها اجرا می‌شود (`backups/tenants/<نام>/`).
 - راه‌های تماس سایت معرفی (`SITE_WHATSAPP` با کد ۹۸ و بدون صفر، `SITE_INSTAGRAM`، `SITE_PHONE`، `SITE_EMAIL`)
   در `.env` سرور ذخیره می‌شوند، نه در کد. برای عوض کردن، همین دستور را با مقدار تازه بزنید.
 - این تنظیمات ذخیره می‌شوند؛ به‌روزرسانی خودکار بعدی هم همین‌ها را نگه می‌دارد، حتی اگر DNS لحظه‌ای قطع باشد.

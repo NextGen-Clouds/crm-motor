@@ -55,11 +55,12 @@ class Command(BaseCommand):
         oil = ServiceType.objects.get(name="تعویض روغن موتور")
         techs = [
             Technician.objects.get_or_create(name="رضا (شاگرد)", defaults={"commission_percent": 20})[0],
-            Technician.objects.get_or_create(name="جاوید", defaults={"commission_percent": 0})[0],
+            Technician.objects.get_or_create(name="امیر (سرپرست)", defaults={"commission_percent": 0})[0],
         ]
         shop = ShopSettings.load()
-        shop.phone, shop.address = "021-33445566", "تهران، خیابان امام خمینی، پلاک ۱۲"
-        shop.card_number, shop.card_owner = "6037-9911-2233-4455", "جاوید"
+        shop.name = "تعمیرگاه نمونه"
+        shop.phone, shop.address = "021-12345678", "تهران"
+        shop.card_number, shop.card_owner = "6037000000000000", "تعمیرگاه نمونه"
         shop.opening_cash, shop.opening_bank = 2500000, 45000000
         shop.save()
         suppliers = [Supplier.objects.get_or_create(name=n, defaults={"phone": ph})[0] for n, ph in SUPPLIERS]

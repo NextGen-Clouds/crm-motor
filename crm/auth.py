@@ -13,7 +13,8 @@ class ThrottledLoginView(LoginView):
     template_name = "crm/login.html"
 
     def _key(self):
-        return f"login-fail:{client_ip(self.request)}"
+        # برای هر تعمیرگاه جدا: قفل شدن در دمو، ورود به تعمیرگاه واقعی را نمی‌بندد
+        return f"login-fail:{self.request.get_host()}:{client_ip(self.request)}"
 
     def is_locked(self):
         return cache.get(self._key(), 0) >= settings.LOGIN_MAX_FAILURES

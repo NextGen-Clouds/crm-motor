@@ -9,3 +9,5 @@ backups/
 media/
 cache/
 .claude/settings.local.json
+tenants/
+tenant-media/

@@ -32,7 +32,7 @@ as_crm() { runuser -u crm -- env HOME="$ROOT" "$@"; }
 cd /
 
 # تنظیمات اجرای قبلی (برای به‌روزرسانی بدون آرگومان)
-HOST="" BRANCH="" CONF_AUTO_UPDATE="" CONF_HOSTS="" CONF_SITE_HOSTS="" CONF_SITE_DOMAIN=""
+HOST="" BRANCH="" CONF_AUTO_UPDATE="" CONF_HOSTS="" CONF_SITE_HOSTS="" CONF_SITE_DOMAIN="" CONF_DEMO=""
 # shellcheck disable=SC1090
 [ -f "$CONF" ] && . "$CONF"
 # اجرای دستی (با آرگومان): DNS دوباره بررسی می‌شود. اجرای خودکار (به‌روزرسانی): همان آدرس‌های ذخیره‌شده.
@@ -40,6 +40,8 @@ MANUAL=0; [ -n "${1:-}" ] && MANUAL=1
 HOST="${1:-$HOST}"
 # سایت معرفی (مثلاً pistonlabs.ir) کنار خود برنامه: sudo SITE_DOMAIN=pistonlabs.ir bash install.sh app.pistonlabs.ir
 SITE_DOMAIN="${SITE_DOMAIN:-$CONF_SITE_DOMAIN}"
+# نسخه دمو روی demo.<SITE_DOMAIN> با داده نمونه (هر شب از نو ساخته می‌شود): DEMO=1
+DEMO="${DEMO:-$CONF_DEMO}"
 BRANCH="${2:-${BRANCH:-main}}"
 AUTO_UPDATE="${AUTO_UPDATE:-${CONF_AUTO_UPDATE:-1}}"
 [ -n "$HOST" ] || fail "IP یا دامنه سرور را بدهید. مثال: sudo bash install.sh 185.226.116.59"
@@ -74,8 +76,10 @@ ok "$PRETTY_NAME، $(python3 --version)"
 
 say "۲/۸ کاربر و پوشه‌ها"
 id crm >/dev/null 2>&1 || adduser --system --group --home "$ROOT" crm >/dev/null
-mkdir -p "$DATA/media" "$ROOT/backups"
-chown crm:www-data "$ROOT" "$DATA" "$DATA/media" "$ROOT/backups"
+mkdir -p "$DATA/media" "$DATA/tenant-media" "$ROOT/backups"
+chown crm:www-data "$ROOT" "$DATA" "$DATA/media" "$DATA/tenant-media" "$ROOT/backups"
+# دیتابیس تعمیرگاه‌های دیگر؛ nginx نباید به این پوشه دسترسی داشته باشد
+install -d -o crm -g crm -m 750 "$DATA/tenants"
 chmod 750 "$ROOT"
 ok "کاربر crm و پوشه $ROOT"
 
@@ -134,6 +138,7 @@ else
 fi
 set_env DJANGO_ALLOWED_HOSTS "$HOSTS"
 set_env SITE_HOSTS "$SITE_HOSTS"
+set_env TENANT_DOMAIN "$SITE_DOMAIN"
 set_env APP_URL "http://$HOST"
 # راه‌های تماس سایت معرفی؛ فقط اگر در دستور داده شده باشند عوض می‌شوند
 for v in SITE_WHATSAPP SITE_INSTAGRAM SITE_PHONE SITE_EMAIL; do
@@ -145,14 +150,33 @@ if [ "$IS_IP" = 1 ]; then
 fi
 chown crm:crm "$ENVF"
 chmod 600 "$ENVF"
-printf 'HOST=%q\nBRANCH=%q\nCONF_AUTO_UPDATE=%q\nCONF_HOSTS=%q\nCONF_SITE_HOSTS=%q\nCONF_SITE_DOMAIN=%q\n' \
-  "$HOST" "$BRANCH" "$AUTO_UPDATE" "$HOSTS" "$SITE_HOSTS" "$SITE_DOMAIN" > "$CONF"
+save_conf() {
+  printf 'HOST=%q\nBRANCH=%q\nCONF_AUTO_UPDATE=%q\nCONF_HOSTS=%q\nCONF_SITE_HOSTS=%q\nCONF_SITE_DOMAIN=%q\nCONF_DEMO=%q\n' \
+    "$HOST" "$BRANCH" "$AUTO_UPDATE" "$HOSTS" "$SITE_HOSTS" "$SITE_DOMAIN" "$DEMO" > "$CONF"
+}
+save_conf
 ok "آدرس: $HOST"
 
 run_manage() { as_crm bash -c "cd '$APP' && set -a && . ./.env && set +a && .venv/bin/python manage.py $*"; }
 
 say "۶/۸ دیتابیس و فایل‌های ظاهری"
 run_manage migrate --noinput -v0
+if [ "$DEMO" = 1 ] && [ -n "$SITE_DOMAIN" ] && [ ! -f "$DATA/tenants/demo/db.sqlite3" ]; then
+  run_manage create_tenant demo --demo >/dev/null && ok "نسخه دمو ساخته شد (demo.$SITE_DOMAIN، کاربر demo، رمز demo)"
+fi
+run_manage tenants migrate --noinput -v0 >/dev/null
+# آدرس تعمیرگاه‌های دیگر (rezamotor.pistonlabs.ir و ...)؛ در اجرای دستی DNS هر کدام بررسی می‌شود
+if [ -n "$SITE_DOMAIN" ] && [ "$MANUAL" = 1 ]; then
+  for T in "$DATA"/tenants/*/db.sqlite3; do
+    [ -f "$T" ] || continue
+    TH="$(basename "$(dirname "$T")").$SITE_DOMAIN"
+    case ",$HOSTS," in *",$TH,"*) continue ;; esac
+    if getent hosts "$TH" >/dev/null; then HOSTS="$HOSTS,$TH"
+    else printf '\033[1;31m    %s هنوز به سرور نمی‌رسد (رکورد * در DNS)؛ فعلاً بدون آن.\033[0m\n' "$TH"; fi
+  done
+  set_env DJANGO_ALLOWED_HOSTS "$HOSTS"
+  save_conf
+fi
 run_manage collectstatic --noinput -v0
 ADMIN_PASS=""
 if ! run_manage shell -v0 -c "'import sys; from django.contrib.auth.models import User; sys.exit(0 if User.objects.filter(is_superuser=True).exists() else 1)'"; then
@@ -179,7 +203,7 @@ if [ "$IS_IP" = 0 ]; then
   CERT_ARGS=""
   for h in ${HOSTS//,/ }; do CERT_ARGS="$CERT_ARGS -d $h"; done
   # shellcheck disable=SC2086
-  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall $CERT_ARGS >/dev/null 2>&1; then
+  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall --expand $CERT_ARGS >/dev/null 2>&1; then
     SCHEME=https
     set_env DJANGO_HTTPS 1
     set_env APP_URL "https://$HOST"

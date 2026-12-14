@@ -15,13 +15,21 @@ from django.conf import settings
 logger = logging.getLogger("crm.sms")
 
 
+def _backend():
+    # فعلاً فقط تعمیرگاه اصلی با پنل پیامک سرور پیامک واقعی می‌فرستد؛ تعمیرگاه‌های دیگر و دمو
+    # پیامک را از گوشی خودشان می‌فرستند (تا هزینه پیامک کسی پای دیگری نوشته نشود).
+    from .tenancy import current
+
+    return "console" if current() else settings.SMS_BACKEND
+
+
 def auto_send_enabled():
-    return settings.SMS_BACKEND != "console"
+    return _backend() != "console"
 
 
 def send_sms(phone, text):
     """(موفق؟, پیام خطا) برمی‌گرداند."""
-    backend = settings.SMS_BACKEND
+    backend = _backend()
     if backend == "console":
         logger.info("SMS (console) to %s:\n%s", phone, text)
         return True, ""

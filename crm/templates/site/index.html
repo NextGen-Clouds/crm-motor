@@ -33,7 +33,8 @@
       <h1>نرم‌افزار تعمیرگاه موتور،<br><span>ساده و روی گوشی</span></h1>
       <p>پذیرش موتور، کارت کار، پیامک یادآوری سرویس، انبار و صندوق؛ همه در یک برنامه. بدون نصب، برای صاحب تعمیرگاه و شاگردها.</p>
       <div class="cta">
-        <a class="btn primary" href="#contact">{% icon "message" %}درخواست دموی رایگان</a>
+        {% if demo %}<a class="btn primary" href="#demo">{% icon "zap" %}همین حالا امتحان کنید</a>
+        {% else %}<a class="btn primary" href="#contact">{% icon "message" %}درخواست دموی رایگان</a>{% endif %}
         <a class="btn ghost-light" href="#learn">{% icon "eye" %}ببینید چطور کار می‌کنه</a>
       </div>
       <ul class="ticks">
@@ -132,6 +133,24 @@
   </div>
 </section>
 
+{% if demo %}
+<section class="section demo" id="demo">
+  <div class="wrap narrow">
+    <h2>دمو، همین حالا</h2>
+    <p class="lead">بدون ثبت‌نام. یک تعمیرگاه نمونه با مشتری، کار، انبار و صندوق آماده است؛ هر کاری خواستید بکنید.</p>
+    <div class="demo-card">
+      <dl>
+        <dt>آدرس</dt><dd dir="ltr">{{ demo.host }}</dd>
+        <dt>نام کاربری</dt><dd dir="ltr">{{ demo.user }}</dd>
+        <dt>رمز عبور</dt><dd dir="ltr">{{ demo.password }}</dd>
+      </dl>
+      <a class="btn primary" href="{{ demo.url }}" rel="noopener">{% icon "zap" %}ورود به دمو</a>
+      <p class="small">اطلاعات دمو ساختگی است و هر شب از نو ساخته می‌شود. پیامکی هم واقعاً فرستاده نمی‌شود.</p>
+    </div>
+  </div>
+</section>
+{% endif %}
+
 <section class="section" id="pricing">
   <div class="wrap">
     <h2>تعرفه</h2>
@@ -143,7 +162,8 @@
         <li>{% icon "check" %}برای صاحب تعمیرگاه و شاگردها</li>
         <li>{% icon "check" %}قیمت و شرایط: پیام بدید</li>
       </ul>
-      <a class="btn primary" href="#contact">{% icon "message" %}درخواست دمو</a>
+      {% if demo %}<a class="btn primary" href="#demo">{% icon "zap" %}امتحان دمو</a>
+      {% else %}<a class="btn primary" href="#contact">{% icon "message" %}درخواست دمو</a>{% endif %}
     </div>
   </div>
 </section>

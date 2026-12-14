@@ -3,20 +3,19 @@ import os
 import sqlite3
 import tempfile
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import activity, services
+from . import activity, services, tenancy
 from .forms_settings import (
     PLACEHOLDER_LABELS, ROLE_OWNER, SMS_FIELDS, BikeBrandFormSet, BikeModelFormSet, CustomerEditForm,
     ExpenseCategoryFormSet, MotorcycleFormSet, PasswordResetByOwnerForm, ServiceFormSet, ShopInfoForm,
@@ -25,6 +24,14 @@ from .forms_settings import (
 from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, ServiceType, ShopSettings, Technician
 from .permissions import owner_required
 from .version import app_version
+
+
+def _demo_locked(request):
+    """در نسخه دمو (که همه با یک رمز وارد می‌شوند) رمز و حساب‌ها عوض نمی‌شوند."""
+    if tenancy.current() == tenancy.DEMO and request.method == "POST":
+        messages.info(request, "در نسخه دمو رمز عبور و حساب کاربرها عوض نمی‌شود.")
+        return True
+    return False
 
 
 def _saved(request, text="ذخیره شد.", log=None, area=activity.SETTINGS):
@@ -175,6 +182,8 @@ def settings_users(request):
 @owner_required
 @require_POST
 def settings_user_action(request, pk):
+    if _demo_locked(request):
+        return redirect("crm:settings_users")
     target = get_object_or_404(User, pk=pk)
     action = request.POST.get("action")
     if target == request.user and action in ("worker", "deactivate"):
@@ -210,6 +219,8 @@ def settings_user_action(request, pk):
 @login_required
 def settings_password(request):
     """هر کاربر (مدیر یا شاگرد) رمز خودش را عوض می‌کند."""
+    if _demo_locked(request):
+        return redirect("crm:dashboard")
     form = PasswordChangeForm(request.user, request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
@@ -221,21 +232,22 @@ def settings_password(request):
 
 @owner_required
 def settings_backup(request):
+    # دیتابیس همین تعمیرگاه (در حالت چندتعمیرگاهی، اتصال فعلی؛ نه تنظیمات کلی)
+    db = str(connection.settings_dict["NAME"])
     if request.GET.get("download") != "1":
-        db = settings.DATABASES["default"]["NAME"]
         size = os.path.getsize(db) if os.path.exists(db) else 0
         return render(request, "crm/settings/backup.html", {"size_kb": size // 1024})
     fd, path = tempfile.mkstemp(suffix=".sqlite3")
     os.close(fd)
-    src = sqlite3.connect(str(settings.DATABASES["default"]["NAME"]))
+    src = sqlite3.connect(db)
     dst = sqlite3.connect(path)
     with dst:
         src.backup(dst)
     src.close()
     dst.close()
     handle = open(path, "rb")
-    os.unlink(path)
-    activity.record(request, activity.SETTINGS, "نسخه پشتیبان (بکاپ) کامل دانلود شد")  # فایل تا وقتی باز است خوانده می‌شود
+    os.unlink(path)  # فایل تا وقتی باز است خوانده می‌شود
+    activity.record(request, activity.SETTINGS, "نسخه پشتیبان (بکاپ) کامل دانلود شد")
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     return FileResponse(handle, as_attachment=True, filename=f"piston-backup-{stamp}.sqlite3")
 
