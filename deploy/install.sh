@@ -200,10 +200,28 @@ systemctl reload nginx
 SCHEME=http
 if [ "$IS_IP" = 0 ]; then
   apt-get install -y -qq certbot python3-certbot-nginx >/dev/null
+  CERTBOT=certbot
+  if [ -x /opt/certbot/bin/certbot ] && /opt/certbot/bin/certbot --version >/dev/null 2>&1; then
+    CERTBOT=/opt/certbot/bin/certbot
+  elif ! certbot --version >/dev/null 2>&1; then
+    # certbot سیستم با کتابخانه‌های پایتونِ نصب‌شده با pip ناسازگار است (مثلاً خطای GEN_EMAIL)؛ یک نسخه جدا می‌گذاریم
+    if python3 -m venv /opt/certbot && /opt/certbot/bin/pip install -q certbot certbot-nginx >/dev/null 2>&1 \
+       && /opt/certbot/bin/certbot --version >/dev/null 2>&1; then
+      CERTBOT=/opt/certbot/bin/certbot
+      ok "certbot سیستم خراب بود؛ نسخه جدا در /opt/certbot نصب شد"
+    else
+      printf '\033[1;31m    ✘ certbot کار نمی‌کند و نسخه جدا هم نصب نشد.\033[0m\n'
+    fi
+  fi
+  if [ "$CERTBOT" != certbot ]; then
+    # تمدید خودکار گواهی برای همین نسخه جدا (تایمر سیستم از certbot خراب استفاده می‌کند)
+    printf '# تمدید گواهی HTTPS پیستون\n17 3,15 * * * root %s renew -q\n' "$CERTBOT" > /etc/cron.d/piston-certbot
+  fi
   CERT_ARGS=""
   for h in ${HOSTS//,/ }; do CERT_ARGS="$CERT_ARGS -d $h"; done
   # shellcheck disable=SC2086
-  if certbot --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall --expand $CERT_ARGS >/dev/null 2>&1; then
+  CERT_LOG="$DATA/certbot.log"
+  if $CERTBOT --nginx -n --agree-tos --register-unsafely-without-email --redirect --reinstall --expand $CERT_ARGS >"$CERT_LOG" 2>&1; then
     SCHEME=https
     set_env DJANGO_HTTPS 1
     set_env APP_URL "https://$HOST"
@@ -212,7 +230,11 @@ if [ "$IS_IP" = 0 ]; then
   else
     set_env DJANGO_HTTPS 0
     set_env DJANGO_CSRF_TRUSTED_ORIGINS "http://$HOST"
-    printf '\033[1;31m    ✘ گواهی HTTPS گرفته نشد. رکورد A دامنه باید به IP همین سرور اشاره کند. فعلاً بدون HTTPS بالا آمد.\033[0m\n'
+    printf '\033[1;31m    ✘ گواهی HTTPS گرفته نشد. فعلاً بدون HTTPS بالا آمد. دلیل (از certbot):\033[0m\n'
+    grep -iE "domain:|type:|detail:|error|too many" "$CERT_LOG" | head -8 | sed 's/^/      /' || true
+    printf '      IP این سرور: %s\n' "$(hostname -I 2>/dev/null | awk '{print $1}')"
+    for h in ${HOSTS//,/ }; do printf '      %s ← %s\n' "$h" "$(getent hosts "$h" | awk '{print $1}' | head -1)"; done
+    printf '      اگر IP آدرس‌ها با IP سرور فرق دارد، پروکسی/CDN (مثل ابر آروان) را خاموش کنید و چند دقیقه بعد دوباره بزنید.\n'
   fi
   systemctl restart motor-crm
   # آدرس‌های قدیمی (مثل IP سرور در پیامک‌هایی که قبلاً رفته) به آدرس اصلی برنامه می‌روند
