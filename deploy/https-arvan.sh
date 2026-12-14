@@ -74,7 +74,7 @@ fi
 say "۳/۴ گرفتن گواهی برای $DOMAIN و *.$DOMAIN (۲ تا ۳ دقیقه)"
 FORCE=(); [ "${NEW_KEY:-0}" = 1 ] && FORCE=(--force)
 set +e
-acme --issue --server "$ACME_SERVER" --dns dns_arvan --dnssleep 120 --keylength ec-256 \
+acme --issue --server "$ACME_SERVER" --dns dns_arvan --dnssleep 120 --keylength ec-384 \
   -d "$DOMAIN" -d "*.$DOMAIN" "${FORCE[@]}" >"$LOG" 2>&1
 RC=$?
 set -e
