@@ -37,7 +37,7 @@ class ShopInfoForm(forms.ModelForm):
     )
     job_number_start = FlexibleIntegerField(
         label="شماره اولین پذیرش", required=False,
-        help_text="اگر از برنامه دیگری آمده‌اید (مثلاً فینتی)، شماره کارهای تازه از این عدد ادامه پیدا می‌کند.",
+        help_text="اگر از برنامه دیگری آمده‌اید، شماره کارهای تازه از این عدد ادامه پیدا می‌کند.",
     )
 
     class Meta:
@@ -45,11 +45,12 @@ class ShopInfoForm(forms.ModelForm):
         fields = [
             "name", "phone", "address", "card_number", "card_owner", "bank_name", "iban", "opening_cash", "opening_bank",
             "receipt_note", "warranty_days", "warranty_km", "warranty_note", "job_number_start", "intake_faults",
-            "intake_items",
+            "intake_items", "intake_checks",
         ]
         widgets = {
             "receipt_note": forms.Textarea(attrs={"rows": 3}), "warranty_note": forms.Textarea(attrs={"rows": 2}),
             "intake_faults": forms.Textarea(attrs={"rows": 6}), "intake_items": forms.Textarea(attrs={"rows": 4}),
+            "intake_checks": forms.Textarea(attrs={"rows": 8}),
         }
         help_texts = {
             "card_number": "روی فاکتور، لینک مشتری و پیامک بدهی نشان داده می‌شود.",

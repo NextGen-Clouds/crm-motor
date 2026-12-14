@@ -1,5 +1,5 @@
 """
-انتقال اطلاعات از نرم‌افزار فینتی (fix.finty.ir) به پیستون، از روی خروجی‌های اکسل خود فینتی.
+انتقال اطلاعات از برنامه قبلی تعمیرگاه به پیستون، از روی خروجی‌های اکسل آن برنامه.
 
 چهار فایل شناخته می‌شود (ترتیب و اسم فایل مهم نیست؛ از روی ستون‌ها تشخیص داده می‌شود):
 - طرف حساب‌ها (مشتری‌ها و فروشنده‌ها)
@@ -7,7 +7,7 @@
 - کالاها (قطعه‌ها با موجودی و قیمت)
 - صورت وضعیت (بدهی قبلی هر مشتری)
 
-نکته‌ها: مبلغ‌های فینتی ریال است و به تومان تبدیل می‌شود. «undefined» و «-» یعنی خالی.
+نکته‌ها: مبلغ‌ها پیش‌فرض ریال است و به تومان تبدیل می‌شود (قابل انتخاب). «undefined» و «-» یعنی خالی.
 بدهی قبلی یک کارت کار «بدهی قبلی» (opening) می‌شود که در مانده مشتری و لیست بدهکاران هست،
 ولی فروش و سود این ماه حساب نمی‌شود. دوباره زدن همان فایل‌ها چیزی را دو بار وارد نمی‌کند.
 """
@@ -71,12 +71,13 @@ def val(row, key):
     return "" if value.lower() in EMPTY else value
 
 
-def rial_to_toman(text):
+def to_toman(text, divisor=10):
+    """مبلغ فایل → تومان. divisor=10 یعنی فایل ریالی است، 1 یعنی تومانی."""
     text = to_en_digits(text).replace(",", "").replace("٬", "").strip()
     if not text:
         return 0
     try:
-        return int(Decimal(text) / 10)
+        return int(Decimal(text) / divisor)
     except (InvalidOperation, ValueError):
         return 0
 
@@ -107,7 +108,7 @@ def at_time(day, clock):
     return timezone.make_aware(moment)
 
 
-# وضعیت‌های فینتی → پیستون
+# وضعیت‌های برنامه قبلی → پیستون
 _DEVICE = {
     "در حال عیب یابی": Visit.STATUS_IN_PROGRESS, "در حال تعمیر": Visit.STATUS_IN_PROGRESS,
     "در حال نصب برنامه": Visit.STATUS_IN_PROGRESS, "منتظر قطعه": Visit.STATUS_WAITING_PARTS,
@@ -137,7 +138,8 @@ def map_status(accept, device, left):
 
 
 class Importer:
-    def __init__(self):
+    def __init__(self, divisor=10):
+        self.divisor = divisor
         self.counts = Counter()
         self.warnings = []
         self.brands = {}
@@ -192,7 +194,7 @@ class Importer:
                     continue
                 Supplier.objects.create(
                     name=name[:100], phone=(mobile or val(row, "شماره ثابت"))[:30],
-                    address=val(row, "آدرس")[:200], notes="از فینتی",
+                    address=val(row, "آدرس")[:200], notes="انتقال از اکسل",
                 )
                 self.counts["suppliers_new"] += 1
                 continue
@@ -220,8 +222,8 @@ class Importer:
                 continue
             group, sub = val(row, "گروه"), val(row, "زیرگروه")
             category = group if not sub or norm(sub) == norm("اصلی") else f"{group} / {sub}"
-            buy = rial_to_toman(val(row, "آخرین قیمت خرید") or val(row, "قیمت خرید اول دوره"))
-            sell = rial_to_toman(val(row, "قیمت فروش") or val(row, "آخرین قیمت فروش"))
+            buy = to_toman(val(row, "آخرین قیمت خرید") or val(row, "قیمت خرید اول دوره"), self.divisor)
+            sell = to_toman(val(row, "قیمت فروش") or val(row, "آخرین قیمت فروش"), self.divisor)
             part = Part.objects.create(
                 name=name, code=val(row, "کد کالا")[:50], category=category[:40],
                 unit=(val(row, "واحد اندازه گیری") or "عدد")[:15], buy_price=buy, sell_price=sell,
@@ -230,9 +232,9 @@ class Importer:
             stock = number(val(row, "موجودی کل"))
             if stock > 0:
                 StockMove.objects.create(part=part, qty=stock, kind=StockMove.KIND_ADJUST, unit_cost=buy,
-                                         note="موجودی انتقالی از فینتی")
+                                         note="موجودی انتقالی از اکسل")
             elif stock < 0:
-                self.warn(f"موجودی «{name}» در فینتی منفی بود ({stock:g})؛ صفر وارد شد.")
+                self.warn(f"موجودی «{name}» در فایل منفی بود ({stock:g})؛ صفر وارد شد.")
 
     def jobs(self, rows):
         techs = {}
@@ -266,7 +268,7 @@ class Importer:
             if val(row, "شماره قفسه"):
                 notes.append(f"قفسه: {val(row, 'شماره قفسه')}")
             if norm(device_status) in _NOT_REPAIRED:
-                notes.append(f"وضعیت در فینتی: {device_status}")
+                notes.append(f"وضعیت در برنامه قبلی: {device_status}")
             tech = None
             tech_name = val(row, "نمایش در پنل")[:60]
             if tech_name:
@@ -277,7 +279,7 @@ class Importer:
                 techs[tech_name] = tech
             if no and Visit.objects.filter(number=no).exists():
                 # این شماره در پیستون مال کار دیگری است؛ شماره تازه می‌گیرد
-                notes.append(f"شماره پذیرش در فینتی: {no}")
+                notes.append(f"شماره پذیرش قبلی: {no}")
                 self.warn(f"شماره پذیرش {no} در پیستون از قبل هست؛ با شماره تازه وارد شد.")
                 no = None
             started = at_time(day, val(row, "ساعت ورود"))
@@ -297,7 +299,7 @@ class Importer:
             name, mobile = val(row, "نام طرف حساب"), val(row, "شماره همراه")
             if not name and not mobile or norm(name) in (norm("جمع"), norm("جمع کل")):
                 continue  # ردیف جمع آخر جدول
-            balance = rial_to_toman(val(row, "مانده حساب"))
+            balance = to_toman(val(row, "مانده حساب"), self.divisor)
             if balance == 0:
                 continue
             if balance < 0:
@@ -316,9 +318,9 @@ class Importer:
                 bike = Motorcycle.objects.create(customer=customer)
             visit = Visit.objects.create(
                 motorcycle=bike, date=self.today, status=Visit.STATUS_DELIVERED, delivered_at=now, opening=True,
-                warranty_days=0, notes="بدهی قبلی، انتقال از فینتی", source="finty",
+                warranty_days=0, notes="بدهی قبلی، انتقال از اکسل", source="finty",
             )
-            JobLine.objects.create(visit=visit, kind=JobLine.KIND_OTHER, description="بدهی قبلی (از فینتی)",
+            JobLine.objects.create(visit=visit, kind=JobLine.KIND_OTHER, description="بدهی قبلی",
                                    qty=1, unit_price=balance)
             visit.recalc()
             self.counts["debts_new"] += 1
@@ -331,10 +333,10 @@ class Importer:
         return {"counts": dict(self.counts), "warnings": self.warnings}
 
 
-def run_import(datasets, dry_run=False):
+def run_import(datasets, dry_run=False, divisor=10):
     """datasets: {kind: [rows, ...]}. dry_run: همه چیز امتحان و بعد برگردانده می‌شود (برای پیش‌نمایش)."""
     with transaction.atomic():
-        result = Importer().run(datasets)
+        result = Importer(divisor).run(datasets)
         if dry_run:
             transaction.set_rollback(True)
     return result

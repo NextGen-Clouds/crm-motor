@@ -207,7 +207,7 @@ def experiment_report(today=None):
 def dashboard_stats(today=None):
     today = today or timezone.localdate()
     month_start = today - datetime.timedelta(days=30)
-    # بدهی قبلی (مثلاً انتقال از فینتی) فروش این ماه نیست
+    # بدهی قبلی (مثلاً انتقال از اکسل) فروش این ماه نیست
     visits_30 = Visit.objects.filter(date__gte=month_start, status=Visit.STATUS_DELIVERED, opening=False)
     return {
         "today_visits": Visit.objects.filter(date=today, opening=False).exclude(status=Visit.STATUS_CANCELLED).count(),

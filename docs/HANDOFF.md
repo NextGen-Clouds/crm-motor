@@ -151,9 +151,13 @@ tech company. Zero starting capital, very small team.
       `customer_note` (printed; `notes` stays internal), `items_received`, `status_log` (customer-page timeline,
       appended in `set_status`), `opening` (old debt: in balance/debtors, excluded from monthly revenue and dashboard,
       takes no number), `source` ("finty").
+    - Intake checklist is `ShopSettings.intake_checks` (body split front/rear × left/right), all ticked by default;
+      each job stores the list it was shown (`Visit.intake_checks_all`) so later edits don't change old receipts;
+      jobs from before that use the old `INTAKE_CHECKLIST` (`Visit.checklist_rows`).
+    - The importer is "انتقال از اکسل" in the UI (`crm/excel_import.py`); the competitor's name is not shown anywhere.
     - Intake: fault chips (`ShopSettings.intake_faults`), items (`intake_items`), deposit → Payment "بیعانه پذیرش",
       "ثبت و چاپ رسید". Board sorts urgent first, then by promised date; `is_late` excludes "ready".
-    - `crm/xlsx.py`: stdlib xlsx reader/writer. `crm/finty_import.py` + `settings/import/`: detects the 4 Finty exports
+    - `crm/xlsx.py`: stdlib xlsx reader/writer. `crm/excel_import.py` + `settings/import/`: detects the 4 Finty exports
       by header, preview = same import in a rolled-back transaction, parsed rows kept 1 h in cache keyed by host.
       Rial → toman (÷10). Status map: نوبت بررسی→received, … ; «عدم پذیرش/غیر قابل تعمیر/ایرادی مشاهده نشد» →
       ready (delivered if it has an exit date). Persian brand names map to the catalog (اس وای ام → SYM).

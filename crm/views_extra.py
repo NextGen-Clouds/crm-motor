@@ -106,13 +106,11 @@ def qr_svg(text, scale=4):
 
 @login_required
 def job_receipt(request, pk):
-    from .models import INTAKE_CHECKLIST
-
     visit = get_object_or_404(Visit.objects.select_related("motorcycle__customer", "technician"), pk=pk)
     link = request.build_absolute_uri(reverse("crm:public_job", args=[visit.token.hex]))
     return render(request, "crm/receipt.html", {
         "job": visit, "shop": ShopSettings.load(), "qr": qr_svg(link), "link": link,
-        "checklist_all": INTAKE_CHECKLIST, "now": timezone.localtime(), "paid": visit.paid,
+        "now": timezone.localtime(), "paid": visit.paid,
     })
 
 

@@ -19,7 +19,7 @@ from .forms import (
     RecommendationForm, StockAdjustForm, StockInForm,
 )
 from .models import (
-    INTAKE_CHECKLIST, Appointment, CashClosing, Customer, JobLine, JobPhoto, Motorcycle, Part,
+    Appointment, CashClosing, Customer, JobLine, JobPhoto, Motorcycle, Part,
     Payment, Recommendation, Reminder, ServiceType, ShopSettings, Visit, VisitItem,
 )
 from .photos import ERROR_NOT_IMAGE, set_photo
@@ -415,7 +415,6 @@ def job_detail(request, pk):
             "service_prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
             "part_prices": {p.pk: {"price": p.sell_price, "stock": float(p.stock)} for p in parts},
             "customer_balance": customer.balance(),
-            "checklist_all": INTAKE_CHECKLIST,
             "photos": visit.photos.all(),
             "photo_stages": JobPhoto.STAGE_CHOICES,
             "recos": visit.recommendations.all(),

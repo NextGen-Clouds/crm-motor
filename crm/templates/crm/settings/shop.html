@@ -36,6 +36,7 @@
     <div class="card">
       <div class="section-title">{% icon "list" "sm" %}فرم پذیرش</div>
       <div class="form-grid">
+        {% include "crm/settings/_field.html" with field=form.intake_checks %}
         {% include "crm/settings/_field.html" with field=form.intake_faults %}
         {% include "crm/settings/_field.html" with field=form.intake_items %}
       </div>

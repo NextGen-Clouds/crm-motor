@@ -12,7 +12,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import accounting, services
+from . import accounting, forms, services
 from .models import (
     ActivityLog, Appointment, CashClosing, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, Motorcycle, Part,
     Payment, PurchaseInvoice, Recommendation, Sale, ServiceType, ShopSettings, StockMove, Supplier,
@@ -1243,7 +1243,7 @@ class IntakeUpgradeTests(Base):
         shop.save()
         first, second = self.job(), self.job()
         self.assertEqual((first.number, second.number, first.no), (500, 501, 500))
-        # کار انتقالی از فینتی با شماره خودش؛ شماره بعدی بعد از بزرگ‌ترین شماره
+        # کار انتقالی از برنامه قبلی با شماره خودش؛ شماره بعدی بعد از بزرگ‌ترین شماره
         Visit.objects.create(motorcycle=self.bike, date=self.today, number=900)
         self.assertEqual(self.job().number, 901)
         found = services.search_all("901")["jobs"]
@@ -1348,7 +1348,7 @@ class IntakeUpgradeTests(Base):
 
 
 # ---------------------------------------------------------------------------
-# انتقال از فینتی: فایل‌های نمونه با همان ستون‌های خروجی اکسل فینتی (اطلاعات ساختگی)
+# انتقال از اکسل برنامه قبلی: فایل‌های نمونه با ستون‌های رایج خروجی اکسل (اطلاعات ساختگی)
 
 FINTY_CUSTOMERS = [
     ["عنوان", "نام طرف حساب", "گروههای کاربری", "نام شرکت / فروشگاه", "وضعیت", "شماره همراه", "شماره ثابت", "استان",
@@ -1393,7 +1393,7 @@ def xlsx_file(name, rows):
                               content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-class FintyImportTests(Base):
+class ExcelImportTests(Base):
     def finty_files(self):
         return [xlsx_file("a.xlsx", FINTY_CUSTOMERS), xlsx_file("b.xlsx", FINTY_JOBS),
                 xlsx_file("c.xlsx", FINTY_PARTS), xlsx_file("d.xlsx", FINTY_DEBTS)]
@@ -1457,7 +1457,7 @@ class FintyImportTests(Base):
         self.assertEqual(vahid.balance(), 6800000)
         self.assertEqual(services.dashboard_stats()["month_revenue"], 0)
         self.assertTrue(any("بستانکار" in w for w in resp.context["result"]["warnings"]))
-        self.assertTrue(ActivityLog.objects.filter(text__startswith="انتقال از فینتی").exists())
+        self.assertTrue(ActivityLog.objects.filter(text__startswith="انتقال از اکسل").exists())
         # کار بعدی از بعد از بزرگ‌ترین شماره ادامه می‌دهد
         self.assertEqual(self.job().number, 32)
 
@@ -1480,7 +1480,7 @@ class FintyImportTests(Base):
         self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": resp.context["token"]})
         moved = Visit.objects.get(source="finty", motorcycle__customer__phone="09190000097")
         self.assertNotEqual(moved.number, 23)
-        self.assertIn("شماره پذیرش در فینتی: 23", moved.notes)
+        self.assertIn("شماره پذیرش قبلی: 23", moved.notes)
         self.assertEqual(Visit.objects.get(number=23).pk, own.pk)
 
     def test_bad_files_and_access(self):
@@ -1494,3 +1494,58 @@ class FintyImportTests(Base):
         worker = User.objects.create_user("worker", password="pass-12345")
         self.client.force_login(worker)
         self.assertNotEqual(self.client.get(reverse("crm:settings_import")).status_code, 200)
+
+    def test_amounts_can_be_toman_and_no_competitor_name_is_shown(self):
+        resp = self.client.post(reverse("crm:settings_import"), {
+            "files": [xlsx_file("c.xlsx", FINTY_PARTS), xlsx_file("d.xlsx", FINTY_DEBTS)], "unit": "toman",
+        })
+        self.assertContains(resp, "تومان حساب شده")
+        self.client.post(reverse("crm:settings_import"), {"step": "confirm", "token": resp.context["token"]})
+        self.assertEqual(Part.objects.get(name="لنت عقب پالس").buy_price, 20000000)
+        self.assertEqual(Customer.objects.get(phone="09190000077").balance(), 68000000)
+        for url in (reverse("crm:settings_import"), reverse("crm:settings")):
+            self.assertNotContains(self.client.get(url), "فینتی")
+        self.assertContains(self.client.get(reverse("crm:settings")), "انتقال از اکسل")
+
+
+class IntakeChecklistTests(Base):
+    def test_all_items_ticked_by_default_and_body_split_by_side(self):
+        page = self.client.get(reverse("crm:job_new")).content.decode()
+        for item in ("بدنه جلو - چپ", "بدنه جلو - راست", "بدنه عقب - چپ", "بدنه عقب - راست"):
+            self.assertIn(f'value="{item}"', page)
+        self.assertNotIn('value="بدنه و قاب‌ها"', page)
+        checks = ShopSettings.load().check_list
+        self.assertEqual(page.count('name="checklist"'), len(checks))
+        self.assertEqual(page.count('name="checklist" value'), page.count('name="checklist"'))
+        form = forms.JobIntakeForm()
+        self.assertEqual(form.initial["checklist"], checks)
+        self.assertIn("checked", str(form["checklist"]))
+
+    def test_unticked_items_show_as_damaged_with_the_list_used_at_intake(self):
+        checks = ShopSettings.load().check_list
+        healthy = [c for c in checks if c != "بدنه عقب - چپ"]
+        self.client.post(reverse("crm:job_new"), {
+            "phone": "09125556677", "motorcycle": "new", "bike_brand": "SYM", "bike_model": "NA 180",
+            "date": self.jtoday, "checklist": healthy,
+        })
+        visit = Visit.objects.get(motorcycle__customer__phone="09125556677")
+        rows = dict(visit.checklist_rows)
+        self.assertFalse(rows["بدنه عقب - چپ"])
+        self.assertTrue(rows["آینه‌ها"])
+        # بعداً فهرست عوض شود، کار قبلی همان فهرست خودش را نشان می‌دهد
+        shop = ShopSettings.load()
+        shop.intake_checks = "فقط یک مورد"
+        shop.save()
+        self.assertEqual(len(visit.checklist_rows), len(checks))
+        receipt = self.client.get(reverse("crm:job_receipt", args=[visit.pk])).content.decode()
+        self.assertIn("✕ بدنه عقب - چپ", receipt)
+        # کار قدیمی (قبل از این تغییر) با فهرست قبلی نشان داده می‌شود
+        old = self.job()
+        old.intake_checklist = ["آینه‌ها"]
+        old.save()
+        self.assertIn(("بدنه و قاب‌ها", False), old.checklist_rows)
+        # همه خراب (هیچ تیکی نخورده) هم نشان داده می‌شود
+        visit.intake_checklist = []
+        visit.save()
+        self.assertTrue(all(not ok for _, ok in visit.checklist_rows))
+        self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), "✕ آینه‌ها")

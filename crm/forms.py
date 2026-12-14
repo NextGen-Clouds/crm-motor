@@ -9,7 +9,7 @@ from django.utils import timezone
 from itertools import zip_longest
 
 from .models import (
-    ACCOUNT_CASH, ACCOUNT_CHOICES, INTAKE_CHECKLIST, Appointment, BikeBrand, CashMove, Customer, Expense,
+    ACCOUNT_CASH, ACCOUNT_CHOICES, Appointment, BikeBrand, CashMove, Customer, Expense,
     ExpenseCategory, JobLine, Motorcycle, Part, Payment, PurchaseInvoice, PurchaseLine,
     Recommendation, Sale, SaleLine, ServiceType, ShopSettings, StockMove, Supplier, SupplierPayment, Technician,
     Visit,
@@ -287,8 +287,8 @@ class JobIntakeForm(CustomerBikeForm):
         empty_label="— انتخاب نشده —",
     )
     checklist = forms.MultipleChoiceField(
-        label="چک‌لیست پذیرش: موارد سالم را تیک بزنید", required=False,
-        choices=[(c, c) for c in INTAKE_CHECKLIST], widget=forms.CheckboxSelectMultiple,
+        label="چک‌لیست پذیرش: هر مورد که ایراد دارد، تیکش را بردارید", required=False,
+        choices=[], widget=forms.CheckboxSelectMultiple,
     )
     items = forms.MultipleChoiceField(
         label="وسایلی که از مشتری تحویل گرفتید", required=False, choices=[], widget=forms.CheckboxSelectMultiple,
@@ -307,7 +307,13 @@ class JobIntakeForm(CustomerBikeForm):
         super().__init__(*args, **kwargs)
         self.fields["services"].queryset = active_services()
         self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
-        self.fields["items"].choices = [(c, c) for c in ShopSettings.load().item_list]
+        shop = ShopSettings.load()
+        self.fields["items"].choices = [(c, c) for c in shop.item_list]
+        self.check_list = shop.check_list
+        self.fields["checklist"].choices = [(c, c) for c in self.check_list]
+        if not self.is_bound:
+            # پیش‌فرض همه سالم؛ تعمیرکار فقط موارد خراب را برمی‌دارد
+            self.initial.setdefault("checklist", list(self.check_list))
 
     def clean_deposit(self):
         deposit = self.cleaned_data.get("deposit") or 0
@@ -325,6 +331,7 @@ class JobIntakeForm(CustomerBikeForm):
         visit = Visit.objects.create(
             motorcycle=bike, date=d["date"], km=d.get("km"), complaint=d.get("complaint", ""),
             technician=d.get("technician"), intake_checklist=d.get("checklist", []),
+            intake_checks_all=list(self.check_list),
             status=Visit.STATUS_RECEIVED, promised_date=d.get("promised_date"), estimate=d.get("estimate") or None,
             urgent=bool(d.get("urgent")), customer_note=d.get("customer_note", ""), items_received=d.get("items", []),
         )

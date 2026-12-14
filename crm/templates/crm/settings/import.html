@@ -1,8 +1,8 @@
 {% extends "crm/base.html" %}
 {% load crm_tags %}
-{% block title %}انتقال از فینتی{% endblock %}
+{% block title %}انتقال از اکسل{% endblock %}
 {% block content %}
-{% include "crm/settings/_head.html" with icon="swap" c="blue" title="انتقال از فینتی" sub="مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها را از خروجی اکسل فینتی به پیستون بیاورید." %}
+{% include "crm/settings/_head.html" with icon="swap" c="blue" title="انتقال از اکسل" sub="مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها را از خروجی اکسل برنامه قبلی‌تان به پیستون بیاورید." %}
 
 {% if done %}
 <div class="card" style="max-width:760px">
@@ -13,7 +13,7 @@
     <a class="btn secondary" href="{% url 'crm:debtors' %}">{% icon "wallet" %}بدهکاران</a>
     <a class="btn secondary" href="{% url 'crm:settings_shop' %}">{% icon "receipt" %}شماره اولین پذیرش</a>
   </div>
-  <p class="muted small" style="margin-top:.8rem">نکته: در «اطلاعات مغازه» شماره اولین پذیرش را یکی بیشتر از آخرین شماره فینتی بگذارید تا شماره‌ها ادامه پیدا کنند.</p>
+  <p class="muted small" style="margin-top:.8rem">نکته: در «اطلاعات مغازه» شماره اولین پذیرش را یکی بیشتر از آخرین شماره برنامه قبلی بگذارید تا شماره‌ها ادامه پیدا کنند.</p>
 </div>
 
 {% elif preview %}
@@ -24,7 +24,7 @@
   </ul>
   {% for e in errors %}<p class="note warn" style="margin-top:.6rem">{{ e }}</p>{% endfor %}
   <div style="margin-top:1rem">{% include "crm/settings/_import_counts.html" with r=preview %}</div>
-  <p class="muted small" style="margin-top:.8rem">هنوز چیزی ذخیره نشده. مبلغ‌های فینتی ریال است و به تومان تبدیل شده. اگر دوباره بزنید، چیزی دو بار وارد نمی‌شود.</p>
+  <p class="muted small" style="margin-top:.8rem">هنوز چیزی ذخیره نشده. مبلغ‌های فایل {% if unit == "toman" %}تومان حساب شده{% else %}ریال حساب شده و به تومان تبدیل شده{% endif %}. اگر دوباره بزنید، چیزی دو بار وارد نمی‌شود.</p>
   <form method="post" class="actions" style="margin-top:1rem" data-confirm="اطلاعات وارد پیستون شود؟">{% csrf_token %}
     <input type="hidden" name="step" value="confirm"><input type="hidden" name="token" value="{{ token }}">
     <button class="btn primary lg" type="submit">{% icon "check" %}تأیید و انتقال</button>
@@ -35,12 +35,12 @@
 {% else %}
 <div class="grid-2 even">
   <div class="card">
-    <div class="section-title">{% icon "list" "sm" %}۱. از فینتی خروجی اکسل بگیرید</div>
+    <div class="section-title">{% icon "list" "sm" %}۱. از برنامه قبلی خروجی اکسل بگیرید</div>
     <ol class="steps-list">
-      <li><b>طرف حساب</b> (کاربران ← طرف حساب) ← دکمه اکسل</li>
-      <li><b>پذیرش‌ها</b> (مدیریت تعمیرگاه ← پذیرش‌ها). <span class="pill c-amber">مهم</span> اول فیلتر وضعیت را روی «همه» بگذارید؛ وگرنه کارهای تحویل‌شده نمی‌آیند.</li>
-      <li><b>کالاها</b> (انبار و کالا ← کالاها)</li>
-      <li><b>صورت وضعیت</b> (گزارشات مالی ← صورت وضعیت) برای بدهی هر مشتری</li>
+      <li><b>طرف حساب‌ها</b> (لیست مشتری‌ها)</li>
+      <li><b>پذیرش‌ها</b>. <span class="pill c-amber">مهم</span> اول فیلتر وضعیت را روی «همه» بگذارید؛ وگرنه کارهای تحویل‌شده نمی‌آیند.</li>
+      <li><b>کالاها</b> (لیست قطعه‌ها با موجودی)</li>
+      <li><b>صورت وضعیت</b> (مانده حساب هر مشتری) برای بدهی‌ها</li>
     </ol>
     <p class="muted small">لازم نیست همه را داشته باشید؛ هر کدام را دادید همان وارد می‌شود.</p>
   </div>
@@ -48,10 +48,13 @@
     <div class="section-title">{% icon "arrow-up" "sm" %}۲. فایل‌ها را این‌جا بدهید</div>
     {% for e in errors %}<p class="note warn" style="margin-bottom:.6rem">{{ e }}</p>{% endfor %}
     <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
-      <label class="upload-box">{% icon "file" %} <span class="strong">انتخاب فایل‌های اکسل فینتی</span>
-        <input type="file" name="files" id="finty-files" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
-        <span class="file-name" id="finty-names"></span>
+      <label class="upload-box">{% icon "file" %} <span class="strong">انتخاب فایل‌های اکسل</span>
+        <input type="file" name="files" id="import-files" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        <span class="file-name" id="import-names"></span>
       </label>
+      <div class="field"><label>مبلغ‌ها در فایل به چه واحدی است؟</label>
+        <div class="segmented"><label><input type="radio" name="unit" value="rial" checked>ریال</label><label><input type="radio" name="unit" value="toman">تومان</label></div>
+      </div>
       <p class="muted small">تا ۶ فایل با هم؛ ترتیب و اسم فایل مهم نیست. اول پیش‌نمایش می‌بینید و بعد تأیید می‌کنید.</p>
       <button class="btn primary lg" type="submit">{% icon "eye" %}پیش‌نمایش</button>
     </form>
@@ -61,7 +64,7 @@
   <div class="section-title">{% icon "bulb" "sm" %}چه چیزی چطور می‌آید</div>
   <ul class="bul-plain">
     <li>مشتری با همان موبایل اگر از قبل هست، دوباره ساخته نمی‌شود. فروشنده‌ها (گروه تأمین‌کننده) به فروشنده‌ها می‌روند.</li>
-    <li>موتور هر مشتری از روی برند، مدل و پلاکِ پذیرش‌ها ساخته می‌شود. کارها با همان شماره پذیرش فینتی می‌آیند.</li>
+    <li>موتور هر مشتری از روی برند، مدل و پلاکِ پذیرش‌ها ساخته می‌شود. کارها با همان شماره پذیرش قبلی می‌آیند.</li>
     <li>قطعه‌ها با موجودی، آخرین قیمت خرید و قیمت فروش می‌آیند. قطعه‌ای که هم‌نامش هست، تکراری ساخته نمی‌شود.</li>
     <li>بدهی هر مشتری یک کارت «بدهی قبلی» می‌شود: در مانده مشتری و بدهکاران هست، ولی فروش و سود این ماه حساب نمی‌شود.</li>
   </ul>
@@ -70,9 +73,9 @@
 {% endblock %}
 {% block scripts %}
 <script>
-var fin = document.getElementById("finty-files");
+var fin = document.getElementById("import-files");
 if (fin) fin.addEventListener("change", function () {
-  document.getElementById("finty-names").textContent = Array.from(fin.files).map(function (f) { return "✔ " + f.name; }).join("، ");
+  document.getElementById("import-names").textContent = Array.from(fin.files).map(function (f) { return "✔ " + f.name; }).join("، ");
 });
 document.querySelectorAll("form[data-confirm]").forEach(function (f) {
   f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });

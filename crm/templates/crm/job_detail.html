@@ -239,10 +239,10 @@
 
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-slate">{% icon "file" %}</span>مشخصات کار</h2></div>
-    {% if job.intake_checklist %}
+    {% if job.checklist_rows %}
       <div class="muted" style="margin-bottom:.3rem">چک‌لیست پذیرش:</div>
       <div class="check-list" style="margin-bottom:.9rem">
-        {% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}
+        {% for c, ok in job.checklist_rows %}{% if ok %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}
       </div>
     {% endif %}
     {% if job.items_received %}

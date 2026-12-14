@@ -16,6 +16,11 @@ DEFAULT_INTAKE_FAULTS = "\n".join([
     "روشن نمی‌شود", "سخت روشن می‌شود", "خاموش می‌کند", "روغن‌ریزی", "صدای موتور", "صدای زنجیر",
     "ترمز ضعیف است", "دود می‌کند", "باتری خالی می‌شود", "چراغ‌ها کار نمی‌کنند", "سرویس کامل", "تعویض روغن",
 ])
+DEFAULT_INTAKE_CHECKS = "\n".join([
+    "آینه‌ها", "چراغ جلو", "چراغ عقب و ترمز", "راهنماها", "بوق", "ترمز جلو", "ترمز عقب", "لاستیک‌ها",
+    "باتری و استارت", "کیلومترشمار", "بدنه جلو - چپ", "بدنه جلو - راست", "بدنه عقب - چپ", "بدنه عقب - راست",
+    "قفل و سوئیچ",
+])
 DEFAULT_INTAKE_ITEMS = "\n".join(["سوئیچ", "ریموت", "کلاه کاسکت", "مدارک موتور", "قفل", "باکس / خورجین"])
 
 
@@ -120,6 +125,10 @@ class ShopSettings(models.Model):
         "ایرادهای آماده", blank=True, default=DEFAULT_INTAKE_FAULTS,
         help_text="هر خط یک ایراد. در پذیرش با یک ضربه به شرح مشکل اضافه می‌شود.",
     )
+    intake_checks = models.TextField(
+        "چک‌لیست پذیرش (موارد سالم)", blank=True, default=DEFAULT_INTAKE_CHECKS,
+        help_text="هر خط یک مورد. موقع پذیرش همه تیک‌خورده‌اند؛ هر کدام ایراد داشت، تیکش برداشته می‌شود.",
+    )
     intake_items = models.TextField(
         "وسایلی که از مشتری تحویل گرفته می‌شود", blank=True, default=DEFAULT_INTAKE_ITEMS,
         help_text="هر خط یک مورد، مثل سوئیچ یا ریموت. روی رسید پذیرش چاپ می‌شود.",
@@ -158,6 +167,10 @@ class ShopSettings(models.Model):
     @property
     def item_list(self):
         return self._lines(self.intake_items)
+
+    @property
+    def check_list(self):
+        return self._lines(self.intake_checks)
 
 
 def random_group():
@@ -323,6 +336,7 @@ class Technician(models.Model):
         return self.name
 
 
+# فهرست قبلی؛ فقط برای نشان دادن چک‌لیست کارهایی که پیش از قابل‌تنظیم شدن فهرست پذیرش شده‌اند
 INTAKE_CHECKLIST = [
     "آینه‌ها", "چراغ جلو", "چراغ عقب و ترمز", "راهنماها", "بوق", "ترمز جلو",
     "ترمز عقب", "لاستیک‌ها", "باتری و استارت", "کیلومترشمار", "بدنه و قاب‌ها", "قفل و سوئیچ",
@@ -366,6 +380,7 @@ class Visit(models.Model):
         related_name="visits", verbose_name="تعمیرکار",
     )
     intake_checklist = models.JSONField("چک‌لیست پذیرش (موارد سالم)", default=list, blank=True)
+    intake_checks_all = models.JSONField("فهرست چک‌لیست هنگام پذیرش", default=list, blank=True)
     number = models.PositiveIntegerField("شماره پذیرش", null=True, blank=True, unique=True)
     promised_date = models.DateField("موعد تحویل", null=True, blank=True)
     estimate = models.PositiveIntegerField("هزینه تقریبی (تومان)", null=True, blank=True)
@@ -375,10 +390,10 @@ class Visit(models.Model):
     )
     items_received = models.JSONField("وسایل تحویل‌گرفته", default=list, blank=True)
     status_log = models.JSONField("تاریخچه وضعیت", default=list, blank=True)
-    source = models.CharField("از کجا آمده", max_length=10, blank=True, help_text="مثلاً finty برای انتقال از فینتی.")
+    source = models.CharField("از کجا آمده", max_length=10, blank=True, help_text="مثلاً finty برای انتقال از اکسل.")
     opening = models.BooleanField(
         "بدهی قبلی", default=False,
-        help_text="بدهی مشتری از قبل از پیستون (مثلاً انتقال از فینتی). در فروش و سود ماه حساب نمی‌شود.",
+        help_text="بدهی مشتری از قبل از پیستون (مثلاً انتقال از اکسل). در فروش و سود ماه حساب نمی‌شود.",
     )
     discount = models.PositiveIntegerField("تخفیف (تومان)", default=0)
     total_price = models.PositiveIntegerField(
@@ -414,6 +429,13 @@ class Visit(models.Model):
     def no(self):
         """شماره پذیرش که به مشتری گفته و روی رسید چاپ می‌شود."""
         return self.number or self.pk
+
+    @property
+    def checklist_rows(self):
+        """[(مورد، سالم بود؟)] با همان فهرستی که موقع پذیرش بود (کارهای قدیمی: فهرست قبلی)."""
+        items = self.intake_checks_all or (INTAKE_CHECKLIST if self.intake_checklist else [])
+        healthy = set(self.intake_checklist or [])
+        return [(item, item in healthy) for item in items]
 
     @property
     def is_late(self):

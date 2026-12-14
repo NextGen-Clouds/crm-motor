@@ -64,7 +64,7 @@ def settings_home(request):
          "sub": f"{ExpenseCategory.objects.filter(is_active=True).count()} دسته", "warn": ""},
         {"url": "crm:settings_backup", "icon": "arrow-down", "c": "slate", "title": "پشتیبان (بکاپ)",
          "sub": "دانلود نسخه کامل اطلاعات", "warn": ""},
-        {"url": "crm:settings_import", "icon": "swap", "c": "blue", "title": "انتقال از فینتی",
+        {"url": "crm:settings_import", "icon": "swap", "c": "blue", "title": "انتقال از اکسل",
          "sub": "مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها از فایل اکسل", "warn": ""},
     ]
     return render(request, "crm/settings/home.html", {
@@ -273,7 +273,7 @@ def customer_edit(request, pk):
 
 
 # ---------------------------------------------------------------------------
-# انتقال از فینتی (crm/finty_import.py)
+# انتقال از اکسل برنامه قبلی (crm/excel_import.py)
 
 IMPORT_MAX_FILES = 6
 IMPORT_MAX_BYTES = 5 * 1024 * 1024
@@ -281,7 +281,7 @@ IMPORT_MAX_BYTES = 5 * 1024 * 1024
 
 def _import_key(request, token):
     # برای هر تعمیرگاه جدا (آدرس در کلید)، و فقط یک ساعت
-    return f"finty-import:{request.get_host()}:{token}"
+    return f"excel-import:{request.get_host()}:{token}"
 
 
 @owner_required
@@ -290,51 +290,52 @@ def settings_import(request):
 
     from django.core.cache import cache
 
-    from . import finty_import
+    from . import excel_import
     from .xlsx import XlsxError
 
     if tenancy.current() == tenancy.DEMO and request.method == "POST":
         messages.info(request, "در نسخه دمو انتقال اطلاعات بسته است.")
         return redirect("crm:settings_import")
-    ctx = {"labels": finty_import.KIND_LABELS}
+    ctx = {"labels": excel_import.KIND_LABELS}
     if request.method == "POST" and request.POST.get("step") == "confirm":
         token = request.POST.get("token", "")
-        datasets = cache.get(_import_key(request, token)) if token.isalnum() else None
-        if not datasets:
+        saved = cache.get(_import_key(request, token)) if token.isalnum() else None
+        if not saved:
             messages.error(request, "مهلت تأیید تمام شد. فایل‌ها را دوباره انتخاب کنید.")
             return redirect("crm:settings_import")
-        result = finty_import.run_import(datasets)
+        result = excel_import.run_import(saved["data"], divisor=saved["divisor"])
         cache.delete(_import_key(request, token))
         c = result["counts"]
         activity.record(
             request, activity.SETTINGS,
-            f"انتقال از فینتی: {c.get('customers_new', 0)} مشتری، {c.get('jobs_new', 0)} کار، "
+            f"انتقال از اکسل: {c.get('customers_new', 0)} مشتری، {c.get('jobs_new', 0)} کار، "
             f"{c.get('parts_new', 0)} قطعه، {c.get('debts_new', 0)} بدهی",
             amount=c.get("debt_total") or None, sensitive=True,
         )
         return render(request, "crm/settings/import.html", dict(ctx, result=result, done=True))
     if request.method == "POST":
         files = request.FILES.getlist("files")[:IMPORT_MAX_FILES]
+        divisor = 1 if request.POST.get("unit") == "toman" else 10
         datasets, files_info, errors = {}, [], []
         for f in files:
             if f.size > IMPORT_MAX_BYTES:
                 errors.append(f"«{f.name}» بزرگ‌تر از ۵ مگابایت است.")
                 continue
             try:
-                kind, rows = finty_import.parse_file(f)
+                kind, rows = excel_import.parse_file(f)
             except XlsxError as exc:
                 errors.append(f"«{f.name}»: {exc}")
                 continue
             if kind is None:
-                errors.append(f"«{f.name}» شبیه هیچ‌کدام از خروجی‌های فینتی نیست (ستون‌هایش شناخته نشد).")
+                errors.append(f"ستون‌های «{f.name}» شناخته نشد؛ باید یکی از چهار لیست بالا باشد.")
                 continue
             datasets.setdefault(kind, []).append(rows)
-            files_info.append({"name": f.name, "kind": finty_import.KIND_LABELS[kind], "rows": len(rows)})
+            files_info.append({"name": f.name, "kind": excel_import.KIND_LABELS[kind], "rows": len(rows)})
         if not files:
             errors.append("هیچ فایلی انتخاب نشد.")
-        ctx.update(errors=errors, files_info=files_info)
+        ctx.update(errors=errors, files_info=files_info, unit="toman" if divisor == 1 else "rial")
         if datasets:
             token = _secrets.token_hex(12)
-            cache.set(_import_key(request, token), datasets, 3600)
-            ctx.update(token=token, preview=finty_import.run_import(datasets, dry_run=True))
+            cache.set(_import_key(request, token), {"data": datasets, "divisor": divisor}, 3600)
+            ctx.update(token=token, preview=excel_import.run_import(datasets, dry_run=True, divisor=divisor))
     return render(request, "crm/settings/import.html", ctx)

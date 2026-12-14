@@ -98,7 +98,7 @@ class Migration(migrations.Migration):
             name="opening",
             field=models.BooleanField(
                 default=False,
-                help_text="بدهی مشتری از قبل از پیستون (مثلاً انتقال از فینتی). در فروش و سود ماه حساب نمی\u200cشود.",
+                help_text="بدهی مشتری از قبل از پیستون (مثلاً انتقال از اکسل). در فروش و سود ماه حساب نمی\u200cشود.",
                 verbose_name="بدهی قبلی",
             ),
         ),
@@ -112,7 +112,7 @@ class Migration(migrations.Migration):
             name="source",
             field=models.CharField(
                 blank=True,
-                help_text="مثلاً finty برای انتقال از فینتی.",
+                help_text="مثلاً finty برای انتقال از اکسل.",
                 max_length=10,
                 verbose_name="از کجا آمده",
             ),

@@ -34,9 +34,9 @@
   {% if job.complaint %}<div><span class="muted">شرح مشکل:</span> {{ job.complaint }}</div>{% endif %}
   {% if job.items_received %}<div style="margin-top:.3rem"><span class="muted">وسایل تحویل‌گرفته:</span> {{ job.items_received|join:"، " }}</div>{% endif %}
   {% if job.customer_note %}<div style="margin-top:.3rem"><span class="muted">توضیح:</span> {{ job.customer_note|linebreaksbr }}</div>{% endif %}
-  {% if job.intake_checklist %}
+  {% if job.checklist_rows %}
   <div style="margin-top:.5rem"><span class="muted">وضعیت موقع تحویل گرفتن:</span>
-    <div class="check-list" style="margin-top:.2rem">{% for c in checklist_all %}{% if c in job.intake_checklist %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}</div>
+    <div class="check-list" style="margin-top:.2rem">{% for c, ok in job.checklist_rows %}{% if ok %}<span class="ok">✔ {{ c }}</span>{% else %}<span class="no">✕ {{ c }}</span>{% endif %}{% endfor %}</div>
   </div>
   {% endif %}
   <div class="qr">{{ qr }}<div class="muted small">برای دیدن وضعیت تعمیر و هزینه، کد را با دوربین گوشی اسکن کنید</div></div>
