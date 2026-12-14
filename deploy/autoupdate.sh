@@ -45,6 +45,11 @@ for T in "$DATA"/tenants/*/db.sqlite3; do
   sqlite3 "$T" ".backup '$ROOT/backups/tenants/$S/pre-update-${OLD:0:7}.sqlite3'" || true
   ls -1t "$ROOT/backups/tenants/$S"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
 done
+if [ -f "$DATA/platform/db.sqlite3" ]; then
+  mkdir -p "$ROOT/backups/platform"
+  sqlite3 "$DATA/platform/db.sqlite3" ".backup '$ROOT/backups/platform/pre-update-${OLD:0:7}.sqlite3'" || true
+  ls -1t "$ROOT/backups/platform"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
+fi
 chown -R crm:www-data "$ROOT/backups" 2>/dev/null || true
 
 TMP=$(mktemp)

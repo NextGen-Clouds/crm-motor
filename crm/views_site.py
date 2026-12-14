@@ -1,9 +1,12 @@
 """صفحه معرفی پیستون: امکانات، آموزش، تعرفه، سؤال‌ها و تماس."""
+import re
+
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
-from . import tenancy
+from . import sitecfg, tenancy
+from .auth import SHOP_COOKIE
 from .management.commands.create_tenant import DEMO_PASSWORD, DEMO_USER
 
 FEATURES = [
@@ -31,7 +34,7 @@ FAQ = [
 
 
 def _contact():
-    c = settings.SITE_CONTACT
+    c = sitecfg.contact()
     return {
         "whatsapp": f"https://wa.me/{c['whatsapp'].lstrip('+')}" if c.get("whatsapp") else "",
         "instagram": f"https://instagram.com/{c['instagram'].lstrip('@')}" if c.get("instagram") else "",
@@ -57,7 +60,58 @@ def home(request):
 
 
 def robots(request):
-    return HttpResponse("User-agent: *\nAllow: /\n", content_type="text/plain")
+    return HttpResponse("User-agent: *\nDisallow: /panel/\nAllow: /\n", content_type="text/plain")
+
+
+def _shop_target(request, raw):
+    """آدرس ورود تعمیرگاهی که کاربر نوشته (kavir-javadieh یا آدرس کامل)؛ None اگر نیست."""
+    s = (raw or "").strip().lower().translate(sitecfg.PERSIAN_DIGITS)
+    s = re.sub(r"^[a-z]+://", "", s).split("/", 1)[0].split(":", 1)[0]
+    domain = settings.TENANT_DOMAIN
+    if domain and s.endswith("." + domain):
+        s = s[: -len(domain) - 1]
+    if not s:
+        return None
+    if s == tenancy.main_slug() and settings.APP_URL:
+        return settings.APP_URL + "/login/"
+    if domain and tenancy.exists(s):
+        return f"{request.scheme}://{tenancy.host_for(s)}/login/"
+    return None
+
+
+def _shop_name(slug):
+    try:
+        with tenancy.using(None if slug == tenancy.main_slug() else slug):
+            from .models import ShopSettings
+
+            return ShopSettings.objects.filter(pk=1).values_list("name", flat=True).first() or ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def shop_login(request):
+    """ورود مرکزی: آدرس تعمیرگاه را می‌پرسد و به صفحه ورود همان تعمیرگاه می‌برد."""
+    value = request.GET.get("shop", "")
+    error = ""
+    if value:
+        target = _shop_target(request, value)
+        if target:
+            return redirect(target)
+        error = "تعمیرگاهی با این آدرس پیدا نشد. آدرس را از مدیر تعمیرگاه بپرسید."
+    remembered = None
+    saved = request.COOKIES.get(SHOP_COOKIE, "")
+    if saved and not value:
+        target = _shop_target(request, saved)
+        if target:
+            remembered = {"slug": saved, "name": _shop_name(saved), "url": target,
+                          "host": target.split("://", 1)[-1].split("/", 1)[0]}
+    demo = None
+    if tenancy.exists(tenancy.DEMO) and settings.TENANT_DOMAIN:
+        demo = {"url": f"{request.scheme}://{tenancy.host_for(tenancy.DEMO)}/login/", "user": DEMO_USER, "password": DEMO_PASSWORD}
+    return render(request, "site/login.html", {
+        "value": value, "error": error, "remembered": remembered, "demo": demo,
+        "domain": settings.TENANT_DOMAIN, "contact": _contact(),
+    })
 
 
 def to_app(request):

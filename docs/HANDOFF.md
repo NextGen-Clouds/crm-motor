@@ -130,6 +130,20 @@ tech company. Zero starting capital, very small team.
     Next steps (not built): app.pistonlabs.ir "which shop?" page, self-service signup + trial + payment
     (needs اینماد), per-shop SMS settings, moving shop creation into a small admin panel.
 
+14. **Central login + Piston admin panel (Dec 2026).**
+    - `pistonlabs.ir/login` asks for the shop address and redirects to `<slug>.pistonlabs.ir/login/`. A shop login sets
+      cookie `piston_shop=<slug>` on `.pistonlabs.ir` (slug only, no credentials) so the next visit offers "continue".
+    - Platform DB (`settings.PLATFORM_DB`, `data/platform/db.sqlite3`, key `tenancy.PLATFORM`) is activated for SITE_HOSTS
+      by `TenantMiddleware`; panel accounts and panel sessions live only there. `tenancy.using()` now restores the previous
+      database, so the panel can read shops (`using(slug)`, `using(None)` = main) and come back to the platform DB.
+    - `pistonlabs.ir/panel` (`crm/views_panel.py`): shop list with stats, create shop (runs `create_tenant`), disable/enable
+      (marker file `tenants/<slug>/disabled`; middleware returns a 403 page), new password for a shop user (logged in that
+      shop's activity log too), site contacts (`crm/sitecfg.py`, JSON next to the platform DB, overrides `.env`).
+    - Accounts: `manage.py platform_user [name]` / `deploy/panel-user.sh`. Panel closed (503) until the platform DB exists.
+    - `WILDCARD_HOSTS=1` (set by install.sh when the Arvan wildcard cert is in use): ALLOWED_HOSTS `.pistonlabs.ir`,
+      nginx `*.pistonlabs.ir`, so panel-created shops work immediately. Unknown subdomains → 404 page; `app.` → /login.
+    - Instagram is `piston.labs` (install.sh rewrites the old `pistonlabs` value in `.env`).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

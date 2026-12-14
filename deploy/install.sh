@@ -80,6 +80,8 @@ mkdir -p "$DATA/media" "$DATA/tenant-media" "$ROOT/backups"
 chown crm:www-data "$ROOT" "$DATA" "$DATA/media" "$DATA/tenant-media" "$ROOT/backups"
 # دیتابیس تعمیرگاه‌های دیگر؛ nginx نباید به این پوشه دسترسی داشته باشد
 install -d -o crm -g crm -m 750 "$DATA/tenants"
+# دیتابیس پلتفرم: حساب‌های پنل مدیریت پیستون و تنظیمات سایت معرفی
+install -d -o crm -g crm -m 750 "$DATA/platform"
 chmod 750 "$ROOT"
 ok "کاربر crm و پوشه $ROOT"
 
@@ -140,7 +142,9 @@ set_env DJANGO_ALLOWED_HOSTS "$HOSTS"
 set_env SITE_HOSTS "$SITE_HOSTS"
 set_env TENANT_DOMAIN "$SITE_DOMAIN"
 set_env APP_URL "http://$HOST"
-# راه‌های تماس سایت معرفی؛ فقط اگر در دستور داده شده باشند عوض می‌شوند
+# آیدی اینستاگرام پیستون piston.labs است؛ نمونه قدیمی README (pistonlabs) درست می‌شود
+sed -i 's/^SITE_INSTAGRAM=@\?pistonlabs$/SITE_INSTAGRAM=piston.labs/' "$ENVF"
+# راه‌های تماس سایت معرفی؛ فقط اگر در دستور داده شده باشند عوض می‌شوند (از پنل پیستون هم عوض می‌شوند)
 for v in SITE_WHATSAPP SITE_INSTAGRAM SITE_PHONE SITE_EMAIL; do
   if [ -n "${!v+x}" ]; then set_env "$v" "${!v}"; fi
 done
@@ -165,6 +169,7 @@ if [ "$DEMO" = 1 ] && [ -n "$SITE_DOMAIN" ] && [ ! -f "$DATA/tenants/demo/db.sql
   run_manage create_tenant demo --demo >/dev/null && ok "نسخه دمو ساخته شد (demo.$SITE_DOMAIN، کاربر demo، رمز demo)"
 fi
 run_manage tenants migrate --noinput -v0 >/dev/null
+[ -n "$SITE_DOMAIN" ] && run_manage platform migrate --noinput -v0
 # آدرس تعمیرگاه‌های دیگر (rezamotor.pistonlabs.ir و ...)؛ در اجرای دستی DNS هر کدام بررسی می‌شود
 if [ -n "$SITE_DOMAIN" ] && [ "$MANUAL" = 1 ]; then
   for T in "$DATA"/tenants/*/db.sqlite3; do
@@ -202,10 +207,18 @@ if [ "$IS_IP" = 0 ] && [ -s "$WILD/fullchain.pem" ] && [ -s "$WILD/key.pem" ] \
     openssl x509 -in "$WILD/fullchain.pem" -noout -checkhost "$h" 2>/dev/null | grep -q "does match" || USE_WILD=0
   done
 fi
+# با گواهی همه زیرآدرس‌ها، nginx هر <نام>.<دامنه> را قبول می‌کند؛ تعمیرگاهی که از پنل ساخته شود فوراً کار می‌کند
+NAMES="${HOSTS//,/ }"
+if [ "$USE_WILD" = 1 ] && [ -n "$SITE_DOMAIN" ]; then
+  NAMES="$NAMES *.$SITE_DOMAIN"
+  set_env WILDCARD_HOSTS 1
+else
+  set_env WILDCARD_HOSTS 0
+fi
 if [ "$USE_WILD" = 1 ]; then
   {
-    printf 'server {\n    listen 80;\n    server_name %s;\n    return 301 https://$host$request_uri;\n}\n\n' "${HOSTS//,/ }"
-    sed -e "s|^\(\s*server_name\).*|\1 ${HOSTS//,/ };|" \
+    printf 'server {\n    listen 80;\n    server_name %s;\n    return 301 https://$host$request_uri;\n}\n\n' "$NAMES"
+    sed -e "s|^\(\s*server_name\).*|\1 $NAMES;|" \
         -e "s|^\(\s*\)listen 80;|\1listen 443 ssl;\n\1ssl_certificate $WILD/fullchain.pem;\n\1ssl_certificate_key $WILD/key.pem;\n\1ssl_protocols TLSv1.2 TLSv1.3;|" \
         "$APP/deploy/nginx.conf"
   } > /etc/nginx/sites-available/motor-crm

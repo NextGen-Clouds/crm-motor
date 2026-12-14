@@ -1,0 +1,27 @@
+{% extends "site/auth_base.html" %}{% load crm_tags %}
+{% block robots %}index, follow{% endblock %}
+{% block title %}ورود{% endblock %}
+{% block card %}
+<h1 class="center" style="margin-bottom:.1rem">ورود به پیستون</h1>
+<p class="muted center" style="margin-bottom:1rem">هر تعمیرگاه آدرس خودش را دارد.</p>
+{% if remembered %}
+  <a class="btn primary lg block" href="{{ remembered.url }}">{% icon "store" %}ادامه با {{ remembered.name|default:remembered.host }}</a>
+  <p class="muted small center ltr" style="margin:.35rem 0 0">{{ remembered.host }}</p>
+  <div class="or-line">یا تعمیرگاه دیگر</div>
+{% endif %}
+{% if error %}<ul class="messages"><li class="error">{% icon "alert" %}{{ error }}</li></ul>{% endif %}
+<form method="get" action="" class="form-grid">
+  <div class="field">
+    <label for="shop">آدرس تعمیرگاه</label>
+    <div class="addr-input">
+      <input type="text" id="shop" name="shop" value="{{ value }}" placeholder="kavir-javadieh" autocapitalize="none"
+             autocorrect="off" spellcheck="false" required {% if not remembered %}autofocus{% endif %}>
+      {% if domain %}<span>.{{ domain }}</span>{% endif %}
+    </div>
+  </div>
+  <button class="btn {% if not remembered %}primary {% endif %}lg block" type="submit">ادامه</button>
+</form>
+<p class="muted small" style="margin-top:1rem">آدرس را نمی‌دانید؟ از مدیر تعمیرگاه بپرسید؛ همان آدرسی است که برنامه را با آن باز می‌کنید.</p>
+{% if demo %}<p class="small center" style="margin:.5rem 0 0"><a href="{{ demo.url }}">فقط می‌خواهید امتحان کنید؟ ورود به دمو</a></p>{% endif %}
+<p class="small center" style="margin:.4rem 0 0"><a href="/">صفحه اصلی پیستون</a></p>
+{% endblock %}

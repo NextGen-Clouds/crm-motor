@@ -1,0 +1,72 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="/panel/">تعمیرگاه‌ها</a></p>
+<div class="page-head">
+  <h1>{{ s.name|default:s.key }}
+    {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>{% elif s.main %}<span class="pill c-blue">اصلی</span>{% elif s.demo %}<span class="pill c-violet">دمو</span>{% else %}<span class="pill c-green">فعال</span>{% endif %}
+  </h1>
+  {% if s.url %}<a class="btn" href="{{ s.url }}" target="_blank" rel="noopener">{% icon "link" %}باز کردن</a>{% endif %}
+</div>
+{% if s.error %}<ul class="messages"><li class="error">{% icon "alert" %}خطا در خواندن دیتابیس: {{ s.error }}</li></ul>{% endif %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head"><h3>{% icon "chart" %}خلاصه</h3></div>
+    <dl class="kv">
+      <dt>آدرس</dt><dd class="ltr" style="text-align:right">{{ s.address|default:"—" }}</dd>
+      <dt>مشتری‌ها</dt><dd>{{ s.customers|default:0|fa }}</dd>
+      <dt>همه کارها</dt><dd>{{ s.jobs|default:0|fa }}</dd>
+      <dt>کار در ۳۰ روز اخیر</dt><dd>{{ s.jobs_month|default:0|fa }}</dd>
+      <dt>آخرین کار</dt><dd>{% if s.last_job %}{{ s.last_job|jdate }}{% else %}—{% endif %}</dd>
+      <dt>آخرین ورود</dt><dd>{% if s.last_login %}{{ s.last_login|jdate }}{% else %}—{% endif %}</dd>
+      <dt>حجم دیتابیس</dt><dd>{{ s.size_mb|default:0|fa }} MB</dd>
+    </dl>
+  </div>
+  {% if not s.main %}
+  <div class="card">
+    <div class="card-head"><h3>{% icon "lock" %}وضعیت حساب</h3></div>
+    {% if s.disabled %}
+      <p class="note warn">غیرفعال است. پیامی که تعمیرگاه می‌بیند: {{ s.reason }}</p>
+      <form method="post" action="/panel/shops/{{ s.key }}/toggle/" style="margin-top:.8rem">{% csrf_token %}
+        <input type="hidden" name="action" value="enable">
+        <button class="btn primary" type="submit">{% icon "check" %}فعال کردن دوباره</button>
+      </form>
+    {% else %}
+      <p class="muted small">با غیرفعال کردن، هیچ‌کس (حتی مشتری با لینک کارت کار) وارد این تعمیرگاه نمی‌شود. اطلاعات پاک نمی‌شود.</p>
+      <form method="post" action="/panel/shops/{{ s.key }}/toggle/" class="form-grid" data-confirm="این تعمیرگاه غیرفعال شود؟">{% csrf_token %}
+        <input type="hidden" name="action" value="disable">
+        <div class="field"><label for="reason">پیامی که تعمیرگاه می‌بیند (اختیاری)</label>
+          <input type="text" id="reason" name="reason" maxlength="300" placeholder="مثلاً: مهلت اشتراک تمام شده؛ برای تمدید تماس بگیرید."></div>
+        <button class="btn danger" type="submit">غیرفعال کردن</button>
+      </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h3>{% icon "users" %}کاربرها</h3></div>
+  {% if s.users %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>نام کاربری</th><th>نام</th><th>نقش</th><th>آخرین ورود</th><th></th></tr></thead>
+      <tbody>
+      {% for u in s.users %}
+        <tr>
+          <td class="ltr" style="text-align:right">{{ u.username }}</td>
+          <td>{{ u.first_name }} {{ u.last_name }}</td>
+          <td>{% if not u.is_active %}<span class="pill">غیرفعال</span>{% elif u.is_staff %}<span class="pill c-amber">مدیر</span>{% else %}<span class="pill">کارمند</span>{% endif %}</td>
+          <td>{% if u.last_login %}{{ u.last_login|jdate }}{% else %}—{% endif %}</td>
+          <td>{% if u.is_active and not s.demo %}
+            <form method="post" action="/panel/shops/{{ s.key }}/password/" data-confirm="رمز «{{ u.username }}» عوض شود؟ رمز فعلی دیگر کار نمی‌کند.">{% csrf_token %}
+              <input type="hidden" name="user" value="{{ u.id }}">
+              <button class="btn sm" type="submit">{% icon "lock" %}رمز تازه</button>
+            </form>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="empty">کاربری نیست.</p>{% endif %}
+</div>
+{% endblock %}

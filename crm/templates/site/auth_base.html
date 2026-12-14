@@ -1,0 +1,39 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="robots" content="{% block robots %}noindex{% endblock %}">
+  <title>{% block title %}{% endblock %} · {{ brand.name }}</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body style="padding:0">
+  <div class="login-page">
+    <div class="login-form-side">
+      <div class="card login-card">
+        <img class="logo-big" src="{% static 'crm/logo.svg' %}" alt="{{ brand.name }}">
+        {% block card %}{% endblock %}
+        <p class="company-mark">{{ brand.company }}</p>
+      </div>
+    </div>
+    <div class="login-art">
+      <div style="position:relative">
+        {% block art %}
+        <h1>{{ brand.name }}</h1>
+        <p style="font-size:1.1rem;color:#cbd5e1">همه کارهای تعمیرگاه موتور، در یک برنامه ساده روی گوشی.</p>
+        <ul class="features">
+          <li><span class="bubble">{% icon "wrench" %}</span>کارت کار، عکس و رسید پذیرش با QR</li>
+          <li><span class="bubble">{% icon "bell" %}</span>یادآوری سرویس بر اساس کیلومتر و پیامک</li>
+          <li><span class="bubble">{% icon "box" %}</span>انبار، خرید و فروش قطعه</li>
+          <li><span class="bubble">{% icon "wallet" %}</span>صندوق، هزینه‌ها و سود و زیان ماهانه</li>
+        </ul>
+        {% endblock %}
+      </div>
+    </div>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

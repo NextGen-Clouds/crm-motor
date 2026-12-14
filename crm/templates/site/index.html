@@ -22,7 +22,7 @@
     <nav class="links">
       <a href="#features">امکانات</a><a href="#learn">آموزش</a><a href="#pricing">تعرفه</a><a href="#faq">سؤال‌ها</a>
     </nav>
-    {% if app_url %}<a class="btn small ghost-light" href="{{ app_url }}/login/">ورود</a>{% endif %}
+    <a class="btn small ghost-light" href="/login/">ورود</a>
   </div>
 </header>
 
@@ -197,7 +197,7 @@
 <footer class="foot">
   <div class="wrap foot-in">
     <span class="logo small"><img src="{% static 'crm/logo.svg' %}" alt="">پیستون · <span dir="ltr">{{ brand.company }}</span></span>
-    {% if app_url %}<a href="{{ app_url }}/login/">ورود به برنامه</a>{% endif %}
+    <a href="/login/">ورود به برنامه</a>
   </div>
 </footer>
 </body>

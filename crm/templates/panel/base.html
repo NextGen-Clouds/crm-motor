@@ -1,0 +1,42 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}{% endblock %} · پنل پیستون</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body class="panel" style="padding:0">
+<header class="topbar">
+  <a class="brand-mark" href="/panel/">
+    <img src="{% static 'crm/logo.svg' %}" alt="">
+    <span class="names"><strong>پنل پیستون</strong><small>{{ brand.company }} · {{ user.username }}</small></span>
+  </a>
+  <nav class="panel-nav">
+    <a href="/panel/" class="{% if nav == 'shops' %}on{% endif %}">تعمیرگاه‌ها</a>
+    <a href="/panel/shops/new/" class="{% if nav == 'new' %}on{% endif %}">تعمیرگاه تازه</a>
+    <a href="/panel/site/" class="{% if nav == 'site' %}on{% endif %}">سایت</a>
+    <form method="post" action="/panel/logout/">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج" aria-label="خروج">{% icon "logout" %}</button></form>
+  </nav>
+</header>
+<main class="container">
+{% block content %}{% endblock %}
+</main>
+<script>
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  const t = document.getElementById(b.dataset.copy);
+  try { await navigator.clipboard.writeText(t.value || t.textContent); b.textContent = "کپی شد ✔"; }
+  catch (err) { if (t.select) t.select(); }
+});
+document.addEventListener("submit", (e) => {
+  const m = e.target.dataset.confirm;
+  if (m && !confirm(m)) e.preventDefault();
+});
+</script>
+</body>
+</html>

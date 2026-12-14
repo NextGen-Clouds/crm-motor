@@ -124,15 +124,24 @@ BRAND_COMPANY = env("BRAND_COMPANY", "Piston Labs")
 TENANT_DOMAIN = env("TENANT_DOMAIN", "").lower()
 TENANTS_DIR = Path(env("TENANTS_DIR", DATABASES["default"]["NAME"].parent / "tenants"))
 TENANT_MEDIA_ROOT = Path(env("TENANT_MEDIA_ROOT", DATABASES["default"]["NAME"].parent / "tenant-media"))
+# دیتابیس پلتفرم: حساب‌های پنل مدیریت پیستون (pistonlabs.ir/panel)، جدا از همه تعمیرگاه‌ها
+PLATFORM_DB = Path(env("PLATFORM_DB", DATABASES["default"]["NAME"].parent / "platform" / "db.sqlite3"))
+# تنظیمات سایت معرفی که از پنل عوض می‌شوند (راه‌های تماس)
+SITE_CONFIG_FILE = Path(env("SITE_CONFIG_FILE", PLATFORM_DB.parent / "site.json"))
+# وقتی گواهی همه زیرآدرس‌ها را دارد (deploy/https-arvan.sh)، تعمیرگاه تازه بدون نصب دوباره کار می‌کند
+WILDCARD_HOSTS = env_bool("WILDCARD_HOSTS", False)
+if TENANT_DOMAIN and WILDCARD_HOSTS:
+    ALLOWED_HOSTS.append("." + TENANT_DOMAIN)
+    CSRF_TRUSTED_ORIGINS.append(f"https://*.{TENANT_DOMAIN}")
 
 # سایت معرفی (مثلاً pistonlabs.ir): روی این آدرس‌ها صفحه معرفی می‌آید، نه خود برنامه
 SITE_HOSTS = [h.lower() for h in env_list("SITE_HOSTS", "")]
-# آدرس خود برنامه (مثلاً https://app.pistonlabs.ir)؛ دکمه «ورود» سایت معرفی به این‌جا می‌رود
+# آدرس تعمیرگاه اصلی (مثلاً https://kavir-javadieh.pistonlabs.ir)؛ لینک‌های قدیمی سایت معرفی به این‌جا می‌روند
 APP_URL = env("APP_URL", "").rstrip("/")
-# راه‌های تماس روی سایت معرفی (در .env سرور، نه در کد)
+# راه‌های تماس روی سایت معرفی (پیش‌فرض‌ها؛ از پنل پیستون عوض می‌شوند و در SITE_CONFIG_FILE می‌مانند)
 SITE_CONTACT = {
     "whatsapp": env("SITE_WHATSAPP", ""),    # مثل 989121234567
-    "instagram": env("SITE_INSTAGRAM", ""),  # مثل pistonlabs
+    "instagram": env("SITE_INSTAGRAM", "piston.labs"),
     "phone": env("SITE_PHONE", ""),          # مثل 09121234567
     "email": env("SITE_EMAIL", ""),
 }

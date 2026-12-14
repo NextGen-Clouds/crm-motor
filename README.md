@@ -175,6 +175,8 @@ sudo apt-get update && sudo apt-get install -y git && rm -rf /tmp/piston \
 | آدرس | چیست |
 |---|---|
 | `pistonlabs.ir` | سایت معرفی (امکانات، آموزش، دمو، تماس) |
+| `pistonlabs.ir/login` | ورود مرکزی: آدرس تعمیرگاه را می‌پرسد و به همان تعمیرگاه می‌برد (آخرین تعمیرگاه را یادش می‌ماند) |
+| `pistonlabs.ir/panel` | پنل مدیریت پیستون (فقط مدیران Piston Labs) |
 | `kavir-javadieh.pistonlabs.ir` | کویر موتور جوادیه (تعمیرگاه اصلی، همان دیتابیس همیشگی) |
 | `demo.pistonlabs.ir` | دمو با داده نمونه؛ کاربر `demo` رمز `demo`؛ هر شب ساعت ۴ از نو ساخته می‌شود |
 | `<نام>.pistonlabs.ir` | هر تعمیرگاه تازه |
@@ -183,7 +185,7 @@ sudo apt-get update && sudo apt-get install -y git && rm -rf /tmp/piston \
 2. چند دقیقه (گاهی چند ساعت) صبر کنید تا DNS برسد، بعد روی سرور:
 
 ```bash
-sudo SITE_DOMAIN=pistonlabs.ir DEMO=1 SITE_INSTAGRAM=pistonlabs SITE_WHATSAPP=98912xxxxxxx \
+sudo SITE_DOMAIN=pistonlabs.ir DEMO=1 SITE_INSTAGRAM=piston.labs SITE_WHATSAPP=98912xxxxxxx \
   bash /srv/motor-crm/app/deploy/install.sh kavir-javadieh.pistonlabs.ir claude/v3-accounting-inventory-redesign
 ```
 
@@ -195,7 +197,13 @@ sudo SITE_DOMAIN=pistonlabs.ir DEMO=1 SITE_INSTAGRAM=pistonlabs SITE_WHATSAPP=98
   - کلید فقط روی سرور می‌ماند (`/etc/piston/acme`، فقط root). کلید تازه: `sudo NEW_KEY=1 bash .../https-arvan.sh`
   - گزارش: `/srv/motor-crm/data/acme.log` و تمدید: `/srv/motor-crm/data/acme-renew.log`
 - لینک‌های قدیمی با IP سرور (مثلاً در پیامک‌هایی که قبلاً رفته) خودکار به آدرس تعمیرگاه اصلی می‌روند.
-- **تعمیرگاه تازه:** `sudo bash /srv/motor-crm/app/deploy/add-shop.sh rezamotor "تعمیرگاه رضا موتور"`
+- **پنل مدیریت پیستون** (`pistonlabs.ir/panel`): فهرست و آمار تعمیرگاه‌ها، ساختن تعمیرگاه تازه، غیرفعال/فعال کردن،
+  رمز تازه برای کاربر یک تعمیرگاه، و راه‌های تماس سایت (اینستاگرام، واتساپ، تلفن، ایمیل).
+  - حساب‌های پنل در دیتابیس جدای «پلتفرم» (`data/platform/`) هستند و ربطی به کاربرهای تعمیرگاه‌ها ندارند.
+  - ساختن حساب پنل، یا رمز تازه اگر فراموش شد: `sudo bash /srv/motor-crm/app/deploy/panel-user.sh` (یا `... panel-user.sh <نام>`)
+  - با گواهی آروان (همه زیرآدرس‌ها)، تعمیرگاهی که از پنل ساخته شود همان لحظه کار می‌کند؛ بدون آن، یک بار نصب را با آدرس اصلی بزنید.
+  - تعمیرگاه غیرفعال: هیچ‌کس وارد نمی‌شود و پیام شما را می‌بیند؛ اطلاعاتش پاک نمی‌شود.
+- **تعمیرگاه تازه از خط فرمان:** `sudo bash /srv/motor-crm/app/deploy/add-shop.sh rezamotor "تعمیرگاه رضا موتور"`
   دیتابیس، پوشه عکس، کاربر `admin` با رمز تصادفی و گواهی HTTPS ساخته می‌شود (با گواهی آروان، همان گواهی کلی کافی است).
   رمز را به صاحب تعمیرگاه بدهید.
 - تعمیرگاه‌های دیگر و دمو فعلاً پیامک را از گوشی خودشان می‌فرستند؛ پنل پیامک سرور فقط مال تعمیرگاه اصلی است.

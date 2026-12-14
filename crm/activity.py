@@ -62,4 +62,6 @@ def unseen_count():
 
 @receiver(user_logged_in)
 def _on_login(sender, request, user, **kwargs):
-    record(request, LOGIN, "ورود به برنامه", user=user)
+    from . import tenancy
+
+    record(request, LOGIN, "ورود به پنل پیستون" if tenancy.current() == tenancy.PLATFORM else "ورود به برنامه", user=user)

@@ -5,6 +5,9 @@
 - تعمیرگاه‌های دیگر: data/tenants/<slug>/db.sqlite3 و عکس‌ها در data/tenant-media/<slug>/
   با آدرس <slug>.<TENANT_DOMAIN>، مثلاً demo.pistonlabs.ir
 
+- سایت معرفی و پنل مدیریت پیستون (pistonlabs.ir): دیتابیس جدای «پلتفرم» (PLATFORM_DB) با حساب‌های مدیر پیستون؛
+  هیچ ربطی به کاربرهای تعمیرگاه‌ها ندارد.
+
 در هر درخواست، اتصال «default» جنگو فقط در همان رشته (thread) موقتاً به دیتابیس آن تعمیرگاه عوض می‌شود.
 پس همه کد برنامه (ORM، تراکنش‌ها، نشست ورود، گزارش کارها) بدون تغییر فقط اطلاعات همان تعمیرگاه را می‌بیند.
 """
@@ -23,6 +26,9 @@ from django.db.utils import load_backend
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$")
 RESERVED = {"www", "app", "api", "admin", "mail", "smtp", "ftp", "static", "media", "ns1", "ns2", "blog", "help", "panel"}
 DEMO = "demo"
+# کلید داخلی دیتابیس پلتفرم؛ حرف @ در نام آدرس مجاز نیست، پس با هیچ تعمیرگاهی یکی نمی‌شود
+PLATFORM = "@platform"
+DISABLED_FILE = "disabled"
 
 _current = contextvars.ContextVar("piston_tenant", default=None)
 _local = threading.local()
@@ -33,11 +39,18 @@ def valid_slug(slug):
 
 
 def db_path(slug):
+    if slug == PLATFORM:
+        return Path(settings.PLATFORM_DB)
     return Path(settings.TENANTS_DIR) / slug / "db.sqlite3"
 
 
 def media_root(slug):
-    return Path(settings.TENANT_MEDIA_ROOT) / slug
+    # پلتفرم عکسی ذخیره نمی‌کند؛ اگر روزی کرد، پوشه‌اش با هیچ تعمیرگاهی (و تعمیرگاه اصلی) یکی نیست
+    return Path(settings.TENANT_MEDIA_ROOT) / ("_platform" if slug == PLATFORM else slug)
+
+
+def platform_ready():
+    return Path(settings.PLATFORM_DB).is_file()
 
 
 def exists(slug):
@@ -60,6 +73,42 @@ def host_for(slug):
     return f"{slug}.{settings.TENANT_DOMAIN}" if settings.TENANT_DOMAIN else ""
 
 
+def main_host():
+    """آدرس تعمیرگاه اصلی (همان APP_URL)، مثلاً kavir-javadieh.pistonlabs.ir"""
+    url = settings.APP_URL or ""
+    return url.split("://", 1)[-1].split("/", 1)[0].split(":")[0].lower()
+
+
+def main_slug():
+    """اگر تعمیرگاه اصلی هم روی <نام>.<دامنه> است، همان نام؛ وگرنه None."""
+    host, domain = main_host(), settings.TENANT_DOMAIN
+    if domain and host.endswith("." + domain):
+        return host[: -len(domain) - 1] or None
+    return None
+
+
+def is_disabled(slug):
+    return bool(slug) and slug != PLATFORM and (db_path(slug).parent / DISABLED_FILE).is_file()
+
+
+def disabled_reason(slug):
+    try:
+        return (db_path(slug).parent / DISABLED_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def set_disabled(slug, reason=None):
+    """reason=None یعنی دوباره فعال. تعمیرگاه اصلی غیرفعال نمی‌شود."""
+    if not exists(slug):
+        raise ValueError(f"unknown tenant: {slug!r}")
+    marker = db_path(slug).parent / DISABLED_FILE
+    if reason is None:
+        marker.unlink(missing_ok=True)
+    else:
+        marker.write_text(reason.strip() or "-", encoding="utf-8")
+
+
 def slug_for_host(host):
     domain = settings.TENANT_DOMAIN
     if not domain:
@@ -78,7 +127,7 @@ def activate(slug):
     if slug is None:
         deactivate()
         return
-    if not valid_slug(slug):
+    if slug != PLATFORM and not valid_slug(slug):
         raise ValueError(f"invalid tenant: {slug!r}")
     if getattr(_local, "original", None) is None:
         _local.original = connections["default"]
@@ -121,11 +170,13 @@ def _clear_model_caches():
 
 @contextmanager
 def using(slug):
+    """موقتاً دیتابیس یک تعمیرگاه (None = اصلی)؛ بعدش همان دیتابیس قبلی (مثلاً پنل پلتفرم) برمی‌گردد."""
+    previous = current()
     activate(slug)
     try:
         yield
     finally:
-        deactivate()
+        activate(previous)
 
 
 class TenantMiddleware:
@@ -135,8 +186,18 @@ class TenantMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        slug = slug_for_host(request.get_host()) if settings.TENANT_DOMAIN else None
-        request.tenant = slug
+        host = request.get_host().split(":")[0].lower()
+        request.tenant = None
+        if settings.SITE_HOSTS and host in settings.SITE_HOSTS:
+            # سایت معرفی و پنل پیستون: دیتابیس پلتفرم (اگر هنوز ساخته نشده، پنل بسته است)
+            slug = PLATFORM if platform_ready() else None
+        else:
+            slug = slug_for_host(host) if settings.TENANT_DOMAIN else None
+            if slug is None and self._unknown_subdomain(host):
+                return self._no_shop(request, host)
+            if slug and is_disabled(slug):
+                return self._disabled(request, slug)
+            request.tenant = slug
         if slug is None:
             return self.get_response(request)
         activate(slug)
@@ -144,6 +205,33 @@ class TenantMiddleware:
             return self.get_response(request)
         finally:
             deactivate()
+
+    @staticmethod
+    def _unknown_subdomain(host):
+        domain = settings.TENANT_DOMAIN
+        return bool(domain) and host.endswith("." + domain) and host != main_host()
+
+    @staticmethod
+    def _site_url(path="/"):
+        if not settings.SITE_HOSTS:
+            return ""
+        scheme = "https" if settings.APP_URL.startswith("https") else "http"
+        return f"{scheme}://{settings.SITE_HOSTS[0]}{path}"
+
+    def _no_shop(self, request, host):
+        from django.http import HttpResponseRedirect
+        from django.shortcuts import render
+
+        login = self._site_url("/login/")
+        if host.split(".", 1)[0] == "app" and login:
+            return HttpResponseRedirect(login)
+        return render(request, "site/no_shop.html", {"host": host, "login_url": login}, status=404)
+
+    def _disabled(self, request, slug):
+        from django.shortcuts import render
+
+        return render(request, "site/shop_disabled.html",
+                      {"reason": disabled_reason(slug), "site_url": self._site_url()}, status=403)
 
 
 class TenantFileSystemStorage(FileSystemStorage):

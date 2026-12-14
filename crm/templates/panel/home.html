@@ -1,0 +1,54 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}تعمیرگاه‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "store" %}تعمیرگاه‌ها</h1>
+  <a class="btn primary" href="/panel/shops/new/">{% icon "plus" %}تعمیرگاه تازه</a>
+</div>
+<div class="tiles">
+  <div class="tile"><div class="label">تعمیرگاه فعال</div><div class="value">{{ totals.active|fa }} <small>از {{ totals.shops|fa }}</small></div></div>
+  <div class="tile"><div class="label">مشتری‌ها (همه تعمیرگاه‌ها)</div><div class="value">{{ totals.customers|fa }}</div></div>
+  <div class="tile"><div class="label">کار در ۳۰ روز اخیر</div><div class="value">{{ totals.jobs_month|fa }}</div></div>
+  <div class="tile"><div class="label">نسخه نصب‌شده</div><div class="value ltr" style="font-size:1.1rem">{{ version|default:"—" }}</div></div>
+</div>
+{% if not wildcard %}
+<p class="note warn" style="margin-bottom:1rem">گواهی همه زیرآدرس‌ها (deploy/https-arvan.sh) هنوز نصب نیست؛ تعمیرگاه تازه بعد از ساخت، با یک بار اجرای نصب روی سرور فعال می‌شود.</p>
+{% endif %}
+<div class="card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>تعمیرگاه</th><th class="num">مشتری</th><th class="num">کار ۳۰ روز</th><th>آخرین کار</th><th>آخرین ورود</th><th class="num">حجم</th><th>وضعیت</th></tr></thead>
+      <tbody>
+      {% for s in shops %}
+        <tr>
+          <td><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a></td>
+          {% if s.error %}
+            <td colspan="5" class="muted">خطا در خواندن دیتابیس: {{ s.error }}</td>
+          {% else %}
+            <td class="num">{{ s.customers|fa }}</td>
+            <td class="num">{{ s.jobs_month|fa }}</td>
+            <td>{% if s.last_job %}{{ s.last_job|jdate }}{% else %}—{% endif %}</td>
+            <td>{% if s.last_login %}{{ s.last_login|jdate }}{% else %}—{% endif %}</td>
+            <td class="num">{{ s.size_mb|fa }} MB</td>
+          {% endif %}
+          <td>
+            {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>
+            {% elif s.main %}<span class="pill c-blue">اصلی</span>
+            {% elif s.demo %}<span class="pill c-violet">دمو</span>
+            {% else %}<span class="pill c-green">فعال</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h3>{% icon "history" %}گزارش پنل</h3></div>
+  {% if log %}
+  <ul class="log-mini">
+    {% for row in log %}<li><time>{{ row.created_at|jdate }} {{ row.created_at|time:"H:i"|fa }}</time><span><b>{{ row.username|default:"—" }}</b> · {{ row.text }}</span></li>{% endfor %}
+  </ul>
+  {% else %}<p class="empty">هنوز چیزی ثبت نشده.</p>{% endif %}
+</div>
+{% endblock %}

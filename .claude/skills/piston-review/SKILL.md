@@ -30,6 +30,9 @@ project-specific rules were added. Report findings as `[CRITICAL|HIGH|MEDIUM] fi
   depend on the shop must include the host.
 - Anything that costs money or reaches the outside (SMS) must check `tenancy.current()`.
 - New management commands that touch data should work under `tenancy.using(slug)` and via `manage.py tenants <cmd>`.
+- The landing site and `/panel/` run on the separate platform DB (`tenancy.PLATFORM`). Panel views must be
+  `@panel_required` (platform DB active + platform superuser); never authenticate panel users against a shop DB.
+  Read shop data only inside `with tenancy.using(slug):` and evaluate querysets (`list(...)`) before leaving the block.
 
 ## CRITICAL: data integrity
 

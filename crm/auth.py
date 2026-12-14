@@ -3,6 +3,23 @@ from django.conf import settings
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 
+# آخرین تعمیرگاهی که از این دستگاه وارد شده؛ صفحه ورود مرکزی (pistonlabs.ir/login) همان را پیشنهاد می‌دهد.
+# فقط نام آدرس تعمیرگاه است، نه هیچ اطلاعات ورود.
+SHOP_COOKIE = "piston_shop"
+
+
+def remember_shop(request, response):
+    from . import tenancy
+
+    domain = settings.TENANT_DOMAIN
+    if not domain or tenancy.current() == tenancy.PLATFORM:
+        return
+    host = request.get_host().split(":")[0].lower()
+    slug = getattr(request, "tenant", None) or (tenancy.main_slug() if host == tenancy.main_host() else None)
+    if slug and host.endswith("." + domain):
+        response.set_cookie(SHOP_COOKIE, slug, max_age=365 * 24 * 3600, domain="." + domain,
+                            secure=request.is_secure(), httponly=True, samesite="Lax")
+
 
 def client_ip(request):
     # nginx آی‌پی واقعی را در X-Real-IP می‌گذارد (deploy/nginx.conf)
@@ -43,4 +60,6 @@ class ThrottledLoginView(LoginView):
 
     def form_valid(self, form):
         cache.delete(self._key())
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        remember_shop(self.request, response)
+        return response

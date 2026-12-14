@@ -1,0 +1,24 @@
+{% extends "site/auth_base.html" %}{% load crm_tags %}
+{% block title %}ورود به پنل{% endblock %}
+{% block card %}
+<h1 class="center" style="margin-bottom:.1rem">پنل پیستون</h1>
+<p class="muted center" style="margin-bottom:1rem">فقط برای مدیران {{ brand.company }}</p>
+{% if locked %}<ul class="messages"><li class="error">{% icon "alert" %}چند بار رمز اشتباه زده شد. ۱۵ دقیقه دیگر دوباره امتحان کنید.</li></ul>
+{% elif form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز درست نیست، یا این حساب به پنل دسترسی ندارد.</li></ul>{% endif %}
+<form method="post" class="form-grid">
+  {% csrf_token %}
+  <div class="field"><label for="id_username">نام کاربری</label><input type="text" name="username" id="id_username" autocomplete="username" autocapitalize="none" required autofocus></div>
+  <div class="field"><label for="id_password">رمز عبور</label><input type="password" name="password" id="id_password" autocomplete="current-password" required></div>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="btn primary lg block" type="submit">ورود</button>
+</form>
+{% endblock %}
+{% block art %}
+<h1>پنل پیستون</h1>
+<p style="font-size:1.1rem;color:#cbd5e1">مدیریت همه تعمیرگاه‌ها از یک جا.</p>
+<ul class="features">
+  <li><span class="bubble">{% icon "store" %}</span>فهرست تعمیرگاه‌ها و آمار هر کدام</li>
+  <li><span class="bubble">{% icon "plus" %}</span>ساختن تعمیرگاه تازه در چند ثانیه</li>
+  <li><span class="bubble">{% icon "lock" %}</span>رمز تازه و غیرفعال کردن حساب</li>
+</ul>
+{% endblock %}

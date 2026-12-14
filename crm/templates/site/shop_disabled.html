@@ -1,0 +1,8 @@
+{% extends "site/auth_base.html" %}{% load crm_tags %}
+{% block title %}غیرفعال{% endblock %}
+{% block card %}
+<h1 class="center" style="font-size:1.3rem">حساب این تعمیرگاه غیرفعال است</h1>
+{% if reason and reason != "-" %}<p class="note center">{{ reason }}</p>{% endif %}
+<p class="center muted">اطلاعات تعمیرگاه سر جایش است و پاک نشده. برای فعال شدن دوباره با پشتیبانی پیستون تماس بگیرید.</p>
+{% if site_url %}<a class="btn primary lg block" href="{{ site_url }}#contact">تماس با پیستون</a>{% endif %}
+{% endblock %}

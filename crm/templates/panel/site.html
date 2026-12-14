@@ -1,0 +1,25 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}سایت{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "message" %}راه‌های تماس سایت</h1>
+  <a class="btn" href="/#contact" target="_blank" rel="noopener">{% icon "eye" %}دیدن سایت</a>
+</div>
+<div class="card" style="max-width:640px">
+  {% if saved %}<ul class="messages"><li>{% icon "check" %}ذخیره شد؛ همین حالا روی سایت دیده می‌شود.</li></ul>{% endif %}
+  {% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="form-grid">
+    {% csrf_token %}
+    <div class="field"><label for="instagram">آیدی اینستاگرام</label>
+      <div class="addr-input"><span>@</span><input type="text" id="instagram" name="instagram" value="{{ v.instagram }}" placeholder="piston.labs" autocapitalize="none" spellcheck="false"></div></div>
+    <div class="field"><label for="whatsapp">واتساپ</label>
+      <input type="tel" id="whatsapp" name="whatsapp" value="{{ v.whatsapp }}" placeholder="09121234567" class="ltr"></div>
+    <div class="field"><label for="phone">تلفن</label>
+      <input type="tel" id="phone" name="phone" value="{{ v.phone }}" placeholder="02112345678" class="ltr"></div>
+    <div class="field"><label for="email">ایمیل</label>
+      <input type="text" id="email" name="email" value="{{ v.email }}" placeholder="hello@pistonlabs.ir" class="ltr" autocapitalize="none"></div>
+    <p class="muted small">خالی گذاشتن هر کدام، آن را از سایت برمی‌دارد.</p>
+    <button class="btn primary lg" type="submit">{% icon "check" %}ذخیره</button>
+  </form>
+</div>
+{% endblock %}

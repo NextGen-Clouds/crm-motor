@@ -1,0 +1,8 @@
+{% extends "site/auth_base.html" %}{% load crm_tags %}
+{% block title %}پیدا نشد{% endblock %}
+{% block card %}
+<h1 class="center" style="font-size:1.3rem">تعمیرگاهی با این آدرس نیست</h1>
+<p class="muted center ltr">{{ host }}</p>
+<p class="center">شاید آدرس اشتباه تایپ شده. آدرس درست را از مدیر تعمیرگاه بپرسید.</p>
+{% if login_url %}<a class="btn primary lg block" href="{{ login_url }}">ورود به پیستون</a>{% endif %}
+{% endblock %}

@@ -18,6 +18,16 @@ for T in /srv/motor-crm/data/tenants/*/db.sqlite3; do
   gzip -f "$DEST/tenants/$S/db-$STAMP.sqlite3"
   ls -1t "$DEST/tenants/$S"/db-*.sqlite3.gz | tail -n +31 | xargs -r rm --
 done
+# پنل پیستون: حساب‌های پنل و تنظیمات سایت معرفی
+P=/srv/motor-crm/data/platform
+if [ -f "$P/db.sqlite3" ]; then
+  mkdir -p "$DEST/platform"
+  sqlite3 "$P/db.sqlite3" ".backup '$DEST/platform/db-$STAMP.sqlite3'"
+  gzip -f "$DEST/platform/db-$STAMP.sqlite3"
+  [ -f "$P/site.json" ] && cp "$P/site.json" "$DEST/platform/site-$STAMP.json"
+  ls -1t "$DEST/platform"/db-*.sqlite3.gz | tail -n +31 | xargs -r rm --
+  ls -1t "$DEST/platform"/site-*.json 2>/dev/null | tail -n +31 | xargs -r rm --
+fi
 # عکس‌های کارت کار: هفته‌ای یک بار (جمعه‌ها) یک نسخه کامل، ۸ نسخه آخر نگه داشته می‌شود
 MEDIA=/srv/motor-crm/data/media
 if [ -d "$MEDIA" ] && [ "$(date +%u)" = "5" ]; then

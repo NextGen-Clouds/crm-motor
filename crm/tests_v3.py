@@ -8,7 +8,7 @@ from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -843,9 +843,12 @@ class RecordPhotoTests(Base):
 # ---------------------------------------------------------------------------
 # سایت معرفی (pistonlabs.ir) کنار خود برنامه (app.pistonlabs.ir)
 
+_NO_PLATFORM = os.path.join(tempfile.gettempdir(), "piston-tests-no-platform")
 SITE = dict(
     ALLOWED_HOSTS=["testserver", "pistonlabs.ir", "www.pistonlabs.ir", "app.pistonlabs.ir"],
     SITE_HOSTS=["pistonlabs.ir", "www.pistonlabs.ir"], APP_URL="https://app.pistonlabs.ir",
+    # دیتابیس پلتفرم و تنظیمات سایتِ کامپیوتر توسعه‌دهنده نباید در آزمون‌ها خوانده شود
+    PLATFORM_DB=os.path.join(_NO_PLATFORM, "db.sqlite3"), SITE_CONFIG_FILE=os.path.join(_NO_PLATFORM, "site.json"),
 )
 
 
@@ -857,15 +860,17 @@ class LandingSiteTests(TestCase):
         self.assertTemplateUsed(page, "site/index.html")
         html = page.content.decode()
         for text in ("نرم‌افزار تعمیرگاه موتور", "آموزش‌های کوتاه", "دموی رایگان", "سؤال‌های رایج",
-                     "https://app.pistonlabs.ir/login/", "https://wa.me/989121234567", "instagram.com/pistonlabs"):
+                     'href="/login/"', "https://wa.me/989121234567", "instagram.com/pistonlabs"):
             self.assertIn(text, html)
         self.assertNotIn("تعمیرگاه موتور جاوید", html)
         self.assertEqual(self.client.get("/", HTTP_HOST="www.pistonlabs.ir").status_code, 200)
-        self.assertContains(self.client.get("/robots.txt", HTTP_HOST="pistonlabs.ir"), "Allow: /")
+        robots = self.client.get("/robots.txt", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(robots, "Allow: /")
+        self.assertContains(robots, "Disallow: /panel/")
 
     def test_other_paths_on_site_go_to_app(self):
-        resp = self.client.get("/login/?next=/jobs/", HTTP_HOST="pistonlabs.ir")
-        self.assertRedirects(resp, "https://app.pistonlabs.ir/login/?next=/jobs/", fetch_redirect_response=False)
+        # ورود مرکزی روی خود سایت است؛ بقیه آدرس‌ها (لینک مشتری در پیامک‌های قدیمی) مال تعمیرگاه اصلی
+        self.assertTemplateUsed(self.client.get("/login/", HTTP_HOST="pistonlabs.ir"), "site/login.html")
         resp = self.client.get("/j/abc/", HTTP_HOST="pistonlabs.ir")
         self.assertRedirects(resp, "https://app.pistonlabs.ir/j/abc/", fetch_redirect_response=False)
 
@@ -879,8 +884,8 @@ class LandingSiteTests(TestCase):
     def test_without_contacts_or_app_url(self):
         page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
         self.assertContains(page, "راه‌های تماس به‌زودی")
-        self.assertNotContains(page, "ورود به برنامه")
-        self.assertEqual(self.client.get("/login/", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        self.assertEqual(self.client.get("/login/", HTTP_HOST="pistonlabs.ir").status_code, 200)
+        self.assertEqual(self.client.get("/j/abc/", HTTP_HOST="pistonlabs.ir").status_code, 404)
 
 
 @override_settings(SITE_HOSTS=[])
@@ -911,7 +916,9 @@ class TenancyTests(TestCase):
         cache.clear()
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
-        paths = override_settings(TENANTS_DIR=root / "tenants", TENANT_MEDIA_ROOT=root / "tenant-media")
+        paths = override_settings(TENANTS_DIR=root / "tenants", TENANT_MEDIA_ROOT=root / "tenant-media",
+                                  PLATFORM_DB=root / "platform" / "db.sqlite3",
+                                  SITE_CONFIG_FILE=root / "platform" / "site.json")
         paths.enable()
         self.addCleanup(paths.disable)
         self.addCleanup(tenancy.deactivate)
@@ -1023,3 +1030,196 @@ class TenancyTests(TestCase):
                                              HTTP_HOST="shop2.pistonlabs.ir"), "۱۵ دقیقه")
         main = self.client.post("/login/", {"username": "javid", "password": "nope"})
         self.assertNotContains(main, "۱۵ دقیقه")
+
+
+# ---------------------------------------------------------------------------
+# ورود مرکزی (pistonlabs.ir/login) و پنل مدیریت پیستون (pistonlabs.ir/panel)
+
+PANEL_HOSTS = TENANT_HOSTS + ["www.pistonlabs.ir", "rezamotor.pistonlabs.ir", "nope.pistonlabs.ir", "app.pistonlabs.ir"]
+
+
+@override_settings(TENANT_DOMAIN="pistonlabs.ir", ALLOWED_HOSTS=PANEL_HOSTS, SITE_HOSTS=["pistonlabs.ir", "www.pistonlabs.ir"],
+                   APP_URL="https://kavir.pistonlabs.ir")
+class PlatformPanelTests(TestCase):
+    def setUp(self):
+        from io import StringIO
+        from pathlib import Path
+
+        from django.core.cache import cache
+        from django.core.management import call_command
+
+        from . import tenancy
+
+        cache.clear()
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        paths = override_settings(TENANTS_DIR=root / "tenants", TENANT_MEDIA_ROOT=root / "tenant-media",
+                                  PLATFORM_DB=root / "platform" / "db.sqlite3",
+                                  SITE_CONFIG_FILE=root / "platform" / "site.json")
+        paths.enable()
+        self.addCleanup(paths.disable)
+        self.addCleanup(tenancy.deactivate)
+        self.tenancy, self.call, self.root = tenancy, call_command, root
+        call_command("create_tenant", "shop2", password="pass-12345", name="تعمیرگاه دوم", stdout=StringIO())
+        call_command("platform_user", "boss", password="panel-pass-1", stdout=StringIO())
+        # صاحب تعمیرگاه اصلی؛ مدیر کل همان تعمیرگاه است، نه پنل پیستون
+        User.objects.create_superuser("brother", password="brother-pass-1")
+        Customer.objects.create(phone="09120000001", first_name="مشتری‌اصلی")
+
+    def panel_login(self, user="boss", password="panel-pass-1"):
+        return self.client.post("/panel/login/", {"username": user, "password": password}, HTTP_HOST="pistonlabs.ir")
+
+    def shop_user(self, slug, username="admin"):
+        with self.tenancy.using(slug):
+            return User.objects.get(username=username)
+
+    def test_only_platform_accounts_open_the_panel(self):
+        resp = self.client.get("/panel/", HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "/panel/login/?next=/panel/", fetch_redirect_response=False)
+        # مدیر تعمیرگاه اصلی یا هر تعمیرگاه دیگر، حساب پنل نیست
+        self.assertEqual(self.panel_login("brother", "brother-pass-1").status_code, 200)
+        self.assertEqual(self.panel_login("admin", "pass-12345").status_code, 200)
+        self.assertRedirects(self.panel_login(), "/panel/", fetch_redirect_response=False)
+        page = self.client.get("/panel/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "تعمیرگاه دوم")
+        self.assertContains(page, "shop2.pistonlabs.ir")
+        self.assertContains(page, "kavir.pistonlabs.ir")
+        # نشست پنل روی هیچ تعمیرگاهی کار نمی‌کند
+        self.assertRedirects(self.client.get("/customers/", HTTP_HOST="shop2.pistonlabs.ir"),
+                             "/login/?next=/customers/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/customers/", HTTP_HOST="kavir.pistonlabs.ir"),
+                             "/login/?next=/customers/", fetch_redirect_response=False)
+        self.assertIsNone(self.tenancy.current())
+        # حساب پنل در دیتابیس تعمیرگاه‌ها نیست
+        self.assertFalse(User.objects.filter(username="boss").exists())
+        with self.tenancy.using("shop2"):
+            self.assertFalse(User.objects.filter(username="boss").exists())
+
+    def test_panel_closed_until_platform_database_exists(self):
+        with self.settings(PLATFORM_DB=self.root / "missing" / "db.sqlite3"):
+            self.assertEqual(self.client.get("/panel/", HTTP_HOST="pistonlabs.ir").status_code, 503)
+            self.assertEqual(self.panel_login("brother", "brother-pass-1").status_code, 503)
+            self.assertEqual(self.client.get("/", HTTP_HOST="pistonlabs.ir").status_code, 200)
+
+    def test_create_shop_from_panel(self):
+        self.panel_login()
+        for slug, name in (("www", "x"), ("shop2", "x"), ("kavir", "x"), ("demo", "x"), ("Bad Name", "x"), ("ok-name", "")):
+            resp = self.client.post("/panel/shops/new/", {"slug": slug, "name": name}, HTTP_HOST="pistonlabs.ir")
+            self.assertTemplateUsed(resp, "panel/shop_new.html")
+            self.assertTrue(resp.context["error"], slug)
+        resp = self.client.post("/panel/shops/new/", {"slug": "rezamotor", "name": "رضا موتور"}, HTTP_HOST="pistonlabs.ir")
+        self.assertTemplateUsed(resp, "panel/created.html")
+        password = resp.context["password"]
+        self.assertContains(resp, password)
+        self.assertContains(resp, "rezamotor.pistonlabs.ir/login/")
+        self.assertTrue(self.tenancy.exists("rezamotor"))
+        self.assertTrue(self.shop_user("rezamotor").check_password(password))
+        with self.tenancy.using("rezamotor"):
+            self.assertEqual(ShopSettings.load().name, "رضا موتور")
+            self.assertFalse(Customer.objects.exists())
+        self.assertEqual(self.tenancy.current(), None)
+        # مرورگر واقعی کوکی هر آدرس را جدا نگه می‌دارد؛ این‌جا برای تعمیرگاه یک کلاینت جدا
+        login = Client().post("/login/", {"username": "admin", "password": password}, HTTP_HOST="rezamotor.pistonlabs.ir")
+        self.assertEqual(login.status_code, 302)
+        self.assertContains(self.client.get("/panel/", HTTP_HOST="pistonlabs.ir"), "تعمیرگاه تازه ساخته شد")
+        # اگر ساخت وسط کار خطا بدهد، چیزی نیمه‌کاره نمی‌ماند
+        def half_done(*args, **kwargs):
+            self.tenancy.db_path("broken").parent.mkdir(parents=True)
+            self.tenancy.db_path("broken").write_bytes(b"")
+            raise RuntimeError("disk full")
+
+        with mock.patch("crm.views_panel.call_command", side_effect=half_done), self.assertLogs("crm.panel", "ERROR"):
+            resp = self.client.post("/panel/shops/new/", {"slug": "broken", "name": "x"}, HTTP_HOST="pistonlabs.ir")
+        self.assertTrue(resp.context["error"])
+        self.assertFalse(self.tenancy.db_path("broken").parent.exists())
+
+    def test_disable_and_enable_shop(self):
+        self.panel_login()
+        resp = self.client.post("/panel/shops/shop2/toggle/", {"action": "disable", "reason": "اشتراک تمام شده"},
+                                HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "/panel/shops/shop2/", fetch_redirect_response=False)
+        shop = Client()
+        blocked = shop.get("/login/", HTTP_HOST="shop2.pistonlabs.ir")
+        self.assertEqual(blocked.status_code, 403)
+        self.assertContains(blocked, "اشتراک تمام شده", status_code=403)
+        self.assertEqual(shop.post("/login/", {"username": "admin", "password": "pass-12345"},
+                                   HTTP_HOST="shop2.pistonlabs.ir").status_code, 403)
+        self.client.post("/panel/shops/shop2/toggle/", {"action": "enable"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(shop.get("/login/", HTTP_HOST="shop2.pistonlabs.ir").status_code, 200)
+        # تعمیرگاه اصلی غیرفعال نمی‌شود
+        self.assertEqual(self.client.post("/panel/shops/_main/toggle/", {"action": "disable"},
+                                          HTTP_HOST="pistonlabs.ir").status_code, 404)
+        self.assertEqual(self.client.get("/panel/shops/../", HTTP_HOST="pistonlabs.ir").status_code, 404)
+
+    def test_new_password_for_a_shop_user(self):
+        from .models import ActivityLog
+
+        self.panel_login()
+        uid = self.shop_user("shop2").pk
+        resp = self.client.post("/panel/shops/shop2/password/", {"user": uid}, HTTP_HOST="pistonlabs.ir")
+        password = resp.context["password"]
+        self.assertTrue(self.shop_user("shop2").check_password(password))
+        self.assertFalse(self.shop_user("shop2").check_password("pass-12345"))
+        with self.tenancy.using("shop2"):
+            self.assertTrue(ActivityLog.objects.filter(text__contains="پشتیبانی پیستون").exists())
+        # تعمیرگاه اصلی هم از پنل رمز تازه می‌گیرد، ولی فقط در دیتابیس خودش
+        brother = User.objects.get(username="brother")
+        self.client.post("/panel/shops/_main/password/", {"user": brother.pk}, HTTP_HOST="pistonlabs.ir")
+        brother.refresh_from_db()
+        self.assertFalse(brother.check_password("brother-pass-1"))
+        self.assertTrue(self.shop_user("shop2").check_password(password))
+        # کاربر ناموجود
+        self.assertEqual(self.client.post("/panel/shops/shop2/password/", {"user": 9999},
+                                          HTTP_HOST="pistonlabs.ir").status_code, 404)
+
+    def test_site_contacts_from_panel(self):
+        self.panel_login()
+        bad = self.client.post("/panel/site/", {"instagram": "bad name!", "whatsapp": "123"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(len(bad.context["errors"]), 2)
+        self.assertNotContains(self.client.get("/", HTTP_HOST="pistonlabs.ir"), "bad name")
+        self.client.post("/panel/site/", {"instagram": "https://instagram.com/piston.labs/", "whatsapp": "۰۹۱۲۱۲۳۴۵۶۷",
+                                          "phone": "", "email": "hi@pistonlabs.ir"}, HTTP_HOST="pistonlabs.ir")
+        page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "instagram.com/piston.labs")
+        self.assertContains(page, "wa.me/989121234567")
+        self.assertContains(self.client.get("/panel/site/", HTTP_HOST="pistonlabs.ir"), 'value="09121234567"')
+
+    def test_central_login_finds_the_shop(self):
+        page = self.client.get("/login/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "آدرس تعمیرگاه")
+        for value in ("shop2", " SHOP2 ", "https://shop2.pistonlabs.ir/jobs/", "shop2.pistonlabs.ir"):
+            resp = self.client.get("/login/", {"shop": value}, HTTP_HOST="pistonlabs.ir")
+            self.assertRedirects(resp, "http://shop2.pistonlabs.ir/login/", fetch_redirect_response=False)
+        resp = self.client.get("/login/", {"shop": "kavir"}, HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "https://kavir.pistonlabs.ir/login/", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/login/", {"shop": "nope"}, HTTP_HOST="pistonlabs.ir"), "پیدا نشد")
+        # بعد از ورود به یک تعمیرگاه، همان دستگاه دفعه بعد همان را پیشنهاد می‌گیرد
+        resp = self.client.post("/login/", {"username": "admin", "password": "pass-12345"}, HTTP_HOST="shop2.pistonlabs.ir")
+        cookie = resp.cookies["piston_shop"]
+        self.assertEqual((cookie.value, cookie["domain"]), ("shop2", ".pistonlabs.ir"))
+        self.assertContains(self.client.get("/login/", HTTP_HOST="pistonlabs.ir"), "ادامه با تعمیرگاه دوم")
+        # ورود به پنل این کوکی را نمی‌گذارد
+        self.assertNotIn("piston_shop", self.panel_login().cookies)
+
+    def test_unknown_subdomain_is_not_the_main_shop(self):
+        resp = self.client.get("/login/", HTTP_HOST="nope.pistonlabs.ir")
+        self.assertEqual(resp.status_code, 404)
+        self.assertTemplateUsed(resp, "site/no_shop.html")
+        self.assertNotContains(resp, "رمز عبور", status_code=404)
+        self.assertRedirects(self.client.get("/", HTTP_HOST="app.pistonlabs.ir"), "https://pistonlabs.ir/login/",
+                             fetch_redirect_response=False)
+        self.assertContains(self.client.get("/login/", HTTP_HOST="kavir.pistonlabs.ir"), "رمز عبور")
+
+    def test_nested_switch_returns_to_the_platform(self):
+        t = self.tenancy
+        with t.using(t.PLATFORM):
+            self.assertTrue(User.objects.filter(username="boss").exists())
+            with t.using("shop2"):
+                self.assertEqual(t.current(), "shop2")
+                self.assertTrue(User.objects.filter(username="admin").exists())
+            with t.using(None):
+                self.assertTrue(User.objects.filter(username="brother").exists())
+            self.assertEqual(t.current(), t.PLATFORM)
+            self.assertTrue(User.objects.filter(username="boss").exists())
+        self.assertIsNone(t.current())
+        self.assertFalse(User.objects.filter(username="boss").exists())

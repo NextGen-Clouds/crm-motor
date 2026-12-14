@@ -14,13 +14,7 @@
 
 ## ۳. نام کاربری (Username)
 
-به این ترتیب امتحان کنید؛ اولی که آزاد بود:
-
-1. `pistonlabs`
-2. `piston.labs`
-3. `pistonlabs.ir`
-4. `piston.app.ir`
-5. `getpiston`
+انتخاب‌شده: **`piston.labs`** (instagram.com/piston.labs). روی سایت از پنل پیستون (بخش «سایت») عوض می‌شود.
 
 ## ۴. نام (Name)
 

@@ -1,0 +1,12 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}ساخته شد{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% icon "check-circle" %}«{{ s.name }}» ساخته شد</h1></div>
+<div class="card" style="max-width:640px">
+  {% if not wildcard %}
+  <p class="note warn" style="margin-bottom:.8rem">برای فعال شدن آدرس تازه، یک بار روی سرور بزنید:<br>
+  <span class="ltr" style="display:block;text-align:left">sudo bash /srv/motor-crm/app/deploy/install.sh {{ main_host }}</span></p>
+  {% endif %}
+  {% include "panel/_credentials.html" %}
+</div>
+{% endblock %}
