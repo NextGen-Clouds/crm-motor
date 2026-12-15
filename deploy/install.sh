@@ -17,6 +17,8 @@
 # (deploy/autoupdate.sh). برای نصب بدون آن: sudo AUTO_UPDATE=0 bash install.sh ...
 set -euo pipefail
 
+# مخزن خصوصی: اگر کلید سرور ساخته شده (deploy/github-key.sh)، با SSH و همان کلید
+if [ -z "${REPO:-}" ] && [ -f /srv/motor-crm/.ssh/piston_deploy ]; then REPO=git@github.com:NextGen-Clouds/crm-motor.git; fi
 REPO="${REPO:-https://github.com/NextGen-Clouds/crm-motor.git}"
 ROOT=/srv/motor-crm
 APP=$ROOT/app
@@ -91,7 +93,7 @@ if [ -d "$APP/.git" ]; then
   as_crm git -C "$APP" checkout -q -B "$BRANCH" "${PIN_COMMIT:-origin/$BRANCH}"
 else
   as_crm git clone -q -b "$BRANCH" "$REPO" "$APP" \
-    || fail "دریافت کد از گیت‌هاب نشد. اینترنت سرور به github.com را بررسی کنید."
+    || fail "دریافت کد از گیت‌هاب نشد. اینترنت سرور به github.com را بررسی کنید (مخزن خصوصی: deploy/github-key.sh)."
 fi
 ok "نسخه $(as_crm git -C "$APP" log -1 --format='%h %s')"
 

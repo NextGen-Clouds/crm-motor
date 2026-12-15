@@ -24,7 +24,17 @@ cd /
 g() { runuser -u crm -- env HOME="$ROOT" git -C "$APP" "$@"; }
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
-g fetch -q origin "$BRANCH" 2>/dev/null || exit 0  # اینترنت یا گیت‌هاب در دسترس نیست؛ دفعه بعد
+# اینترنت یا گیت‌هاب در دسترس نیست (یا مخزن خصوصی است و کلید سرور ثبت نشده)؛ دفعه بعد.
+# روزی یک بار در گزارش نوشته می‌شود تا بی‌صدا نماند.
+if ! ERR=$(g fetch -q origin "$BRANCH" 2>&1); then
+  STAMP=$DATA/.fetch-failed
+  if [ ! -f "$STAMP" ] || [ -n "$(find "$STAMP" -mmin +1440 2>/dev/null)" ]; then
+    log "گرفتن کد از گیت‌هاب نشد: ${ERR:0:200}"
+    touch "$STAMP"
+  fi
+  exit 0
+fi
+rm -f "$DATA/.fetch-failed"
 OLD=$(g rev-parse HEAD)
 NEW=$(g rev-parse "origin/$BRANCH")
 [ "$OLD" = "$NEW" ] && exit 0

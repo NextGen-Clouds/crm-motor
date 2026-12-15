@@ -15,6 +15,7 @@
       </div>
       <ul class="ticks">
         <li>{% icon "check" %}بدون نصب</li><li>{% icon "check" %}همان لحظه آماده</li><li>{% icon "check" %}بدون کارت بانکی</li>
+        <li><a href="#trust">{% icon "shield" %}دارای نماد اعتماد الکترونیکی</a></li>
       </ul>
     </div>
     <div class="hero-visual reveal">
@@ -47,6 +48,29 @@
       {% for ic, title, text in features %}
       <div class="feature reveal"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
       {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section dark" id="sms">
+  <div class="wrap sms-show">
+    <div class="sms-text reveal">
+      <span class="kicker light">پیامک خودکار</span>
+      <h2>مشتری همیشه در جریانه</h2>
+      <p class="lead">از لحظه پذیرش تا سرویس بعدی، پیامک‌ها خودکار و با امضای تعمیرگاه شما می‌رن؛ بدون یک کلمه تایپ.</p>
+      <ul class="bul">
+        <li>{% icon "check" %}پیامک پذیرش با شماره کار و لینک پیگیری</li>
+        <li>{% icon "check" %}«آماده تحویل» با مبلغ و فاکتور آنلاین</li>
+        <li>{% icon "check" %}یادآوری سرویس بعدی بر اساس کیلومتر و تاریخ</li>
+        <li>{% icon "check" %}با خط خدماتی؛ به شماره‌هایی که پیامک تبلیغاتی رو بستن هم می‌رسه</li>
+        <li>{% icon "check" %}بدون بسته پیامک هم، با یک دکمه از گوشی خودتون</li>
+      </ul>
+    </div>
+    <div class="sms-phone reveal" aria-label="نمونه پیامک‌هایی که مشتری می‌گیرد">
+      <div class="sms-from"><span class="av">پ</span><div><b>تعمیرگاه نمونه</b><small>پیامک‌های یک مشتری</small></div></div>
+      <div class="bubble"><span class="tag">پذیرش</span>سلام علی<br>موتور هوندا ۱۲۵ در تعمیرگاه نمونه پذیرش شد.<br>شماره کار: ۱۲۴<br>پیگیری: <span class="lnk">rezamotor.pistonlabs.ir/j/…</span><small>۱۰:۱۲</small></div>
+      <div class="bubble"><span class="tag">آماده تحویل</span>سلام علی<br>هوندا ۱۲۵ شما آماده تحویل است.<br>مبلغ قابل پرداخت: ۸۵۰٬۰۰۰ تومان<small>۱۶:۴۰</small></div>
+      <div class="bubble"><span class="tag">یادآوری سرویس</span>سلام علی<br>وقت تعویض روغن موتور برای هوندا ۱۲۵ رسیده.<br>کد شما: ۴۸۲<small>۲ ماه بعد</small></div>
     </div>
   </div>
 </section>

@@ -196,6 +196,11 @@ sudo apt-get update && sudo apt-get install -y git && rm -rf /tmp/piston \
   - گزارش: `/srv/motor-crm/update.log`
   - خاموش کردن: `sudo systemctl disable --now motor-crm-update.timer`
 - **به‌روزرسانی دستی:** `sudo bash /srv/motor-crm/app/deploy/install.sh` (همان تنظیمات قبلی را یادش هست).
+- **مخزن خصوصی:** سرور با یک «کلید فقط‌خواندنی» (Deploy key) کد را می‌گیرد:
+  `sudo bash /srv/motor-crm/app/deploy/github-key.sh`. کلید عمومی‌ای را که نشان می‌دهد در گیت‌هاب
+  (Settings ← Deploy keys، بدون دسترسی نوشتن) بگذارید؛ اسکریپت امتحان می‌کند و آدرس مخزن سرور را عوض می‌کند.
+  اگر گرفتن کد نشود، روزی یک بار در `update.log` نوشته می‌شود. برای سرور تازه با مخزن خصوصی، کد را دستی
+  به `/srv/motor-crm/app` بیاورید، اسکریپت کلید را بزنید، بعد `install.sh`.
 - اگر سرور به pypi.org وصل نشد: `sudo PIP_INDEX_URL=https://<mirror>/simple bash ...`
 
 ### دامنه، سایت معرفی و چند تعمیرگاه (pistonlabs.ir)

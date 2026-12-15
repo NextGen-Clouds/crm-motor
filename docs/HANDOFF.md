@@ -205,6 +205,18 @@ tech company. Zero starting capital, very small team.
     - Open question for the user: does Farapayamak accept a link inside a pattern variable ({4} in intake/ready,
       {3} in estimate)? If not, the patterns need the address fixed in the text and only the token as a variable.
 
+18. **Enamad + site polish + private repo (Dec 2026).**
+    - Enamad trust seal (id 9296193) in `site/_enamad.html`, shown in the footer of every landing page (`#trust`),
+      exact official snippet with `referrerpolicy="origin"`; hero has a "نماد اعتماد" tick linking to it.
+    - Landing: new dark "پیامک خودکار" section (`#sms`, sample SMS bubbles, no real shop names), 4-column footer
+      (brand + socials, links, start, trust seal) with Jalali year (`{% jyear %}`); dead CSS of the removed demo/start
+      sections deleted. Panel menu was hidden on desktop (`.topbar` is hidden ≥1024px in the app) — fixed.
+    - Private repo: the server used anonymous HTTPS. `deploy/github-key.sh` makes a read-only deploy key for user
+      `crm` (`/srv/motor-crm/.ssh/piston_deploy`, GitHub host key pinned, port 22 or ssh.github.com:443), waits until
+      the key is added on GitHub, then switches `origin` to SSH. `install.sh` uses SSH when that key exists;
+      `autoupdate.sh` now logs fetch failures once a day instead of failing silently.
+      Order matters: make the repo private only after the script says it worked.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

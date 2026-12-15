@@ -863,6 +863,11 @@ class LandingSiteTests(TestCase):
                      'href="/login/"', "https://wa.me/989121234567", "instagram.com/pistonlabs"):
             self.assertIn(text, html)
         self.assertNotIn("تعمیرگاه موتور جاوید", html)
+        # نماد اعتماد (اینماد) در فوتر همه صفحه‌های سایت، با referrerpolicy که اینماد لازم دارد
+        self.assertIn('href="https://trustseal.enamad.ir/?id=9296193&amp;Code=WRNGWqGe5tmELjfwJELlEoZ7FxDYeFK9"', html)
+        self.assertIn('referrerpolicy="origin"', html)
+        self.assertIn('id="sms"', html)
+        self.assertContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "trustseal.enamad.ir")
         self.assertEqual(self.client.get("/", HTTP_HOST="www.pistonlabs.ir").status_code, 200)
         robots = self.client.get("/robots.txt", HTTP_HOST="pistonlabs.ir")
         self.assertContains(robots, "Allow: /")

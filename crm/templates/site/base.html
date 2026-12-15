@@ -34,20 +34,39 @@
 {% block content %}{% endblock %}
 
 <footer class="foot">
-  <div class="wrap foot-in">
+  <div class="wrap foot-grid">
     <div class="foot-brand">
       <span class="logo"><img src="{% static 'crm/logo.svg' %}" alt="" width="30" height="30">پیستون</span>
-      <p>نرم‌افزار تعمیرگاه موتور. ساخت <span dir="ltr">{{ brand.company }}</span></p>
+      <p>نرم‌افزار ساده تعمیرگاه موتور؛ پذیرش، کارت کار، پیامک، انبار و صندوق روی گوشی و کامپیوتر.</p>
+      {% if contact.instagram or contact.whatsapp or contact.phone or contact.email %}
+      <div class="socials">
+        {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noopener" aria-label="اینستاگرام" title="اینستاگرام">{% icon "camera" %}</a>{% endif %}
+        {% if contact.whatsapp %}<a href="{{ contact.whatsapp }}" rel="noopener" aria-label="واتس‌اپ" title="واتس‌اپ">{% icon "message" %}</a>{% endif %}
+        {% if contact.phone %}<a href="tel:{{ contact.phone }}" aria-label="تلفن" title="تلفن">{% icon "phone" %}</a>{% endif %}
+        {% if contact.email %}<a href="mailto:{{ contact.email }}" aria-label="ایمیل" title="ایمیل">{% icon "send" %}</a>{% endif %}
+      </div>
+      {% endif %}
     </div>
-    <nav class="foot-links" aria-label="لینک‌ها">
-      <a href="/#features">امکانات</a>
-      <a href="/pricing/">تعرفه</a>
-      {% if signup_open %}<a href="/register/">ثبت‌نام</a>{% endif %}
-      <a href="/login/">ورود به برنامه</a>
-      {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noopener">اینستاگرام</a>{% endif %}
+    <nav class="foot-col" aria-label="پیستون">
+      <h4>پیستون</h4>
+      <a href="/#features">امکانات</a><a href="/#sms">پیامک خودکار</a><a href="/#how">چطور کار می‌کنه</a><a href="/#learn">آموزش</a><a href="/#faq">سؤال‌ها</a>
     </nav>
+    <nav class="foot-col" aria-label="شروع">
+      <h4>شروع</h4>
+      <a href="/pricing/">تعرفه</a>
+      {% if signup_open %}<a href="/register/">ثبت‌نام رایگان</a>{% endif %}
+      <a href="/login/">ورود به برنامه</a>
+      {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noopener">اینستاگرام <span dir="ltr">@{{ contact.instagram_id }}</span></a>{% endif %}
+    </nav>
+    <div class="foot-trust" id="trust">
+      <h4>نماد اعتماد</h4>
+      <div class="seal">{% include "site/_enamad.html" %}</div>
+    </div>
   </div>
-  <div class="wrap copy-line">© <span dir="ltr">{{ brand.company }}</span></div>
+  <div class="wrap copy-line">
+    <span>© {% jyear %} <span dir="ltr">{{ brand.company }}</span> · همه حقوق محفوظ است.</span>
+    <span>ساخته‌شده برای تعمیرگاه‌های موتور ایران</span>
+  </div>
 </footer>
 
 <div class="mobile-bar" id="mobile-bar" aria-hidden="true">

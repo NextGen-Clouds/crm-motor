@@ -19,6 +19,14 @@ def jdate(value):
     return jalali_str(value)
 
 
+@register.simple_tag
+def jyear():
+    """سال شمسی امروز با رقم فارسی، مثلاً «۱۴۰۵»"""
+    import jdatetime
+
+    return to_fa_digits(jdatetime.date.fromgregorian(date=timezone.localdate()).year)
+
+
 @register.filter
 def fa(value):
     """ارقام انگلیسی → فارسی"""
