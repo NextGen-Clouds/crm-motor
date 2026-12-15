@@ -23,6 +23,7 @@ from .forms_settings import (
 )
 from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, ServiceType, ShopSettings, Technician
 from .permissions import owner_required
+from .templatetags.crm_tags import jdate
 from .version import app_version
 
 
@@ -67,6 +68,11 @@ def settings_home(request):
         {"url": "crm:settings_import", "icon": "swap", "c": "blue", "title": "انتقال از اکسل",
          "sub": "مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها از فایل اکسل", "warn": ""},
     ]
+    sub = getattr(request, "subscription", None)
+    if sub:
+        cards.insert(0, {"url": "crm:account", "icon": "card", "c": "brand", "title": "اشتراک پیستون",
+                         "sub": f"تا {jdate(sub['until'])}" if sub["days_left"] >= 0 else "تمام شده؛ تمدید کنید",
+                         "warn": "" if sub["status"] == "ok" else "تمدید"})
     return render(request, "crm/settings/home.html", {
         "cards": cards, "checklist": services.setup_checklist(), "app_version": app_version(),
     })

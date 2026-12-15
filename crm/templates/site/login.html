@@ -22,6 +22,6 @@
   <button class="btn {% if not remembered %}primary {% endif %}lg block" type="submit">ادامه</button>
 </form>
 <p class="muted small" style="margin-top:1rem">آدرس را نمی‌دانید؟ از مدیر تعمیرگاه بپرسید؛ همان آدرسی است که برنامه را با آن باز می‌کنید.</p>
-{% if demo %}<p class="small center" style="margin:.5rem 0 0"><a href="{{ demo.url }}">فقط می‌خواهید امتحان کنید؟ ورود به دمو</a></p>{% endif %}
+{% if signup_open %}<p class="small center" style="margin:.5rem 0 0">تعمیرگاه‌تان هنوز در پیستون نیست؟ <a href="/register/"><b>ثبت‌نام رایگان</b></a></p>{% endif %}
 <p class="small center" style="margin:.4rem 0 0"><a href="/">صفحه اصلی پیستون</a></p>
 {% endblock %}

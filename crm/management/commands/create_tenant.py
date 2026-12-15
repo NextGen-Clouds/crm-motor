@@ -24,6 +24,9 @@ class Command(BaseCommand):
         parser.add_argument("--name", default="", help="نام تعمیرگاه")
         parser.add_argument("--demo", action="store_true", help="با داده نمونه و کاربر demo/demo")
         parser.add_argument("--password", default="", help="رمز کاربر admin (خالی = تصادفی)")
+        parser.add_argument("--username", default="admin", help="نام کاربری مدیر (مثلاً موبایل صاحب تعمیرگاه)")
+        parser.add_argument("--owner", default="", help="نام صاحب تعمیرگاه")
+        parser.add_argument("--phone", default="", help="تلفن تعمیرگاه")
 
     def handle(self, *args, **opts):
         slug = opts["slug"].strip().lower()
@@ -37,6 +40,8 @@ class Command(BaseCommand):
             call_command("migrate", interactive=False, verbosity=0)
             shop = ShopSettings.load()
             shop.name = opts["name"] or ("تعمیرگاه نمونه" if opts["demo"] else slug)
+            if opts["phone"]:
+                shop.phone = opts["phone"]
             shop.save()
             if opts["demo"]:
                 call_command("seed_demo", verbosity=0, stdout=StringIO())
@@ -44,7 +49,10 @@ class Command(BaseCommand):
                 username, password = DEMO_USER, DEMO_PASSWORD
             else:
                 password = opts["password"] or secrets.token_urlsafe(9)
-                user = User.objects.create_superuser("admin", password=password)
+                user = User.objects.create_superuser(opts["username"] or "admin", password=password)
+                if opts["owner"]:
+                    user.first_name = opts["owner"][:150]
+                    user.save(update_fields=["first_name"])
                 username = user.username
         self.stdout.write(self.style.SUCCESS(f"تعمیرگاه «{slug}» ساخته شد: {tenancy.host_for(slug) or slug}"))
         self.stdout.write(f"نام کاربری: {username}\nرمز عبور: {password}")

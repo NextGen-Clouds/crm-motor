@@ -63,6 +63,10 @@ def clean_contact(data):
 def save_contact(values):
     data = _load()
     data["contact"] = {k: values.get(k, "") for k in CONTACT_KEYS}
+    _write(data)
+
+
+def _write(data):
     path = Path(settings.SITE_CONFIG_FILE)
     path.parent.mkdir(parents=True, exist_ok=True)
     # نوشتن در فایل موقت و جابه‌جایی؛ پردازش دیگری هیچ‌وقت فایل نیمه‌نوشته نمی‌بیند
@@ -70,3 +74,43 @@ def save_contact(values):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
+
+
+# ---------- ثبت‌نام و اشتراک ----------
+
+BILLING_DEFAULTS = {"trial_days": 7, "signup_open": True, "card_number": "", "card_owner": "", "bank_name": ""}
+
+
+def billing():
+    """تنظیمات ثبت‌نام و تمدید: روزهای رایگان، باز بودن ثبت‌نام، کارت Piston Labs برای واریز تمدید."""
+    saved = _load().get("billing") or {}
+    out = dict(BILLING_DEFAULTS)
+    out.update({k: saved[k] for k in BILLING_DEFAULTS if k in saved})
+    try:
+        out["trial_days"] = max(0, min(int(out["trial_days"]), 365))
+    except (TypeError, ValueError):
+        out["trial_days"] = BILLING_DEFAULTS["trial_days"]
+    out["signup_open"] = bool(out["signup_open"])
+    return out
+
+
+def clean_billing(data):
+    out, errors = {}, {}
+    days = re.sub(r"\D", "", (data.get("trial_days") or "").translate(PERSIAN_DIGITS))
+    out["trial_days"] = int(days) if days else 0
+    if out["trial_days"] > 365:
+        errors["trial_days"] = "دوره رایگان حداکثر ۳۶۵ روز."
+    out["signup_open"] = data.get("signup_open") in ("1", "on", "true", True)
+    card = re.sub(r"\D", "", (data.get("card_number") or "").translate(PERSIAN_DIGITS))
+    if card and len(card) != 16:
+        errors["card_number"] = "شماره کارت ۱۶ رقم است."
+    out["card_number"] = card
+    out["card_owner"] = (data.get("card_owner") or "").strip()[:60]
+    out["bank_name"] = (data.get("bank_name") or "").strip()[:40]
+    return out, errors
+
+
+def save_billing(values):
+    data = _load()
+    data["billing"] = {k: values.get(k, BILLING_DEFAULTS[k]) for k in BILLING_DEFAULTS}
+    _write(data)

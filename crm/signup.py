@@ -1,0 +1,127 @@
+"""
+ثبت‌نام تعمیرگاه تازه روی سایت پیستون (pistonlabs.ir/register).
+
+همان لحظه دیتابیس و آدرس تعمیرگاه ساخته می‌شود، دوره رایگان شروع می‌شود و صاحب تعمیرگاه با یک
+لینک یک‌بارمصرف وارد تعمیرگاه خودش می‌شود. تا وقتی پیامک تأیید شماره نداریم، جلوی سوءاستفاده:
+- از هر آی‌پی حداکثر SIGNUPS_PER_IP ثبت‌نام در روز
+- با هر موبایل حداکثر SHOPS_PER_PHONE تعمیرگاه
+- فیلد مخفی برای ربات‌ها (honeypot)
+"""
+import datetime
+import re
+import secrets
+from io import StringIO
+
+from django import forms
+from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.utils import timezone
+
+from . import sitecfg, subscription, tenancy
+from .auth import client_ip
+from .models import ShopAccount
+from .utils import normalize_phone, to_en_digits
+
+SIGNUPS_PER_IP = 3
+SHOPS_PER_PHONE = 2
+BLOCKED_SLUGS = {"pistonlabs", "piston", "support", "test", "shop", "mail", "www2", "dev", "staging"}
+
+
+def signup_open():
+    return bool(
+        settings.TENANT_DOMAIN and settings.WILDCARD_HOSTS and tenancy.current() == tenancy.PLATFORM
+        and sitecfg.billing()["signup_open"]
+    )
+
+
+def slug_problem(slug):
+    """متن خطا اگر این آدرس قابل استفاده نیست؛ وگرنه خالی."""
+    if not tenancy.valid_slug(slug) or slug in BLOCKED_SLUGS:
+        return "فقط حروف کوچک انگلیسی، عدد و خط تیره؛ ۳ تا ۳۰ حرف (مثل rezamotor)."
+    if len(slug) < 3:
+        return "حداقل ۳ حرف."
+    if slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.exists(slug) or ShopAccount.objects.filter(slug=slug).exists():
+        return "این آدرس گرفته شده؛ یکی دیگر انتخاب کنید."
+    return ""
+
+
+def suggest_slug(text):
+    text = re.sub(r"[^a-z0-9-]+", "-", to_en_digits(text or "").lower()).strip("-")
+    return re.sub(r"-{2,}", "-", text)[:30]
+
+
+class SignupForm(forms.Form):
+    owner_name = forms.CharField(label="نام و نام خانوادگی شما", max_length=100)
+    phone = forms.CharField(label="موبایل", max_length=20, widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "tel"}))
+    shop_name = forms.CharField(label="نام تعمیرگاه", max_length=100)
+    city = forms.CharField(label="شهر", max_length=60, required=False)
+    slug = forms.CharField(
+        label="آدرس تعمیرگاه", max_length=30,
+        widget=forms.TextInput(attrs={"autocapitalize": "none", "spellcheck": "false", "autocomplete": "off", "dir": "ltr"}),
+    )
+    password = forms.CharField(label="رمز عبور", min_length=8, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    accept = forms.BooleanField(label="قوانین استفاده را قبول دارم")
+    website = forms.CharField(required=False)  # مخفی؛ فقط ربات‌ها پرش می‌کنند
+
+    def __init__(self, *args, ip="", **kwargs):
+        self.ip = ip
+        super().__init__(*args, **kwargs)
+
+    def clean_phone(self):
+        phone = normalize_phone(self.cleaned_data["phone"])
+        if not phone:
+            raise ValidationError("شماره موبایل را درست بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.")
+        if ShopAccount.objects.filter(phone=phone).count() >= SHOPS_PER_PHONE:
+            raise ValidationError("با این شماره قبلاً ثبت‌نام شده. از «ورود» وارد شوید یا با پشتیبانی تماس بگیرید.")
+        return phone
+
+    def clean_slug(self):
+        slug = (self.cleaned_data["slug"] or "").strip().lower()
+        problem = slug_problem(slug)
+        if problem:
+            raise ValidationError(problem)
+        return slug
+
+    def clean(self):
+        data = super().clean()
+        if data.get("website"):
+            raise ValidationError("ثبت‌نام انجام نشد.")
+        if self.ip and cache.get(f"signup:{self.ip}", 0) >= SIGNUPS_PER_IP:
+            raise ValidationError("از این اینترنت امروز چند بار ثبت‌نام شده. فردا دوباره امتحان کنید یا پیام بدهید.")
+        if data.get("password") and data.get("phone"):
+            try:
+                validate_password(data["password"])
+            except ValidationError as exc:
+                self.add_error("password", exc)
+        return data
+
+
+def create_shop(form):
+    """تعمیرگاه، حساب اشتراک و لینک ورود یک‌بارمصرف. خروجی: (slug, token)"""
+    d = form.cleaned_data
+    call_command(
+        "create_tenant", d["slug"], name=d["shop_name"], password=d["password"], username=d["phone"],
+        owner=d["owner_name"], phone=d["phone"], stdout=StringIO(),
+    )
+    trial = sitecfg.billing()["trial_days"]
+    until = timezone.localdate() + datetime.timedelta(days=trial)
+    ShopAccount.objects.create(
+        slug=d["slug"], shop_name=d["shop_name"], owner_name=d["owner_name"], phone=d["phone"], city=d.get("city", ""),
+        paid_until=until, source=ShopAccount.SOURCE_SIGNUP, signup_ip=form.ip[:45],
+    )
+    subscription.write_state(d["slug"], until)
+    if form.ip:
+        key = f"signup:{form.ip}"
+        cache.set(key, cache.get(key, 0) + 1, 24 * 3600)
+    token = secrets.token_urlsafe(24)
+    from .views_account import WELCOME_TTL, welcome_key
+
+    cache.set(welcome_key(d["slug"], token), d["phone"], WELCOME_TTL)
+    return d["slug"], token
+
+
+def form_ip(request):
+    return client_ip(request)

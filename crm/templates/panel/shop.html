@@ -43,6 +43,39 @@
   </div>
   {% endif %}
 </div>
+{% if not s.main and not s.demo %}
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h3>{% icon "card" %}اشتراک</h3>{% include "panel/_sub_pill.html" with sub=s.sub %}</div>
+  {% if s.account %}
+    <dl class="kv" style="margin-bottom:1rem">
+      {% if s.account.owner_name %}<dt>صاحب</dt><dd>{{ s.account.owner_name }}</dd>{% endif %}
+      {% if s.account.phone %}<dt>موبایل</dt><dd class="ltr" style="text-align:right">{{ s.account.phone|fa }}</dd>{% endif %}
+      {% if s.account.city %}<dt>شهر</dt><dd>{{ s.account.city }}</dd>{% endif %}
+      <dt>از</dt><dd>{{ s.account.created_at|jdate }} ({% if s.account.source == "signup" %}ثبت‌نام آنلاین{% else %}ساخت در پنل{% endif %})</dd>
+      <dt>اعتبار تا</dt><dd class="strong">{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% else %}بدون محدودیت{% endif %}</dd>
+    </dl>
+    <div class="form-grid two">
+      <form method="post" action="/panel/shops/{{ s.key }}/subscription/" class="inline-form">{% csrf_token %}
+        <input type="hidden" name="action" value="extend">
+        <select name="months"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
+        <button class="btn primary" type="submit">{% icon "plus" %}تمدید</button>
+      </form>
+      <form method="post" action="/panel/shops/{{ s.key }}/subscription/" class="inline-form">{% csrf_token %}
+        <input type="hidden" name="action" value="date">
+        <input type="text" name="until" class="jdate" inputmode="numeric" placeholder="تاریخ پایان، مثل ۱۴۰۵/۱۲/۲۹" value="{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% endif %}">
+        <button class="btn" type="submit">ثبت تاریخ</button>
+      </form>
+    </div>
+    {% if s.account.paid_until %}<form method="post" action="/panel/shops/{{ s.key }}/subscription/" style="margin-top:.6rem" data-confirm="اشتراک این تعمیرگاه بدون محدودیت شود؟">{% csrf_token %}
+      <input type="hidden" name="action" value="unlimited"><button class="btn ghost sm" type="submit">بدون محدودیت کن</button></form>{% endif %}
+  {% else %}
+    <p class="muted">این تعمیرگاه هنوز اشتراک ندارد و محدودیتی هم ندارد.</p>
+    <form method="post" action="/panel/shops/{{ s.key }}/subscription/">{% csrf_token %}
+      <input type="hidden" name="action" value="start"><button class="btn" type="submit">{% icon "plus" %}شروع اشتراک ({{ trial_days|fa }} روز رایگان)</button></form>
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="card" style="margin-top:1rem">
   <div class="card-head"><h3>{% icon "users" %}کاربرها</h3></div>
   {% if s.users %}

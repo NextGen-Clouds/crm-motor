@@ -10,7 +10,9 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
 - Tests: `python manage.py test crm` (Django TestCase, not pytest). Add tests to `crm/tests_v3.py`.
 - Money is integer toman; inputs accept Persian digits; dates are Jalali in the UI.
 - Money pages are owner-only (`owner_required`, `user.is_staff`).
-- Addresses: `pistonlabs.ir` = landing (`crm/views_site.py`); `pistonlabs.ir/login` = central "which shop?" login;
+- Addresses: `pistonlabs.ir` = landing (`crm/views_site.py`); `/register` = self-signup (`crm/signup.py`), `/pricing` = plans;
+  inside each shop `/account/` = subscription and renewal (`crm/views_account.py`, `crm/subscription.py`);
+  `pistonlabs.ir/login` = central "which shop?" login;
   `pistonlabs.ir/panel` = Piston admin panel (`crm/views_panel.py`, accounts in the separate platform DB);
   `kavir-javadieh.pistonlabs.ir` = main shop (original DB); `<slug>.pistonlabs.ir` = other shops, one database each
   (`crm/tenancy.py`); `demo.pistonlabs.ir` = demo. Unknown subdomains get a 404 page, never the main shop.

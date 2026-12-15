@@ -1348,3 +1348,80 @@ def _delete_photo_file(sender, instance, **kwargs):
 def _delete_record_photo(sender, instance, **kwargs):
     if instance.photo:
         instance.photo.delete(save=False)
+
+
+# ---------------------------------------------------------------------------
+# پلتفرم پیستون: این جدول‌ها فقط در دیتابیس پلتفرم (tenancy.PLATFORM) پر می‌شوند
+
+class Plan(models.Model):
+    """پلن اشتراک که روی صفحه تعرفه و صفحه تمدید هر تعمیرگاه دیده می‌شود (از پنل پیستون)."""
+
+    name = models.CharField("نام", max_length=60)
+    months = models.PositiveSmallIntegerField("مدت (ماه)", default=1)
+    price = models.PositiveBigIntegerField("قیمت (تومان)")
+    note = models.CharField("توضیح کوتاه", max_length=120, blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    order = models.PositiveIntegerField("ترتیب", default=0)
+
+    class Meta:
+        verbose_name = "پلن اشتراک"
+        verbose_name_plural = "پلن‌های اشتراک"
+        ordering = ["order", "months", "id"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def per_month(self):
+        return self.price // max(self.months, 1)
+
+
+class ShopAccount(models.Model):
+    """حساب یک تعمیرگاه در پیستون: صاحب، و اشتراک تا کی."""
+
+    SOURCE_SIGNUP = "signup"
+    SOURCE_PANEL = "panel"
+
+    slug = models.CharField("آدرس", max_length=30, unique=True)
+    shop_name = models.CharField("نام تعمیرگاه", max_length=100)
+    owner_name = models.CharField("نام صاحب", max_length=100, blank=True)
+    phone = models.CharField("موبایل", max_length=11, blank=True, db_index=True)
+    city = models.CharField("شهر", max_length=60, blank=True)
+    paid_until = models.DateField("اشتراک تا", null=True, blank=True)
+    source = models.CharField("از کجا", max_length=10, default=SOURCE_SIGNUP)
+    signup_ip = models.CharField("آی‌پی ثبت‌نام", max_length=45, blank=True)
+    created_at = models.DateTimeField("ثبت", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "حساب تعمیرگاه"
+        verbose_name_plural = "حساب‌های تعمیرگاه"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.shop_name} ({self.slug})"
+
+
+class RenewalRequest(models.Model):
+    """درخواست تمدید: صاحب تعمیرگاه کارت‌به‌کارت کرده و منتظر تأیید در پنل پیستون است."""
+
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUS_CHOICES = [(PENDING, "منتظر تأیید"), (APPROVED, "تأیید شد"), (REJECTED, "رد شد")]
+
+    account = models.ForeignKey(ShopAccount, on_delete=models.CASCADE, related_name="renewals", verbose_name="تعمیرگاه")
+    plan_name = models.CharField("پلن", max_length=60)
+    months = models.PositiveSmallIntegerField("مدت (ماه)")
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    ref_code = models.CharField("کد پیگیری واریز", max_length=40)
+    payer = models.CharField("نام واریزکننده / ۴ رقم آخر کارت", max_length=60, blank=True)
+    paid_on = models.DateField("تاریخ واریز")
+    status = models.CharField("وضعیت", max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    note = models.CharField("یادداشت پیستون", max_length=200, blank=True)
+    requested_by = models.CharField("درخواست‌دهنده", max_length=150, blank=True)
+    decided_by = models.CharField("تأییدکننده", max_length=150, blank=True)
+    decided_at = models.DateTimeField("زمان تأیید/رد", null=True, blank=True)
+    created_at = models.DateTimeField("ثبت", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "درخواست تمدید"
+        verbose_name_plural = "درخواست‌های تمدید"
+        ordering = ["-created_at"]

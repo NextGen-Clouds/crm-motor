@@ -1,0 +1,31 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}پلن‌ها{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% icon "tag" %}پلن‌های اشتراک</h1><a class="btn" href="/pricing/" target="_blank" rel="noopener">{% icon "eye" %}صفحه تعرفه</a></div>
+{% if error %}<ul class="messages"><li class="error">{% icon "alert" %}{{ error }}</li></ul>{% endif %}
+<p class="muted">پلن‌های فعال روی صفحه تعرفه سایت و صفحه تمدید هر تعمیرگاه نشان داده می‌شوند. قیمت به تومان.</p>
+<div class="card">
+  {% for p in plans %}
+  <form method="post" class="plan-row{% if not p.is_active %} off{% endif %}">{% csrf_token %}
+    <input type="hidden" name="id" value="{{ p.pk }}"><input type="hidden" name="action" value="edit">
+    <input type="text" name="name" value="{{ p.name }}" maxlength="60" aria-label="نام">
+    <input type="text" name="months" value="{{ p.months|fa }}" inputmode="numeric" aria-label="ماه" class="sm-in">
+    <input type="text" name="price" value="{{ p.price|money }}" inputmode="numeric" data-money="1" aria-label="قیمت">
+    <input type="text" name="note" value="{{ p.note }}" maxlength="120" placeholder="توضیح کوتاه (اختیاری)" aria-label="توضیح">
+    <button class="btn sm" type="submit">ذخیره</button>
+    <button class="btn ghost sm" type="submit" name="action" value="toggle">{% if p.is_active %}غیرفعال{% else %}فعال کن{% endif %}</button>
+  </form>
+  {% empty %}<p class="empty">هنوز پلنی نیست. صفحه تعرفه «قیمت‌ها به‌زودی» نشان می‌دهد.</p>{% endfor %}
+</div>
+<div class="card" style="margin-top:1rem;max-width:760px">
+  <div class="card-head"><h3>{% icon "plus" %}پلن تازه</h3></div>
+  <form method="post" class="form-grid two">{% csrf_token %}
+    <input type="hidden" name="action" value="add">
+    <div class="field"><label for="n">نام</label><input type="text" id="n" name="name" placeholder="مثلاً سه‌ماهه" maxlength="60" required></div>
+    <div class="field"><label for="m">مدت (ماه)</label><input type="text" id="m" name="months" inputmode="numeric" placeholder="۳" required></div>
+    <div class="field"><label for="p">قیمت (تومان)</label><input type="text" id="p" name="price" inputmode="numeric" data-money="1" required></div>
+    <div class="field"><label for="t">توضیح کوتاه (اختیاری)</label><input type="text" id="t" name="note" maxlength="120" placeholder="مثلاً ۱۰٪ تخفیف"></div>
+    <button class="btn primary" type="submit">{% icon "check" %}افزودن پلن</button>
+  </form>
+</div>
+{% endblock %}

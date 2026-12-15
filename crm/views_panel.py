@@ -27,13 +27,19 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import activity, sitecfg, tenancy
+from . import activity, sitecfg, subscription, tenancy
 from .auth import ThrottledLoginView
-from .models import ActivityLog, Customer, ShopSettings, Visit
+from .forms import JalaliDateField
+from .models import ActivityLog, Customer, Plan, RenewalRequest, ShopAccount, ShopSettings, Visit
 from .version import app_version
 
 log = logging.getLogger("crm.panel")
 MAIN = "_main"  # کلید تعمیرگاه اصلی در آدرس پنل؛ «_» در نام تعمیرگاه‌ها مجاز نیست
+
+
+def _render(request, template, ctx, **kwargs):
+    ctx.setdefault("pending_count", RenewalRequest.objects.filter(status=RenewalRequest.PENDING).count())
+    return render(request, template, ctx, **kwargs)
 
 
 def _not_ready(request):
@@ -95,12 +101,17 @@ def _url(request, slug, path="/"):
     return f"{request.scheme}://{host}{path}" if host else ""
 
 
-def shop_info(request, slug, users=False):
+_UNSET = object()
+
+
+def shop_info(request, slug, users=False, account=_UNSET):
     """آمار یک تعمیرگاه از دیتابیس خودش. خراب بودن یک تعمیرگاه، پنل را از کار نمی‌اندازد."""
     info = {
         "key": slug or MAIN, "slug": slug, "main": slug is None, "demo": slug == tenancy.DEMO,
         "address": _address(slug), "url": _url(request, slug), "disabled": tenancy.is_disabled(slug),
         "reason": tenancy.disabled_reason(slug) if tenancy.is_disabled(slug) else "",
+        "account": account if account is not _UNSET else (ShopAccount.objects.filter(slug=slug).first() if slug else None),
+        "sub": subscription.state(slug),
     }
     try:
         with tenancy.using(slug):
@@ -130,7 +141,8 @@ def _shops(request):
     shops = []
     if tenancy.main_host() or not settings.TENANT_DOMAIN:
         shops.append(shop_info(request, None))
-    shops += [shop_info(request, slug) for slug in tenancy.all_slugs()]
+    accounts = {a.slug: a for a in ShopAccount.objects.all()}
+    shops += [shop_info(request, slug, account=accounts.get(slug)) for slug in tenancy.all_slugs()]
     return shops
 
 
@@ -138,8 +150,10 @@ def _shops(request):
 def home(request):
     shops = _shops(request)
     real = [s for s in shops if not s["demo"]]
-    return render(request, "panel/home.html", {
+    week_ago = timezone.now() - datetime.timedelta(days=7)
+    return _render(request, "panel/home.html", {
         "shops": shops,
+        "signups_week": ShopAccount.objects.filter(source=ShopAccount.SOURCE_SIGNUP, created_at__gte=week_ago).count(),
         "totals": {
             "shops": len(real),
             "active": sum(1 for s in real if not s["disabled"]),
@@ -160,7 +174,9 @@ def _log(request, text):
 @panel_required
 def shop_detail(request, key):
     slug = _slug_from_key(key)
-    return render(request, "panel/shop.html", {"s": shop_info(request, slug, users=True), "nav": "shops"})
+    return _render(request, "panel/shop.html", {
+        "s": shop_info(request, slug, users=True), "nav": "shops", "trial_days": sitecfg.billing()["trial_days"],
+    })
 
 
 @panel_required
@@ -200,7 +216,7 @@ def shop_password(request, key):
         # در گزارش «چه کسی چه کرد» خود تعمیرگاه هم دیده شود
         activity.record(None, activity.SETTINGS, f"رمز کاربر «{username}» را پشتیبانی پیستون عوض کرد")
     _log(request, f"رمز کاربر «{username}» در تعمیرگاه «{slug or tenancy.main_host()}» عوض شد")
-    return render(request, "panel/password.html", {
+    return _render(request, "panel/password.html", {
         "s": shop_info(request, slug), "username": username, "password": password,
         "login_url": _url(request, slug, "/login/"), "nav": "shops",
     })
@@ -233,26 +249,157 @@ def shop_new(request):
                 return render(request, "panel/shop_new.html", {
                     "data": data, "error": error, "domain": settings.TENANT_DOMAIN, "nav": "new",
                 })
+            until = timezone.localdate() + datetime.timedelta(days=sitecfg.billing()["trial_days"])
+            ShopAccount.objects.create(slug=slug, shop_name=data["name"], paid_until=until, source=ShopAccount.SOURCE_PANEL)
+            subscription.write_state(slug, until)
             _log(request, f"تعمیرگاه تازه ساخته شد: «{data['name']}» ({tenancy.host_for(slug)})")
-            return render(request, "panel/created.html", {
+            return _render(request, "panel/created.html", {
                 "s": shop_info(request, slug), "username": "admin", "password": password,
                 "login_url": _url(request, slug, "/login/"), "wildcard": settings.WILDCARD_HOSTS,
                 "main_host": tenancy.main_host(), "nav": "new",
             })
-    return render(request, "panel/shop_new.html", {
+    return _render(request, "panel/shop_new.html", {
         "data": data, "error": error, "domain": settings.TENANT_DOMAIN, "nav": "new",
     })
 
 
 @panel_required
 def site_settings(request):
-    values, errors, saved = sitecfg.contact(), {}, False
-    if request.method == "POST":
+    values, errors, saved = sitecfg.contact(), {}, ""
+    bill, bill_errors = sitecfg.billing(), {}
+    if request.method == "POST" and request.POST.get("section") == "billing":
+        bill, bill_errors = sitecfg.clean_billing(request.POST)
+        if not bill_errors:
+            sitecfg.save_billing(bill)
+            _log(request, "تنظیمات ثبت‌نام و تمدید عوض شد")
+            saved = "billing"
+    elif request.method == "POST":
         values, errors = sitecfg.clean_contact(request.POST)
         if not errors:
             sitecfg.save_contact(values)
             _log(request, "راه‌های تماس سایت معرفی عوض شد")
-            saved = True
+            saved = "contact"
     wa = values.get("whatsapp", "")
     shown = dict(values, whatsapp="0" + wa[2:] if len(wa) == 12 and wa.startswith("98") else wa)
-    return render(request, "panel/site.html", {"v": shown, "errors": errors, "saved": saved, "nav": "site"})
+    return _render(request, "panel/site.html", {
+        "v": shown, "errors": errors, "saved": saved, "nav": "site", "b": bill, "b_errors": bill_errors,
+        "wildcard": settings.WILDCARD_HOSTS,
+    })
+
+
+# ---------- اشتراک، پلن‌ها و تمدید ----------
+
+@panel_required
+@require_POST
+def shop_subscription(request, key):
+    slug = _slug_from_key(key)
+    if slug is None or slug == tenancy.DEMO:
+        raise Http404  # تعمیرگاه اصلی و دمو اشتراک ندارند
+    acc = ShopAccount.objects.filter(slug=slug).first()
+    action = request.POST.get("action")
+    if acc is None:
+        if action != "start":
+            raise Http404
+        with tenancy.using(slug):
+            name = ShopSettings.objects.filter(pk=1).values_list("name", flat=True).first() or slug
+        acc = ShopAccount(slug=slug, shop_name=name, source=ShopAccount.SOURCE_PANEL,
+                          paid_until=timezone.localdate() + datetime.timedelta(days=sitecfg.billing()["trial_days"]))
+    elif action == "extend":
+        try:
+            months = int(request.POST.get("months", ""))
+        except ValueError:
+            months = 0
+        if months not in (1, 2, 3, 6, 12):
+            raise Http404
+        acc.paid_until = subscription.extended(acc.paid_until, months)
+    elif action == "date":
+        try:
+            acc.paid_until = JalaliDateField(allow_future=True).clean(request.POST.get("until", ""))
+        except ValidationError:
+            from django.contrib import messages
+
+            messages.error(request, "تاریخ را به شکل ۱۴۰۵/۰۹/۲۰ بنویسید.")
+            return redirect("panel_shop", key=key)
+    elif action == "unlimited":
+        acc.paid_until = None
+    else:
+        raise Http404
+    acc.save()
+    subscription.write_state(slug, acc.paid_until)
+    until = acc.paid_until.isoformat() if acc.paid_until else "بدون محدودیت"
+    _log(request, f"اشتراک «{slug}»: تا {until}")
+    return redirect("panel_shop", key=key)
+
+
+@panel_required
+def renewals(request):
+    pending = list(RenewalRequest.objects.filter(status=RenewalRequest.PENDING).select_related("account"))
+    done = list(RenewalRequest.objects.exclude(status=RenewalRequest.PENDING).select_related("account")[:30])
+    return _render(request, "panel/renewals.html", {"pending": pending, "done": done, "nav": "renewals"})
+
+
+@panel_required
+@require_POST
+def renewal_decide(request, pk):
+    from django.db import transaction
+
+    req = RenewalRequest.objects.select_related("account").filter(pk=pk, status=RenewalRequest.PENDING).first()
+    if req is None:
+        raise Http404
+    action = request.POST.get("action")
+    with transaction.atomic():
+        req.decided_by, req.decided_at = request.user.get_username(), timezone.now()
+        if action == "approve":
+            acc = req.account
+            acc.paid_until = subscription.extended(acc.paid_until, req.months)
+            acc.save(update_fields=["paid_until"])
+            req.status = RenewalRequest.APPROVED
+        elif action == "reject":
+            req.status = RenewalRequest.REJECTED
+            req.note = (request.POST.get("note") or "").strip()[:200]
+        else:
+            raise Http404
+        req.save()
+    if req.status == RenewalRequest.APPROVED:
+        if tenancy.exists(req.account.slug):
+            subscription.write_state(req.account.slug, req.account.paid_until)
+        _log(request, f"تمدید «{req.account.slug}» تأیید شد: {req.plan_name}، تا {req.account.paid_until.isoformat()}")
+    else:
+        _log(request, f"تمدید «{req.account.slug}» رد شد" + (f": {req.note}" if req.note else ""))
+    return redirect("panel_renewals")
+
+
+@panel_required
+def plans(request):
+    from .forms import FlexibleIntegerField
+
+    error = ""
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "toggle":
+            plan = Plan.objects.filter(pk=request.POST.get("id")).first()
+            if plan:
+                plan.is_active = not plan.is_active
+                plan.save(update_fields=["is_active"])
+                _log(request, f"پلن «{plan.name}» {'فعال' if plan.is_active else 'غیرفعال'} شد")
+            return redirect("panel_plans")
+        name = (request.POST.get("name") or "").strip()[:60]
+        note = (request.POST.get("note") or "").strip()[:120]
+        try:
+            months = FlexibleIntegerField().clean(request.POST.get("months") or "")
+            price = FlexibleIntegerField(money=True).clean(request.POST.get("price") or "")
+        except ValidationError:
+            months = price = None
+        if not name or not months or not 1 <= months <= 36 or not price:
+            error = "نام، مدت (۱ تا ۳۶ ماه) و قیمت را درست بنویسید."
+        else:
+            plan = Plan.objects.filter(pk=request.POST.get("id")).first() if action == "edit" else Plan()
+            if plan is None:
+                raise Http404
+            plan.name, plan.months, plan.price, plan.note = name, months, price, note
+            if action != "edit":
+                plan.order = (Plan.objects.aggregate(m=Max("order"))["m"] or 0) + 1
+            plan.save()
+            _log(request, f"پلن «{plan.name}» ذخیره شد: {months} ماه، {price:,} تومان")
+            return redirect("panel_plans")
+    return _render(request, "panel/plans.html", {"plans": Plan.objects.all(), "error": error, "nav": "plans"})

@@ -54,6 +54,7 @@ def shop(request):
         return ctx
     match = getattr(request, "resolver_match", None)
     ctx.update({
+        "subscription": getattr(request, "subscription", None),
         "shop": ShopSettings.load(),
         "nav": NAV.get(match.url_name if match else "", ""),
         "badges": SimpleLazyObject(_badges),

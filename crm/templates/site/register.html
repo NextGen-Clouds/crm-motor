@@ -1,0 +1,70 @@
+{% extends "site/base.html" %}
+{% load crm_tags %}
+{% block title %}ثبت‌نام | پیستون{% endblock %}
+{% block description %}ثبت‌نام رایگان در پیستون، نرم‌افزار تعمیرگاه موتور.{% endblock %}
+{% block content %}
+<section class="page-hero compact">
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="wrap narrow center">
+    <h1>ثبت‌نام تعمیرگاه</h1>
+    <p class="hero-lead">{% if closed %}ثبت‌نام آنلاین فعلاً بسته است.{% else %}تعمیرگاه شما همین حالا روی آدرس خودش آماده می‌شود{% if trial_days %}؛ {{ trial_days|fa }} روز اول رایگان{% endif %}.{% endif %}</p>
+  </div>
+</section>
+<section class="section form-section">
+  <div class="wrap narrow">
+    {% if closed %}
+    <div class="form-card center">
+      <p>برای راه‌اندازی تعمیرگاه‌تان پیام بدهید.</p>
+      <div class="contacts dark">
+        {% if contact.whatsapp %}<a class="btn primary" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+        {% if contact.instagram %}<a class="btn outline" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+      </div>
+    </div>
+    {% else %}
+    <form method="post" class="form-card" novalidate>{% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-error">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
+      <div class="fgrid">
+        {% for f in form %}{% if f.name in "owner_name phone shop_name city" %}
+        <div class="fld {% if f.errors %}bad{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}{% if f.name == "city" %} <small>(اختیاری)</small>{% endif %}</label>{{ f }}{% for e in f.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
+        {% endif %}{% endfor %}
+        <div class="fld wide {% if form.slug.errors %}bad{% endif %}">
+          <label for="id_slug">{{ form.slug.label }}</label>
+          <div class="addr"><input type="text" name="slug" id="id_slug" value="{{ form.slug.value|default:'' }}" maxlength="30" placeholder="rezamotor" autocapitalize="none" spellcheck="false" autocomplete="off" dir="ltr" required><span>.{{ domain }}</span></div>
+          <div class="hint" id="slug-hint">حروف کوچک انگلیسی، عدد و خط تیره. شما و کارکنان‌تان با همین آدرس وارد می‌شوید.</div>
+          {% for e in form.slug.errors %}<div class="err">{{ e }}</div>{% endfor %}
+        </div>
+        <div class="fld wide {% if form.password.errors %}bad{% endif %}"><label for="id_password">{{ form.password.label }} <small>(حداقل ۸ حرف)</small></label>{{ form.password }}
+          <div class="hint">نام کاربری شما همان شماره موبایل است.</div>
+          {% for e in form.password.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
+        <div class="hp" aria-hidden="true"><label>وب‌سایت <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <label class="chk wide {% if form.accept.errors %}bad{% endif %}">{{ form.accept }} <span>اطلاعات تعمیرگاهم مال خودم است و قبول دارم پیستون فقط برای کار برنامه از آن استفاده کند.</span></label>
+      </div>
+      <button class="btn primary lg block" type="submit">{% icon "zap" %}ساختن تعمیرگاه من</button>
+      <p class="small-note">قبلاً ثبت‌نام کرده‌اید؟ <a href="/login/">ورود</a></p>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var slug = document.getElementById("id_slug"), hint = document.getElementById("slug-hint"),
+      shop = document.getElementById("id_shop_name"), touched = !!(slug && slug.value), timer;
+  if (!slug) return;
+  slug.addEventListener("input", function () {
+    touched = true;
+    slug.value = slug.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    clearTimeout(timer);
+    timer = setTimeout(check, 350);
+  });
+  function check() {
+    if (!slug.value) { hint.textContent = ""; return; }
+    fetch("/register/check/?slug=" + encodeURIComponent(slug.value)).then(function (r) { return r.json(); }).then(function (d) {
+      hint.className = "hint " + (d.ok ? "ok" : "no");
+      hint.textContent = d.ok ? "✔ آزاد است: " + d.host : d.error;
+    }).catch(function () {});
+  }
+})();
+</script>
+{% endblock %}

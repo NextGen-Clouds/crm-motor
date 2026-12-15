@@ -1,0 +1,94 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}پیستون | نرم‌افزار تعمیرگاه موتورسیکلت{% endblock %}</title>
+  <meta name="description" content="{% block description %}پیستون، نرم‌افزار ساده تعمیرگاه موتور روی گوشی: پذیرش و کارت کار، پیامک یادآوری سرویس، انبار، صندوق و سود ماهانه.{% endblock %}">
+  <meta name="theme-color" content="#0b1220">
+  {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="پیستون | نرم‌افزار تعمیرگاه موتورسیکلت">
+  <meta property="og:description" content="پذیرش، کارت کار، پیامک یادآوری، انبار و صندوق؛ همه روی گوشی. ساخت Piston Labs">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'crm/icon-512.png' %}">
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
+  <link rel="preload" href="{% static 'crm/fonts/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'site/site.css' %}">
+  <script>document.documentElement.classList.add("js")</script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<header class="nav" id="nav">
+  <div class="wrap nav-in">
+    <a class="logo" href="/"><img src="{% static 'crm/logo.svg' %}" alt="" width="36" height="36">پیستون</a>
+    <nav class="links" aria-label="بخش‌ها">
+      <a href="/#features">امکانات</a><a href="/#how">چطور کار می‌کنه</a><a href="/#learn">آموزش</a><a href="/pricing/">تعرفه</a><a href="/#faq">سؤال‌ها</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn small ghost-light" href="/login/">ورود</a>
+      {% if signup_open %}<a class="btn small primary hide-sm" href="/register/">شروع رایگان</a>{% endif %}
+    </div>
+  </div>
+</header>
+
+{% block content %}{% endblock %}
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <span class="logo"><img src="{% static 'crm/logo.svg' %}" alt="" width="30" height="30">پیستون</span>
+      <p>نرم‌افزار تعمیرگاه موتور. ساخت <span dir="ltr">{{ brand.company }}</span></p>
+    </div>
+    <nav class="foot-links" aria-label="لینک‌ها">
+      <a href="/#features">امکانات</a>
+      <a href="/pricing/">تعرفه</a>
+      {% if signup_open %}<a href="/register/">ثبت‌نام</a>{% endif %}
+      <a href="/login/">ورود به برنامه</a>
+      {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noopener">اینستاگرام</a>{% endif %}
+    </nav>
+  </div>
+  <div class="wrap copy-line">© <span dir="ltr">{{ brand.company }}</span></div>
+</footer>
+
+<div class="mobile-bar" id="mobile-bar" aria-hidden="true">
+  {% if signup_open %}<a class="btn primary" href="/register/">{% icon "zap" %}شروع رایگان{% if trial_days %} · {{ trial_days|fa }} روز{% endif %}</a>
+  {% else %}<a class="btn primary" href="/#contact">{% icon "message" %}پیام بدهید</a>{% endif %}
+  {% if contact.whatsapp %}<a class="btn wa" href="{{ contact.whatsapp }}" rel="noopener" aria-label="واتس‌اپ">{% icon "message" %}</a>{% endif %}
+  <a class="btn ghost" href="/login/">ورود</a>
+</div>
+
+<script>
+(function () {
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var items = document.querySelectorAll(".reveal");
+  if (!reduce && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    items.forEach(function (el) { io.observe(el); });
+  } else {
+    items.forEach(function (el) { el.classList.add("in"); });
+  }
+  var nav = document.getElementById("nav"), bar = document.getElementById("mobile-bar"), hero = document.querySelector(".hero, .page-hero");
+  function onScroll() {
+    var y = window.scrollY;
+    nav.classList.toggle("scrolled", y > 10);
+    var show = y > (hero ? hero.offsetHeight * .7 : 200) && (window.innerHeight + y) < document.body.scrollHeight - 120;
+    bar.classList.toggle("show", show);
+    bar.setAttribute("aria-hidden", show ? "false" : "true");
+  }
+  window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  document.querySelectorAll("[data-tour]").forEach(function (tour) {
+    var tabs = tour.querySelectorAll("[role=tab]"), panels = tour.querySelectorAll("[role=tabpanel]");
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () {
+        tabs.forEach(function (t, j) { t.setAttribute("aria-selected", i === j ? "true" : "false"); });
+        panels.forEach(function (p, j) { p.classList.toggle("on", i === j); });
+      });
+    });
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

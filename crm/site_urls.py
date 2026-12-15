@@ -7,6 +7,9 @@ urlpatterns = [
     path("robots.txt", views_site.robots),
     # ورود مرکزی: «آدرس تعمیرگاه» را می‌پرسد و به همان تعمیرگاه می‌برد
     path("login/", views_site.shop_login, name="site_login"),
+    path("register/", views_site.register, name="site_register"),
+    path("register/check/", views_site.register_check, name="site_register_check"),
+    path("pricing/", views_site.pricing, name="site_pricing"),
     # پنل مدیریت پیستون (حساب‌های جدا در دیتابیس پلتفرم)
     path("panel/", views_panel.home, name="panel_home"),
     path("panel/login/", views_panel.panel_login, name="panel_login"),
@@ -16,6 +19,10 @@ urlpatterns = [
     path("panel/shops/<str:key>/toggle/", views_panel.shop_toggle, name="panel_shop_toggle"),
     path("panel/shops/<str:key>/password/", views_panel.shop_password, name="panel_shop_password"),
     path("panel/site/", views_panel.site_settings, name="panel_site"),
+    path("panel/shops/<str:key>/subscription/", views_panel.shop_subscription, name="panel_shop_subscription"),
+    path("panel/renewals/", views_panel.renewals, name="panel_renewals"),
+    path("panel/renewals/<int:pk>/", views_panel.renewal_decide, name="panel_renewal_decide"),
+    path("panel/plans/", views_panel.plans, name="panel_plans"),
     # هر آدرس دیگری (مثل لینک مشتری در پیامک‌های قدیمی) مال تعمیرگاه اصلی است
     re_path(r"^.+$", views_site.to_app),
 ]

@@ -165,6 +165,20 @@ tech company. Zero starting capital, very small team.
       add-ons and tax, customer statement link with "seen", online payment link, cheques, several bank accounts,
       partner prices, SMS 2FA. Ask the brother which matter.
 
+16. **Self-signup, pricing and subscriptions (Dec 2026).** User decisions: instant signup, 7-day trial, 3-day grace
+    then closed, renewals by card-to-card confirmed in the panel (no payment gateway yet; it needs اینماد).
+    - Platform-DB models `Plan`, `ShopAccount`, `RenewalRequest` (migration 0012; tables exist in every DB, used only
+      in the platform DB). `ShopAccount.paid_until` is mirrored to `tenants/<slug>/account.json` so `TenantMiddleware`
+      reads a small file per request (`crm/subscription.py`). No file = no limit (main shop, demo, older shops).
+    - States: ok / warn (≤5 days) / grace (≤3 days over) / expired → redirect to `/account/`; `/j/`, login, backup stay open.
+    - `/register` (`crm/signup.py`): needs WILDCARD_HOSTS + platform DB + `signup_open`; per-IP 3/day, 2 shops per phone,
+      honeypot; creates the tenant (`create_tenant --username <phone> --owner --phone`), the account and a one-time
+      `/welcome/<token>/` login (cache, 10 min, bound to the slug).
+    - Panel: plans CRUD, renewals approve/reject (extends from max(today, paid_until) by 30 days × months), per-shop
+      subscription controls, billing settings (trial days, signup open, Piston card) in `site.json`.
+    - Landing: public demo removed (demo shop still exists), compare/start sections removed, shared `site/base.html`.
+    - SMS credit: placeholder card on `/account/`; waiting for the user's SMS panel.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

@@ -1,0 +1,92 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}اشتراک پیستون{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1><span class="h-ico c-brand">{% icon "card" %}</span>اشتراک پیستون</h1>
+    <div class="sub">اشتراک، تمدید و اعتبار پیامک این تعمیرگاه.</div>
+  </div>
+</div>
+
+{% if no_account %}
+<div class="card"><p class="empty">{% icon "check-circle" %}این تعمیرگاه اشتراک جدا ندارد.</p></div>
+{% else %}
+<div class="grid-2 even">
+  <div class="card">
+    <div class="card-head"><h2>{% icon "shield" %}وضعیت اشتراک</h2>
+      {% if not state %}<span class="pill c-green">بدون محدودیت</span>
+      {% elif state.status == "ok" %}<span class="pill c-green">فعال</span>
+      {% elif state.status == "warn" %}<span class="pill c-amber">رو به پایان</span>
+      {% elif state.status == "grace" %}<span class="pill c-rose">تمام شده (مهلت)</span>
+      {% else %}<span class="pill c-rose">تمام شده</span>{% endif %}
+    </div>
+    <dl class="kv">
+      <dt>تعمیرگاه</dt><dd>{{ acc.shop_name }}</dd>
+      {% if state %}
+      <dt>اعتبار تا</dt><dd class="strong">{{ state.until|jdate }}</dd>
+      <dt>مانده</dt><dd>{% if state.days_left >= 0 %}{{ state.days_left|fa }} روز{% else %}{{ state.days_over|fa }} روز گذشته{% endif %}</dd>
+      {% endif %}
+    </dl>
+    {% if state.status == "expired" %}<p class="note warn" style="margin-top:.8rem">برنامه تا تمدید بسته است، ولی همه اطلاعات تعمیرگاه سر جایش است و لینک مشتری‌ها کار می‌کند.</p>
+    {% elif state.status == "grace" %}<p class="note warn" style="margin-top:.8rem">تا {{ state.grace_until|jdate }} مهلت دارید ({{ grace_days|fa }} روز بعد از پایان). بعد از آن تا تمدید فقط همین صفحه باز است.</p>{% endif %}
+    {% if renewals %}
+    <div class="section-title" style="margin-top:1rem">{% icon "history" "sm" %}درخواست‌های تمدید</div>
+    <ul class="list">
+      {% for r in renewals %}<li class="row"><span>{{ r.plan_name }} · {{ r.amount|money }} تومان<br><span class="muted small">واریز {{ r.paid_on|jdate }} · کد {{ r.ref_code }}</span></span>
+        <span class="pill {% if r.status == 'approved' %}c-green{% elif r.status == 'rejected' %}c-rose{% else %}c-amber{% endif %}">{{ r.get_status_display }}</span></li>
+        {% if r.status == "rejected" and r.note %}<li class="muted small">دلیل: {{ r.note }}</li>{% endif %}{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{% icon "zap" %}تمدید</h2></div>
+    {% if not owner %}
+      <p class="muted">تمدید را مدیر تعمیرگاه انجام می‌دهد. به او خبر بدهید.</p>
+    {% elif pending %}
+      <p class="note">درخواست تمدید شما منتظر تأیید است. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.</p>
+    {% elif not plans %}
+      <p class="muted">قیمت‌ها هنوز اعلام نشده. برای تمدید با پشتیبانی پیستون تماس بگیرید.</p>
+    {% else %}
+      <form method="post" class="form-grid">{% csrf_token %}
+        <div class="plan-grid">
+          {% for p in plans %}<label class="plan-card"><input type="radio" name="plan" value="{{ p.pk }}" {% if form.data.plan == p.pk|stringformat:"s" or not form and forloop.first %}checked{% endif %}>
+            <div class="p-name">{{ p.name }}</div>
+            <div class="p-price">{{ p.price|money }} <small class="muted">تومان</small></div>
+            <div class="p-sub">{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی {{ p.per_month|money }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</div>
+          </label>{% endfor %}
+        </div>
+        {% if form.errors.plan %}<div class="errors">{{ form.errors.plan }}</div>{% endif %}
+        {% if billing.card_number %}
+        <div class="pay-to">
+          <div class="small" style="color:#94a3b8">مبلغ پلن را کارت‌به‌کارت کنید به{% if billing.bank_name %} (بانک {{ billing.bank_name }}){% endif %}:</div>
+          <div class="no">{{ billing.card_number|fa }}</div>
+          {% if billing.card_owner %}<div class="small">به نام {{ billing.card_owner }}</div>{% endif %}
+        </div>
+        {% else %}
+        <p class="note warn">شماره کارت برای واریز هنوز اعلام نشده؛ با پشتیبانی پیستون تماس بگیرید.</p>
+        {% endif %}
+        <div class="form-grid two">
+          <div class="field {% if form.errors.ref_code %}has-error{% endif %}"><label for="ref_code">کد پیگیری واریز</label>
+            <input type="text" id="ref_code" name="ref_code" value="{{ form.data.ref_code|default:'' }}" class="ltr" inputmode="numeric" required>
+            {% if form.errors.ref_code %}<div class="errors">{{ form.errors.ref_code }}</div>{% endif %}</div>
+          <div class="field {% if form.errors.paid_on %}has-error{% endif %}"><label for="paid_on">تاریخ واریز</label>
+            <input type="text" id="paid_on" name="paid_on" value="{{ form.data.paid_on|default:'' }}" class="jdate" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۲۵" required>
+            {% if form.errors.paid_on %}<div class="errors">{{ form.errors.paid_on }}</div>{% endif %}</div>
+          <div class="field span-all"><label for="payer">نام واریزکننده یا ۴ رقم آخر کارت (اختیاری)</label>
+            <input type="text" id="payer" name="payer" value="{{ form.data.payer|default:'' }}"></div>
+        </div>
+        <button class="btn primary lg" type="submit">{% icon "check" %}ثبت درخواست تمدید</button>
+        <p class="muted small">بعد از بررسی واریز در پیستون، اشتراک از {% if state and state.days_left > 0 %}روز آخر اشتراک فعلی{% else %}امروز{% endif %} تمدید می‌شود.</p>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h2>{% icon "message" %}اعتبار پیامک</h2><span class="pill">به‌زودی</span></div>
+  <p class="muted">به‌زودی می‌توانید از همین‌جا اعتبار پیامک بخرید تا یادآوری سرویس و پیامک‌های وضعیت کار خودکار از طرف تعمیرگاه شما فرستاده شود. تا آن موقع پیامک‌ها با یک دکمه از گوشی خودتان می‌رود.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,76 @@
+{% extends "site/base.html" %}
+{% load crm_tags %}
+{% block title %}تعرفه | پیستون{% endblock %}
+{% block description %}تعرفه اشتراک پیستون، نرم‌افزار تعمیرگاه موتور. {% if trial_days %}{{ trial_days }} روز رایگان، {% endif %}بدون نصب و بدون کارت بانکی.{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="wrap narrow center">
+    <span class="eyebrow"><i class="dot"></i>تعرفه</span>
+    <h1>ساده و بدون هزینه پنهان</h1>
+    <p class="hero-lead">همه امکانات در همه پلن‌ها هست؛ فقط مدت اشتراک فرق می‌کند.{% if trial_days %} {{ trial_days|fa }} روز اول رایگان است.{% endif %}</p>
+  </div>
+</section>
+
+<section class="section pricing-section">
+  <div class="wrap">
+    {% if plans %}
+    <div class="plans">
+      {% for p in plans %}
+      <div class="plan reveal{% if forloop.last and plans|length > 1 %} best{% endif %}">
+        {% if forloop.last and plans|length > 1 %}<span class="plan-badge">به‌صرفه‌ترین</span>{% endif %}
+        <h3>{{ p.name }}</h3>
+        <div class="plan-price"><b>{{ p.price|money }}</b> <span>تومان</span></div>
+        <div class="plan-sub">{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی {{ p.per_month|money }} تومان{% endif %}</div>
+        {% if p.note %}<p class="plan-note">{{ p.note }}</p>{% endif %}
+        {% if signup_open %}<a class="btn {% if forloop.last and plans|length > 1 %}primary{% else %}outline{% endif %} block" href="/register/">شروع رایگان</a>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="plans-soon reveal">
+      <h3>قیمت‌ها به‌زودی اعلام می‌شود</h3>
+      <p>{% if signup_open %}تا آن موقع می‌توانید ثبت‌نام کنید و رایگان استفاده کنید.{% else %}برای قیمت و شرایط پیام بدهید.{% endif %}</p>
+    </div>
+    {% endif %}
+
+    <div class="included reveal">
+      <h3>در همه پلن‌ها</h3>
+      <ul>
+        <li>{% icon "check" %}کارت کار، پذیرش با عکس و رسید QR</li>
+        <li>{% icon "check" %}پیامک یادآوری سرویس و وضعیت کار</li>
+        <li>{% icon "check" %}انبار، خرید و فروش قطعه</li>
+        <li>{% icon "check" %}صندوق، هزینه‌ها و سود ماهانه</li>
+        <li>{% icon "check" %}کاربر جدا برای شاگردها</li>
+        <li>{% icon "check" %}بکاپ کامل با یک دکمه</li>
+        <li>{% icon "check" %}گارانتی و برگشتی</li>
+        <li>{% icon "check" %}آدرس اختصاصی تعمیرگاه</li>
+      </ul>
+      <p class="muted-note">اعتبار پیامک جدا از اشتراک است (به‌زودی از داخل برنامه).</p>
+    </div>
+  </div>
+</section>
+
+<section class="section soft">
+  <div class="wrap narrow">
+    <div class="head reveal"><h2>سؤال‌های پرداخت</h2></div>
+    <div class="faq">
+      {% for q, a in faq %}<details class="qa reveal"{% if forloop.first %} open{% endif %}><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>{% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section final" id="contact">
+  <div class="wrap narrow">
+    <div class="final-card reveal">
+      <h2>{% if signup_open %}همین حالا شروع کنید{% else %}سؤالی دارید؟{% endif %}</h2>
+      <p class="lead">{% if signup_open %}ثبت‌نام چند دقیقه طول می‌کشد و کارت بانکی نمی‌خواهد.{% else %}پیام بدهید؛ جواب می‌دهیم.{% endif %}</p>
+      <div class="contacts">
+        {% if signup_open %}<a class="btn white lg" href="/register/">{% icon "zap" %}شروع رایگان</a>{% endif %}
+        {% if contact.whatsapp %}<a class="btn ghost-light lg" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+        {% if contact.instagram %}<a class="btn ghost-light lg" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -6,7 +6,7 @@
   <a class="btn" href="/#contact" target="_blank" rel="noopener">{% icon "eye" %}دیدن سایت</a>
 </div>
 <div class="card" style="max-width:640px">
-  {% if saved %}<ul class="messages"><li>{% icon "check" %}ذخیره شد؛ همین حالا روی سایت دیده می‌شود.</li></ul>{% endif %}
+  {% if saved == "contact" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد؛ همین حالا روی سایت دیده می‌شود.</li></ul>{% endif %}
   {% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
   <form method="post" class="form-grid">
     {% csrf_token %}
@@ -20,6 +20,23 @@
       <input type="text" id="email" name="email" value="{{ v.email }}" placeholder="hello@pistonlabs.ir" class="ltr" autocapitalize="none"></div>
     <p class="muted small">خالی گذاشتن هر کدام، آن را از سایت برمی‌دارد.</p>
     <button class="btn primary lg" type="submit">{% icon "check" %}ذخیره</button>
+  </form>
+</div>
+<div class="card" style="max-width:640px;margin-top:1rem" id="billing">
+  <div class="card-head"><h3>{% icon "card" %}ثبت‌نام و تمدید</h3></div>
+  {% if saved == "billing" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد.</li></ul>{% endif %}
+  {% if b_errors %}<ul class="messages">{% for e in b_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if not wildcard %}<p class="note warn">گواهی همه زیرآدرس‌ها نصب نیست؛ تا آن موقع ثبت‌نام آنلاین بسته می‌ماند.</p>{% endif %}
+  <form method="post" class="form-grid">{% csrf_token %}
+    <input type="hidden" name="section" value="billing">
+    <label class="check"><input type="checkbox" name="signup_open" value="1" {% if b.signup_open %}checked{% endif %}> ثبت‌نام آنلاین باز است (pistonlabs.ir/register)</label>
+    <div class="field"><label for="trial_days">روزهای رایگان بعد از ثبت‌نام</label><input type="text" id="trial_days" name="trial_days" value="{{ b.trial_days|fa }}" inputmode="numeric"></div>
+    <div class="section-title" style="margin-top:.4rem">کارت Piston Labs برای واریز تمدید</div>
+    <div class="field"><label for="card_number">شماره کارت</label><input type="text" id="card_number" name="card_number" value="{{ b.card_number }}" inputmode="numeric" class="ltr"></div>
+    <div class="field"><label for="card_owner">به نام</label><input type="text" id="card_owner" name="card_owner" value="{{ b.card_owner }}"></div>
+    <div class="field"><label for="bank_name">بانک</label><input type="text" id="bank_name" name="bank_name" value="{{ b.bank_name }}"></div>
+    <p class="muted small">این کارت در صفحه «اشتراک» داخل هر تعمیرگاه نشان داده می‌شود.</p>
+    <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
 </div>
 {% endblock %}

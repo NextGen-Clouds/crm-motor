@@ -188,6 +188,7 @@ class TenantMiddleware:
     def __call__(self, request):
         host = request.get_host().split(":")[0].lower()
         request.tenant = None
+        request.subscription = None
         if settings.SITE_HOSTS and host in settings.SITE_HOSTS:
             # سایت معرفی و پنل پیستون: دیتابیس پلتفرم (اگر هنوز ساخته نشده، پنل بسته است)
             slug = PLATFORM if platform_ready() else None
@@ -198,6 +199,16 @@ class TenantMiddleware:
             if slug and is_disabled(slug):
                 return self._disabled(request, slug)
             request.tenant = slug
+            if slug:
+                from . import subscription
+
+                request.subscription = subscription.state(slug)
+                if (request.subscription and request.subscription["status"] == "expired"
+                        and not subscription.is_open_path(request.path)):
+                    # اشتراک تمام شده: فقط صفحه تمدید (اطلاعات سر جایش است)
+                    from django.http import HttpResponseRedirect
+
+                    return HttpResponseRedirect("/account/")
         if slug is None:
             return self.get_response(request)
         activate(slug)

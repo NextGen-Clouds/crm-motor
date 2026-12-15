@@ -859,7 +859,7 @@ class LandingSiteTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertTemplateUsed(page, "site/index.html")
         html = page.content.decode()
-        for text in ("نرم‌افزار تعمیرگاه موتور", "آموزش‌های کوتاه", "دموی رایگان", "سؤال‌های رایج",
+        for text in ("نرم‌افزار تعمیرگاه موتور", "آموزش‌های کوتاه", 'href="/pricing/"', "سؤال‌های رایج",
                      'href="/login/"', "https://wa.me/989121234567", "instagram.com/pistonlabs"):
             self.assertIn(text, html)
         self.assertNotIn("تعمیرگاه موتور جاوید", html)
@@ -1002,9 +1002,10 @@ class TenancyTests(TestCase):
         from io import StringIO
 
         self.call("create_tenant", "demo", demo=True, stdout=StringIO())
+        # دمو دیگر روی سایت عمومی نیست (جایش ثبت‌نام آمده)، ولی خودش هنوز کار می‌کند
         landing = self.client.get("/", HTTP_HOST="pistonlabs.ir")
-        self.assertContains(landing, "demo.pistonlabs.ir")
-        self.assertContains(landing, "ورود به دمو")
+        self.assertNotContains(landing, "demo.pistonlabs.ir")
+        self.assertNotContains(self.client.get("/login/", HTTP_HOST="pistonlabs.ir"), "دمو")
         self.login("demo.pistonlabs.ir", "demo", "demo")
         page = self.client.get("/", HTTP_HOST="demo.pistonlabs.ir")
         self.assertContains(page, "تعمیرگاه نمونه")
@@ -1549,3 +1550,213 @@ class IntakeChecklistTests(Base):
         visit.save()
         self.assertTrue(all(not ok for _, ok in visit.checklist_rows))
         self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), "✕ آینه‌ها")
+
+
+# ---------------------------------------------------------------------------
+# ثبت‌نام آنلاین، اشتراک، تعرفه و تمدید
+
+SIGNUP_HOSTS = PANEL_HOSTS + ["newshop.pistonlabs.ir", "other.pistonlabs.ir", "third.pistonlabs.ir"]
+
+
+@override_settings(TENANT_DOMAIN="pistonlabs.ir", ALLOWED_HOSTS=SIGNUP_HOSTS, SITE_HOSTS=["pistonlabs.ir", "www.pistonlabs.ir"],
+                   APP_URL="https://kavir.pistonlabs.ir", WILDCARD_HOSTS=True)
+class SignupSubscriptionTests(TestCase):
+    def setUp(self):
+        from io import StringIO
+        from pathlib import Path
+
+        from django.core.cache import cache
+        from django.core.management import call_command
+
+        from . import tenancy
+
+        cache.clear()
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        paths = override_settings(TENANTS_DIR=root / "tenants", TENANT_MEDIA_ROOT=root / "tenant-media",
+                                  PLATFORM_DB=root / "platform" / "db.sqlite3",
+                                  SITE_CONFIG_FILE=root / "platform" / "site.json")
+        paths.enable()
+        self.addCleanup(paths.disable)
+        self.addCleanup(tenancy.deactivate)
+        self.addCleanup(cache.clear)
+        self.tenancy, self.call = tenancy, call_command
+        call_command("create_tenant", "shop2", password="pass-12345", name="تعمیرگاه دوم", stdout=StringIO())
+        call_command("platform_user", "boss", password="panel-pass-1", stdout=StringIO())
+
+    def signup(self, client=None, **extra):
+        data = {"owner_name": "رضا نوری", "phone": "09121112233", "shop_name": "رضا موتور", "city": "تهران",
+                "slug": "newshop", "password": "Kavir-Motor-1405", "accept": "on", "website": ""}
+        data.update(extra)
+        return (client or self.client).post("/register/", data, HTTP_HOST="pistonlabs.ir", REMOTE_ADDR=extra.get("ip", "1.2.3.4"))
+
+    def platform(self):
+        return self.tenancy.using(self.tenancy.PLATFORM)
+
+    def shop_client(self, host="newshop.pistonlabs.ir", user="09121112233", password="Kavir-Motor-1405"):
+        c = Client()
+        resp = c.post("/login/", {"username": user, "password": password}, HTTP_HOST=host)
+        self.assertEqual(resp.status_code, 302, resp.content[:200])
+        return c
+
+    def set_until(self, slug, days):
+        from . import subscription
+
+        subscription.write_state(slug, timezone.localdate() + datetime.timedelta(days=days))
+
+    def test_signup_creates_the_shop_and_logs_the_owner_in(self):
+        from .models import ShopAccount
+
+        self.assertContains(self.client.get("/register/", HTTP_HOST="pistonlabs.ir"), "ثبت‌نام تعمیرگاه")
+        check = lambda slug: self.client.get("/register/check/", {"slug": slug}, HTTP_HOST="pistonlabs.ir").json()
+        self.assertFalse(check("kavir")["ok"])
+        self.assertFalse(check("shop2")["ok"])
+        self.assertFalse(check("ab")["ok"])
+        self.assertTrue(check("newshop")["ok"])
+        resp = self.signup()
+        self.assertEqual(resp.status_code, 302, resp.content[:300])
+        self.assertTrue(resp["Location"].startswith("http://newshop.pistonlabs.ir/welcome/"))
+        self.assertTrue(self.tenancy.exists("newshop"))
+        with self.platform():
+            acc = ShopAccount.objects.get(slug="newshop")
+            self.assertEqual((acc.phone, acc.owner_name, acc.city), ("09121112233", "رضا نوری", "تهران"))
+            self.assertEqual(acc.paid_until, timezone.localdate() + datetime.timedelta(days=7))
+            self.assertTrue(ActivityLog.objects.filter(text__contains="ثبت‌نام تعمیرگاه تازه").exists())
+        with self.tenancy.using("newshop"):
+            owner = User.objects.get(username="09121112233")
+            self.assertTrue(owner.is_superuser and owner.check_password("Kavir-Motor-1405"))
+            self.assertEqual((owner.first_name, ShopSettings.load().name), ("رضا نوری", "رضا موتور"))
+            self.assertFalse(ShopAccount.objects.exists())  # حساب‌ها فقط در دیتابیس پلتفرم
+        # لینک یک‌بارمصرف ورود
+        path = resp["Location"].split("pistonlabs.ir", 1)[1]
+        shop = Client()
+        self.assertRedirects(shop.get(path, HTTP_HOST="newshop.pistonlabs.ir"), "/settings/", fetch_redirect_response=False)
+        self.assertEqual(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
+        again = Client().get(path, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertRedirects(again, "/login/", fetch_redirect_response=False)
+        # لینک یک تعمیرگاه، تعمیرگاه دیگری را باز نمی‌کند
+        self.assertEqual(Client().get(path, HTTP_HOST="shop2.pistonlabs.ir").status_code, 302)
+
+    def test_signup_limits(self):
+        from django.core.cache import cache
+
+        self.assertTrue(self.signup(website="http://spam").context["form"].non_field_errors())
+        self.assertTrue(self.signup(password="123").context["form"].errors.get("password"))
+        self.assertTrue(self.signup(slug="www").context["form"].errors.get("slug"))
+        self.assertEqual(self.signup(slug="newshop").status_code, 302)
+        self.assertEqual(self.signup(slug="other", ip="5.5.5.5").status_code, 302)
+        # هر موبایل حداکثر دو تعمیرگاه
+        self.assertTrue(self.signup(slug="third", ip="6.6.6.6").context["form"].errors.get("phone"))
+        # هر آی‌پی حداکثر سه ثبت‌نام در روز
+        cache.set("signup:9.9.9.9", 3)
+        resp = self.signup(slug="third", phone="09125554433", ip="9.9.9.9")
+        self.assertTrue(resp.context["form"].non_field_errors())
+        self.assertFalse(self.tenancy.exists("third"))
+        with self.settings(WILDCARD_HOSTS=False):
+            self.assertContains(self.client.get("/register/", HTTP_HOST="pistonlabs.ir"), "بسته است")
+            self.assertNotContains(self.client.get("/", HTTP_HOST="pistonlabs.ir"), 'href="/register/"')
+
+    def test_subscription_warning_grace_and_lock(self):
+        self.signup()
+        shop = self.shop_client()
+        self.set_until("newshop", 2)
+        self.assertContains(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir"), "۲ روز دیگر تمام می‌شود")
+        self.set_until("newshop", -1)
+        page = shop.get("/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, "مهلت دارید")
+        self.set_until("newshop", -5)
+        self.assertRedirects(shop.get("/customers/", HTTP_HOST="newshop.pistonlabs.ir"), "/account/",
+                             fetch_redirect_response=False)
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "تا تمدید بسته است")
+        # لینک مشتری‌ها و صفحه ورود باز می‌ماند
+        with self.tenancy.using("newshop"):
+            customer = Customer.objects.create(phone="09120000009")
+            bike = Motorcycle.objects.create(customer=customer)
+            visit = Visit.objects.create(motorcycle=bike, date=timezone.localdate())
+        self.assertEqual(Client().get(f"/j/{visit.token.hex}/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
+        self.assertEqual(Client().get("/login/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
+        backup = shop.get("/settings/backup/", {"download": "1"}, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertEqual(backup.status_code, 200)  # اطلاعات مال خودشان است
+        # تعمیرگاه اصلی و تعمیرگاه بدون اشتراک محدودیت ندارند
+        self.assertEqual(Client().get("/login/", HTTP_HOST="kavir.pistonlabs.ir").status_code, 200)
+        other = self.shop_client("shop2.pistonlabs.ir", "admin", "pass-12345")
+        self.assertEqual(other.get("/customers/", HTTP_HOST="shop2.pistonlabs.ir").status_code, 200)
+
+    def test_renewal_request_and_panel_approval(self):
+        from .models import Plan, RenewalRequest, ShopAccount
+
+        self.signup()
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        panel.post("/panel/plans/", {"action": "add", "name": "سه‌ماهه", "months": "۳", "price": "۱٬۵۰۰٬۰۰۰"},
+                   HTTP_HOST="pistonlabs.ir")
+        panel.post("/panel/site/", {"section": "billing", "trial_days": "7", "signup_open": "1",
+                                    "card_number": "6037991122334455", "card_owner": "Piston Labs"}, HTTP_HOST="pistonlabs.ir")
+        with self.platform():
+            plan = Plan.objects.get(name="سه‌ماهه")
+        self.assertEqual((plan.months, plan.price), (3, 1500000))
+        self.assertContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "۱٬۵۰۰٬۰۰۰")
+        shop = self.shop_client()
+        page = shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, "سه‌ماهه")
+        self.assertContains(page, "۶۰۳۷۹۹۱۱۲۲۳۳۴۴۵۵")
+        resp = shop.post("/account/", {"plan": plan.pk, "ref_code": "123456789", "paid_on": jalali_str(timezone.localdate())},
+                         HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertRedirects(resp, "/account/", fetch_redirect_response=False)
+        shop.post("/account/", {"plan": plan.pk, "ref_code": "999999", "paid_on": jalali_str(timezone.localdate())},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            self.assertEqual(RenewalRequest.objects.count(), 1)
+            req = RenewalRequest.objects.get()
+            acc = ShopAccount.objects.get(slug="newshop")
+        with self.tenancy.using("newshop"):
+            self.assertFalse(RenewalRequest.objects.exists())
+        # شاگرد نمی‌تواند تمدید بفرستد
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("worker", password="pass-12345")
+        worker = self.shop_client(user="worker", password="pass-12345")
+        self.assertEqual(worker.post("/account/", {"plan": plan.pk}, HTTP_HOST="newshop.pistonlabs.ir").status_code, 404)
+        self.assertContains(panel.get("/panel/renewals/", HTTP_HOST="pistonlabs.ir"), "123456789")
+        panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        from . import subscription
+
+        expected = acc.paid_until + datetime.timedelta(days=90)
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, expected)
+            self.assertEqual(RenewalRequest.objects.get().status, "approved")
+        self.assertEqual(subscription.read_until("newshop"), expected)
+        # درخواست بعدی رد می‌شود و دلیلش را تعمیرگاه می‌بیند
+        shop.post("/account/", {"plan": plan.pk, "ref_code": "555555", "paid_on": jalali_str(timezone.localdate())},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            second = RenewalRequest.objects.get(status="pending")
+        panel.post(f"/panel/renewals/{second.pk}/", {"action": "reject", "note": "واریزی پیدا نشد"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "واریزی پیدا نشد")
+        self.assertEqual(subscription.read_until("newshop"), expected)
+
+    def test_pricing_and_panel_subscription_controls(self):
+        from . import subscription
+        from .models import Plan
+
+        self.assertContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "به‌زودی")
+        with self.platform():
+            Plan.objects.create(name="ماهانه", months=1, price=500000)
+            Plan.objects.create(name="قدیمی", months=1, price=1, is_active=False)
+        pricing = self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(pricing, "ماهانه")
+        self.assertNotContains(pricing, "قدیمی")
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        url = "/panel/shops/shop2/subscription/"
+        self.assertEqual(panel.post(url, {"action": "extend", "months": "1"}, HTTP_HOST="pistonlabs.ir").status_code, 404)
+        panel.post(url, {"action": "start"}, HTTP_HOST="pistonlabs.ir")
+        start = timezone.localdate() + datetime.timedelta(days=7)
+        self.assertEqual(subscription.read_until("shop2"), start)
+        panel.post(url, {"action": "extend", "months": "1"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(subscription.read_until("shop2"), start + datetime.timedelta(days=30))
+        panel.post(url, {"action": "date", "until": "1406/01/15"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(jalali_str(subscription.read_until("shop2")), "۱۴۰۶/۰۱/۱۵")
+        panel.post(url, {"action": "unlimited"}, HTTP_HOST="pistonlabs.ir")
+        self.assertIsNone(subscription.read_until("shop2"))
+        self.assertEqual(panel.post("/panel/shops/_main/subscription/", {"action": "start"},
+                                    HTTP_HOST="pistonlabs.ir").status_code, 404)

@@ -7,7 +7,6 @@ from django.shortcuts import redirect, render
 
 from . import sitecfg, tenancy
 from .auth import SHOP_COOKIE
-from .management.commands.create_tenant import DEMO_PASSWORD, DEMO_USER
 
 FEATURES = [
     ("wrench", "کارت کار دیجیتال", "پذیرش موتور با جستجوی هوشمند مدل، چک‌لیست، عکس قبل و بعد تعمیر و رسید QR."),
@@ -51,12 +50,18 @@ LESSONS = [
     ("3-3-garanti", "ثبت برگشتی گارانتی"),
 ]
 
+PRICING_FAQ = [
+    ("دوره رایگان چطور است؟", "بعد از ثبت‌نام، تعمیرگاه شما همان لحظه آماده است و تا آخر دوره رایگان همه امکانات را دارید. کارت بانکی نمی‌خواهد."),
+    ("بعد از دوره رایگان چه می‌شود؟", "از داخل برنامه (منوی اشتراک) یکی از پلن‌ها را انتخاب و تمدید می‌کنید. اگر تمدید نکنید، چند روز مهلت دارید و بعد برنامه تا تمدید بسته می‌شود؛ اطلاعات‌تان پاک نمی‌شود."),
+    ("پرداخت چطور است؟", "فعلاً کارت‌به‌کارت؛ کد پیگیری را در برنامه وارد می‌کنید و بعد از تأیید، اشتراک خودکار تمدید می‌شود."),
+    ("اطلاعاتم مال کیست؟", "مال خودتان. هر وقت بخواهید از «تنظیمات ← پشتیبان» نسخه کامل اطلاعات را دانلود کنید."),
+]
 FAQ = [
     ("باید چیزی نصب کنم؟", "نه. پیستون روی مرورگر گوشی و کامپیوتر باز می‌شه. اگه بخواید، مثل یک برنامه به صفحه اصلی گوشی اضافه می‌شه."),
     ("شاگردها حساب‌ها رو می‌بینن؟", "نه. شاگرد کار روزانه رو انجام می‌ده (پذیرش، کارت کار، فروش قطعه)، ولی صندوق، سود، قیمت خرید و هزینه‌ها فقط برای مدیره."),
     ("پیامک‌ها چطور فرستاده می‌شن؟", "با پنل پیامک خودتون خودکار، یا بدون پنل با یک دکمه از گوشی خودتون."),
     ("اطلاعاتم امنه؟", "هر تعمیرگاه اطلاعات جدای خودش رو داره و با یک دکمه می‌تونید نسخه کامل پشتیبان دانلود کنید."),
-    ("قبل از خرید می‌شه امتحانش کرد؟", "بله. دموی رایگان روی گوشی خودتون؛ فقط پیام بدید."),
+    ("قبل از خرید می‌شه امتحانش کرد؟", "بله. ثبت‌نام کنید؛ تعمیرگاه شما همون لحظه آماده‌ست و چند روز اول رایگانه."),
 ]
 
 
@@ -71,14 +76,17 @@ def _contact():
     }
 
 
+def _billing_ctx():
+    from . import signup
+
+    billing = sitecfg.billing()
+    return {"trial_days": billing["trial_days"], "signup_open": signup.signup_open()}
+
+
 def home(request):
     contact = _contact()
-    demo = None
-    if tenancy.exists(tenancy.DEMO) and settings.TENANT_DOMAIN:
-        host = tenancy.host_for(tenancy.DEMO)
-        demo = {"url": f"{request.scheme}://{host}/login/", "host": host, "user": DEMO_USER, "password": DEMO_PASSWORD}
     return render(request, "site/index.html", {
-        "demo": demo,
+        **_billing_ctx(),
         "features": FEATURES, "lessons": LESSONS, "faq": FAQ, "contact": contact, "steps": STEPS, "tour": TOUR,
         "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email")),
         "app_url": settings.APP_URL,
@@ -132,13 +140,73 @@ def shop_login(request):
         if target:
             remembered = {"slug": saved, "name": _shop_name(saved), "url": target,
                           "host": target.split("://", 1)[-1].split("/", 1)[0]}
-    demo = None
-    if tenancy.exists(tenancy.DEMO) and settings.TENANT_DOMAIN:
-        demo = {"url": f"{request.scheme}://{tenancy.host_for(tenancy.DEMO)}/login/", "user": DEMO_USER, "password": DEMO_PASSWORD}
     return render(request, "site/login.html", {
-        "value": value, "error": error, "remembered": remembered, "demo": demo,
+        "value": value, "error": error, "remembered": remembered, **_billing_ctx(),
         "domain": settings.TENANT_DOMAIN, "contact": _contact(),
     })
+
+
+def pricing(request):
+    from .models import Plan
+
+    plans = list(Plan.objects.filter(is_active=True)) if tenancy.current() == tenancy.PLATFORM else []
+    return render(request, "site/pricing.html", {
+        **_billing_ctx(), "plans": plans, "contact": _contact(), "faq": PRICING_FAQ,
+        "canonical": request.build_absolute_uri("/pricing/"),
+    })
+
+
+def register(request):
+    from django.core.management.base import CommandError
+
+    from . import signup
+
+    if not signup.signup_open():
+        return render(request, "site/register.html", {"closed": True, "contact": _contact(), **_billing_ctx()}, status=200)
+    ip = signup.form_ip(request)
+    form = signup.SignupForm(request.POST or None, ip=ip)
+    if request.method == "POST" and form.is_valid():
+        try:
+            slug, token = signup.create_shop(form)
+        except (CommandError, Exception) as exc:  # noqa: BLE001 - نیمه‌کاره نماند
+            import logging
+            import shutil
+
+            logging.getLogger("crm.signup").exception("ثبت‌نام %s نشد", form.cleaned_data.get("slug"))
+            slug = form.cleaned_data.get("slug", "")
+            if slug and tenancy.valid_slug(slug) and not _has_account(slug):
+                shutil.rmtree(tenancy.db_path(slug).parent, ignore_errors=True)
+                shutil.rmtree(tenancy.media_root(slug), ignore_errors=True)
+            form.add_error(None, "ساخت تعمیرگاه نشد. چند دقیقه بعد دوباره امتحان کنید." if not isinstance(exc, CommandError)
+                           else "این آدرس همین حالا گرفته شد؛ یکی دیگر انتخاب کنید.")
+        else:
+            from . import activity
+
+            activity.record(request, activity.SETTINGS,
+                            f"ثبت‌نام تعمیرگاه تازه: «{form.cleaned_data['shop_name']}» ({tenancy.host_for(slug)})")
+            return redirect(f"{request.scheme}://{tenancy.host_for(slug)}/welcome/{token}/")
+    return render(request, "site/register.html", {
+        "form": form, "domain": settings.TENANT_DOMAIN, "contact": _contact(), **_billing_ctx(),
+    })
+
+
+def _has_account(slug):
+    from .models import ShopAccount
+
+    return ShopAccount.objects.filter(slug=slug).exists()
+
+
+def register_check(request):
+    """بررسی زنده آدرس در فرم ثبت‌نام."""
+    from django.http import JsonResponse
+
+    from . import signup
+
+    if not signup.signup_open():
+        return JsonResponse({"ok": False, "error": "ثبت‌نام بسته است."})
+    slug = (request.GET.get("slug") or "").strip().lower()[:40]
+    problem = signup.slug_problem(slug)
+    return JsonResponse({"ok": not problem, "error": problem, "host": tenancy.host_for(slug) if not problem else ""})
 
 
 def to_app(request):

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_extra, views_money, views_settings
+from . import views, views_account, views_extra, views_money, views_settings
 
 app_name = "crm"
 
@@ -26,6 +26,8 @@ urlpatterns = [
     path("jobs/<int:pk>/warranty/", views.job_warranty, name="job_warranty"),
     path("recos/<int:pk>/", views_extra.reco_update, name="reco_update"),
     # صفحه عمومی مشتری
+    path("account/", views_account.account, name="account"),
+    path("welcome/<str:token>/", views_account.welcome, name="welcome"),
     path("j/<str:token>/", views.public_job, name="public_job"),
     path("j/<str:token>/approve/", views.public_job_approve, name="public_job_approve"),
     # مشتری و نوبت

@@ -84,6 +84,13 @@
     </header>
 
     <main class="container">
+      {% if subscription and subscription.status != "ok" %}
+        <div class="sub-banner {% if subscription.status == 'warn' %}warn{% else %}over{% endif %}">
+          {% icon "clock" %}
+          <span class="grow">{% if subscription.status == "warn" %}{% if subscription.days_left == 0 %}اشتراک پیستون امروز تمام می‌شود.{% else %}اشتراک پیستون {{ subscription.days_left|fa }} روز دیگر تمام می‌شود ({{ subscription.until|jdate }}).{% endif %}{% elif subscription.status == "grace" %}اشتراک پیستون تمام شده. تا {{ subscription.grace_until|jdate }} مهلت دارید؛ بعد از آن فقط صفحه تمدید باز است. اطلاعات‌تان سر جایش است.{% else %}اشتراک پیستون تمام شده.{% endif %}</span>
+          <a class="btn sm {% if subscription.status == 'warn' %}secondary{% else %}primary{% endif %}" href="{% url 'crm:account' %}">{% if user.is_staff %}تمدید{% else %}جزئیات{% endif %}</a>
+        </div>
+      {% endif %}
       {% if messages %}
         <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" or m.tags == "warning" %}{% icon "alert" %}{% else %}{% icon "check-circle" %}{% endif %}<span>{{ m }}</span></li>{% endfor %}</ul>
       {% endif %}

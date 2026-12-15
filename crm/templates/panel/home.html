@@ -9,7 +9,7 @@
   <div class="tile"><div class="label">تعمیرگاه فعال</div><div class="value">{{ totals.active|fa }} <small>از {{ totals.shops|fa }}</small></div></div>
   <div class="tile"><div class="label">مشتری‌ها (همه تعمیرگاه‌ها)</div><div class="value">{{ totals.customers|fa }}</div></div>
   <div class="tile"><div class="label">کار در ۳۰ روز اخیر</div><div class="value">{{ totals.jobs_month|fa }}</div></div>
-  <div class="tile"><div class="label">نسخه نصب‌شده</div><div class="value ltr" style="font-size:1.1rem">{{ version|default:"—" }}</div></div>
+  <a class="tile" href="/panel/renewals/"><div class="label">تمدید منتظر تأیید</div><div class="value">{{ pending_count|default:0|fa }}</div><div class="hint">ثبت‌نام ۷ روز اخیر: {{ signups_week|fa }} · نسخه <span class="ltr">{{ version|default:"—" }}</span></div></a>
 </div>
 {% if not wildcard %}
 <p class="note warn" style="margin-bottom:1rem">گواهی همه زیرآدرس‌ها (deploy/https-arvan.sh) هنوز نصب نیست؛ تعمیرگاه تازه بعد از ساخت، با یک بار اجرای نصب روی سرور فعال می‌شود.</p>
@@ -17,11 +17,12 @@
 <div class="card">
   <div class="table-wrap">
     <table class="data">
-      <thead><tr><th>تعمیرگاه</th><th class="num">مشتری</th><th class="num">کار ۳۰ روز</th><th>آخرین کار</th><th>آخرین ورود</th><th class="num">حجم</th><th>وضعیت</th></tr></thead>
+      <thead><tr><th>تعمیرگاه</th><th>اشتراک</th><th class="num">مشتری</th><th class="num">کار ۳۰ روز</th><th>آخرین کار</th><th>آخرین ورود</th><th class="num">حجم</th><th>وضعیت</th></tr></thead>
       <tbody>
       {% for s in shops %}
         <tr>
-          <td><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a></td>
+          <td><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a>{% if s.account.phone %}<div class="muted small ltr" style="text-align:right">{{ s.account.phone|fa }}</div>{% endif %}</td>
+          <td>{% include "panel/_sub_pill.html" with sub=s.sub %}</td>
           {% if s.error %}
             <td colspan="5" class="muted">خطا در خواندن دیتابیس: {{ s.error }}</td>
           {% else %}
