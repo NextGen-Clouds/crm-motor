@@ -796,3 +796,9 @@ details.fold > summary::-webkit-details-marker { display: none; }
 .plan-row:last-of-type { border-bottom: 0; }
 .plan-row.off input { opacity: .55; }
 @media (max-width: 760px) { .plan-row { grid-template-columns: 1fr 1fr; } }
+
+/* پنل پیستون: الگوهای پیامک */
+.sms-patterns { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.sms-pattern { border: 1px solid var(--line); border-radius: 14px; padding: .8rem; display: flex; flex-direction: column; gap: .5rem; }
+.pattern-text { margin: 0; white-space: pre-wrap; font: inherit; font-size: .9rem; background: var(--bg, #f8fafc); border-radius: 10px; padding: .6rem .7rem; line-height: 1.9; }
+.sms-state { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }

@@ -281,6 +281,13 @@ html:not(.js) .panel + .panel { margin-top: 3rem; }
 .included li { display: flex; align-items: center; gap: .45rem; color: var(--ink-2); }
 .included .i { color: var(--green); }
 .muted-note { color: var(--muted); font-size: .88rem; margin-top: .9rem; }
+.sms-packs { max-width: 1000px; margin: 1.2rem auto 0; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem; background: #fff; }
+.sms-packs .muted-note { margin-top: .3rem; }
+.sms-packs ul { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.sms-packs li { border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .15rem; }
+.sms-packs li b { font-size: 1.3rem; }
+.sms-packs li span { color: var(--ink-2); font-weight: 700; }
+.sms-packs li small { color: var(--muted); }
 .form-section { padding-top: 2.4rem; }
 .form-card { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 1.6rem; box-shadow: var(--shadow); max-width: 620px; margin: 0 auto; }
 .fgrid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-bottom: 1.3rem; }

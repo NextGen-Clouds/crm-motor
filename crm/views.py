@@ -267,7 +267,7 @@ def reminder_mark_sent(request, pk):
 @require_POST
 def reminders_send_all(request):
     if not sms.auto_send_enabled():
-        messages.error(request, "پنل پیامک تنظیم نشده است. از دکمه «پیامک از گوشی» استفاده کنید.")
+        messages.error(request, "ارسال خودکار پیامک فعال نیست (یا اعتبار پیامک تمام شده). از دکمه «پیامک از گوشی» استفاده کنید.")
         return redirect("crm:due_list")
     services.prepare_reminders()
     sent, failed = services.send_pending_via_panel()
@@ -364,6 +364,7 @@ def job_new(request):
                     amount=deposit.amount, url=url, visit=visit,
                 )
             messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.no}" + ("؛ بیعانه ثبت شد." if deposit else ""))
+            _auto_job_sms(request, visit, "intake")
             if request.POST.get("then") == "print":
                 return redirect("crm:job_receipt", pk=visit.pk)
             return redirect("crm:job_detail", pk=visit.pk)
@@ -422,7 +423,7 @@ def job_detail(request, pk):
             "open_recos": Recommendation.objects.filter(
                 motorcycle=visit.motorcycle, status=Recommendation.STATUS_OPEN
             ).exclude(visit=visit),
-            "auto_send": sms.auto_send_enabled(),
+            "auto_send": sms.can_send("ready"),
             "warranty": visit.warranty_info(shop),
             "in_warranty": visit.in_warranty(shop=shop),
             "warranty_source": visit.warranty_source(shop) if visit.is_open and not visit.warranty_of_id else None,
@@ -450,22 +451,25 @@ def job_status(request, pk):
                 sensitive=status == Visit.STATUS_CANCELLED or previous == Visit.STATUS_DELIVERED,
             )
         if status == Visit.STATUS_READY and previous != status:
-            _auto_ready_sms(request, visit)
+            _auto_job_sms(request, visit, "ready")
     return redirect("crm:job_detail", pk=pk)
 
 
-def _auto_ready_sms(request, visit):
-    """اگر پنل پیامک تنظیم شده، پیامک «آماده تحویل» خودکار می‌رود."""
+def _auto_job_sms(request, visit, kind):
+    """اگر پنل پیامک تنظیم شده، پیامک «پذیرش» یا «آماده تحویل» خودکار می‌رود."""
     shop = ShopSettings.load()
     customer = visit.customer
-    if not (sms.auto_send_enabled() and shop.auto_status_sms and customer.sms_consent):
+    wanted = shop.auto_intake_sms if kind == "intake" else shop.auto_status_sms
+    if not (wanted and customer.sms_consent and customer.phone and sms.can_send(kind)):
         return
-    text = services.job_message(visit, "ready", _public_link(request, visit), shop)
-    ok, error = sms.send_sms(customer.phone, text)
+    link = _public_link(request, visit)
+    text = services.job_message(visit, kind, link, shop)
+    ok, error = sms.send(customer.phone, text, kind, services.job_sms_args(visit, kind, link, shop))
+    label = sms.PATTERNS[kind][0]
     if ok:
-        messages.info(request, "پیامک «آماده تحویل» برای مشتری فرستاده شد.")
+        messages.info(request, f"پیامک «{label}» برای مشتری فرستاده شد.")
     else:
-        messages.warning(request, f"پیامک خودکار نرفت: {error}")
+        messages.warning(request, f"پیامک «{label}» نرفت: {error}")
 
 
 @login_required

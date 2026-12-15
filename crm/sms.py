@@ -1,42 +1,272 @@
 """
-ارسال پیامک. با تنظیم SMS_BACKEND انتخاب می‌شود:
-  console   → پیامک واقعی نمی‌فرستد (پیش‌فرض؛ برای تست و برای ارسال دستی از گوشی)
-  kavenegar → ارسال واقعی با API کاوه‌نگار
-افزودن سرویس دیگر (ملی‌پیامک، sms.ir، ...) یعنی نوشتن یک تابع شبیه _send_kavenegar.
+ارسال پیامک.
+
+پنل پیامک پیستون (فراپیامک): یک حساب فراپیامک که در پنل پیستون (pistonlabs.ir/panel/sms/) تنظیم می‌شود
+و همه تعمیرگاه‌ها با آن پیامک می‌فرستند. رمزش فقط روی سرور است (SITE_CONFIG_FILE)، نه در گیت.
+
+- هر تعمیرگاه «اعتبار پیامک» خودش را دارد (ShopAccount.sms_credit در دیتابیس پلتفرم) و هر پیامک
+  به اندازه تعداد بخش‌هایش از آن کم می‌شود. اگر ارسال نشد، اعتبار برمی‌گردد.
+  تعمیرگاه اصلی (کویر) محدودیت اعتبار ندارد. دمو هیچ‌وقت پیامک واقعی نمی‌فرستد.
+- اگر برای آن نوع پیامک «کد الگو» تنظیم شده → ارسال با الگو از خط خدماتی (به شماره‌هایی که
+  پیامک تبلیغاتی را بسته‌اند هم می‌رسد). متن الگوها پایین همین فایل است (PATTERNS) و ترتیب {0}، {1}، ...
+  باید با الگوی ثبت‌شده در فراپیامک یکی باشد.
+- وگرنه اگر شماره خط تنظیم شده → متن خود تعمیرگاه از آن خط.
+
+اگر پنل پیستون خاموش باشد، تعمیرگاه اصلی همان تنظیم قدیمی SMS_BACKEND (console / kavenegar) را دارد.
 """
 import json
 import logging
+import math
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from django.conf import settings
+from django.db.models import F
+
+from . import sitecfg, tenancy
 
 logger = logging.getLogger("crm.sms")
 
+FARA_API = "https://rest.payamak-panel.com/api/SendSMS/"
 
-def _backend():
-    # فعلاً فقط تعمیرگاه اصلی با پنل پیامک سرور پیامک واقعی می‌فرستد؛ تعمیرگاه‌های دیگر و دمو
-    # پیامک را از گوشی خودشان می‌فرستند (تا هزینه پیامک کسی پای دیگری نوشته نشود).
-    from .tenancy import current
+# نوع پیامک → (نام، متن الگو). متغیرها همان ترتیبی است که services.*_sms_args می‌سازد.
+PATTERNS = {
+    "intake": ("پذیرش موتور", "سلام {0}\nموتور {1} در {2} پذیرش شد.\nشماره کار: {3}\nپیگیری: {4}"),
+    "estimate": ("برآورد هزینه", "سلام {0}\nبرآورد هزینه تعمیر {1}: {2} تومان\nدیدن و تأیید: {3}\n{4}"),
+    "ready": ("آماده تحویل", "سلام {0}\n{1} شما آماده تحویل است.\nمبلغ قابل پرداخت: {2} تومان\nفاکتور: {3}\n{4}"),
+    "reminder": ("یادآوری سرویس", "سلام {0}\nوقت {1} برای {2} رسیده.\nکد شما: {3}\n{4}"),
+    "debt": ("یادآوری بدهی", "سلام {0}\nمانده حساب شما در {1}: {2} تومان\n{3}"),
+    "appointment": ("نوبت", "سلام {0}\nنوبت شما در {1}: {2} ساعت {3}\n{4}"),
+    "recommendation": ("پیشنهاد تعمیر", "سلام {0}\nدفعه قبل پیشنهاد کردیم «{1}» برای {2} انجام شود.\nبرای نوبت: {3}"),
+    "otp": ("کد تأیید", "پیستون\nکد تأیید شما: {0}"),
+}
 
-    return "console" if current() else settings.SMS_BACKEND
+# کدهای شناخته‌شده پاسخ فراپیامک؛ بقیه با همان متن خود فراپیامک نشان داده می‌شوند
+FARA_ERRORS = {
+    "0": "نام کاربری یا رمز پنل پیامک اشتباه است",
+    "2": "اعتبار حساب فراپیامک کافی نیست",
+    "35": "شماره گیرنده در فهرست سیاه مخابرات است",
+}
+
+NO_CREDIT = "اعتبار پیامک تعمیرگاه تمام شده است. از صفحه «اشتراک پیستون» اعتبار بخرید."
 
 
-def auto_send_enabled():
-    return _backend() != "console"
+# ---------- شمردن بخش‌های پیامک ----------
+
+def parts(text):
+    """تعداد بخش‌های پیامک فارسی: تا ۷۰ نویسه یک پیامک، بیشتر از آن هر ۶۷ نویسه یک بخش."""
+    n = len(text or "")
+    return 1 if n <= 70 else math.ceil(n / 67)
+
+
+def _arg(value):
+    # «؛» جداکننده متغیرهاست؛ خط تازه هم در متغیر الگو مجاز نیست
+    text = " ".join(str(value if value is not None else "").replace(";", "،").split())
+    return text[:100] or "-"
+
+
+def render_pattern(kind, args):
+    text = PATTERNS[kind][1]
+    for i, value in enumerate(args):
+        text = text.replace("{%d}" % i, value)
+    return text
+
+
+# ---------- این تعمیرگاه با چه چیزی پیامک می‌فرستد؟ ----------
+
+def _panel(cfg=None):
+    cfg = cfg if cfg is not None else sitecfg.sms()
+    if cfg["enabled"] and cfg["username"] and cfg["password"] and (cfg["sender"] or cfg["bodies"]):
+        return cfg
+    return None
+
+
+def mode():
+    """'panel' (فراپیامک پیستون)، 'kavenegar' (تنظیم قدیمی تعمیرگاه اصلی) یا 'console' (ارسال از گوشی)."""
+    slug = tenancy.current()
+    if slug in (tenancy.DEMO, tenancy.PLATFORM):
+        return "console"
+    if _panel():
+        return "panel"
+    if slug is None:
+        return settings.SMS_BACKEND
+    return "console"
+
+
+def credit():
+    """اعتبار پیامک این تعمیرگاه. None یعنی بی‌محدودیت (تعمیرگاه اصلی)."""
+    slug = tenancy.current()
+    if slug is None:
+        return None
+    if slug in (tenancy.DEMO, tenancy.PLATFORM) or not tenancy.platform_ready():
+        return 0
+    from .models import ShopAccount
+
+    with tenancy.using(tenancy.PLATFORM):
+        return ShopAccount.objects.filter(slug=slug).values_list("sms_credit", flat=True).first() or 0
+
+
+def can_send(kind=None):
+    """آیا پیامک (از این نوع) خودکار از سرور می‌رود؟ نه یعنی از گوشی خود تعمیرگاه فرستاده شود."""
+    m = mode()
+    if m == "console":
+        return False
+    if m != "panel":
+        return True
+    cfg = _panel()
+    if kind and not (cfg["sender"] or cfg["bodies"].get(kind)):
+        return False
+    left = credit()
+    return left is None or left > 0
+
+
+def auto_send_enabled(kind="reminder"):
+    return can_send(kind)
+
+
+def status():
+    """برای نشان دادن در تنظیمات تعمیرگاه."""
+    m = mode()
+    cfg = _panel() if m == "panel" else None
+    return {
+        "mode": m,
+        "credit": credit() if m == "panel" else None,
+        "unlimited": tenancy.current() is None,
+        "pattern_labels": [f"«{PATTERNS[k][0]}»" for k in ("intake", "ready", "reminder")
+                           if cfg and cfg["bodies"].get(k)],
+        "free_text": bool(cfg and cfg["sender"]),
+    }
+
+
+# ---------- اعتبار هر تعمیرگاه (دیتابیس پلتفرم) ----------
+
+def _charge(slug, count):
+    from .models import ShopAccount
+
+    with tenancy.using(tenancy.PLATFORM):
+        return ShopAccount.objects.filter(slug=slug, sms_credit__gte=count).update(
+            sms_credit=F("sms_credit") - count) == 1
+
+
+def _refund(slug, count):
+    from .models import ShopAccount
+
+    with tenancy.using(tenancy.PLATFORM):
+        ShopAccount.objects.filter(slug=slug).update(sms_credit=F("sms_credit") + count)
+
+
+# ---------- ارسال ----------
+
+def send(phone, text, kind=None, args=None):
+    """
+    (موفق؟, پیام خطا) برمی‌گرداند.
+    text = متن خود تعمیرگاه (برای خط اختصاصی یا ارسال از گوشی)؛ args = متغیرهای الگوی همان نوع.
+    """
+    m = mode()
+    if m == "console":
+        logger.info("SMS (console) to %s:\n%s", phone, text)
+        return True, ""
+    if m == "kavenegar":
+        return _send_kavenegar(phone, text)
+    if m != "panel":
+        return False, f"unknown SMS_BACKEND: {m}"
+    cfg = _panel()
+    body = cfg["bodies"].get(kind) if kind in PATTERNS and args is not None else None
+    if body:
+        values = [_arg(a) for a in args]
+        shown = render_pattern(kind, values)
+    elif cfg["sender"]:
+        shown = text
+    else:
+        return False, "برای این نوع پیامک کد الگو تنظیم نشده است."
+    cost = parts(shown)
+    slug = tenancy.current()
+    if slug is not None and not _charge(slug, cost):
+        return False, NO_CREDIT
+    if body:
+        ok, error = _fara_send(cfg, "BaseServiceNumber", {"text": ";".join(values), "to": phone, "bodyId": int(body)})
+    else:
+        ok, error = _fara_send(cfg, "SendSMS", {"to": phone, "from": cfg["sender"], "text": text, "isFlash": False})
+    if not ok and slug is not None:
+        _refund(slug, cost)
+    if not ok:
+        logger.warning("SMS to %s failed (%s): %s", phone, kind or "text", error)
+    return ok, error
 
 
 def send_sms(phone, text):
-    """(موفق؟, پیام خطا) برمی‌گرداند."""
-    backend = _backend()
-    if backend == "console":
-        logger.info("SMS (console) to %s:\n%s", phone, text)
-        return True, ""
-    if backend == "kavenegar":
-        return _send_kavenegar(phone, text)
-    return False, f"unknown SMS_BACKEND: {backend}"
+    """سازگاری با کد قدیمی: متن آزاد."""
+    return send(phone, text)
 
+
+def send_test(phone, kind=None):
+    """پیامک آزمایشی از پنل پیستون (از اعتبار هیچ تعمیرگاهی کم نمی‌شود)."""
+    cfg = _panel()
+    if cfg is None:
+        return False, "پنل پیامک روشن نیست یا تنظیماتش کامل نیست."
+    if kind and cfg["bodies"].get(kind):
+        count = PATTERNS[kind][1].count("{")
+        values = ["پیستون"] * count if kind != "otp" else ["12345"]
+        return _fara_send(cfg, "BaseServiceNumber", {"text": ";".join(values), "to": phone, "bodyId": int(cfg["bodies"][kind])})
+    if not cfg["sender"]:
+        return False, "شماره خط تنظیم نشده؛ یک نوع الگو را برای آزمایش انتخاب کنید."
+    return _fara_send(cfg, "SendSMS", {"to": phone, "from": cfg["sender"], "text": "پیامک آزمایشی پیستون", "isFlash": False})
+
+
+# ---------- فراپیامک ----------
+
+def _fara_post(cfg, method, payload):
+    """(پاسخ, خطا). پاسخ فراپیامک: {"Value": ..., "RetStatus": ..., "StrRetStatus": ...}"""
+    data = json.dumps({"username": cfg["username"], "password": cfg["password"], **payload}).encode()
+    req = urllib.request.Request(FARA_API + method, data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # داخل درخواست کاربر است؛ زیاد منتظر نماند
+            body = json.loads(resp.read().decode() or "{}")
+    except urllib.error.HTTPError as exc:
+        return None, f"سرور پیامک خطا داد ({exc.code})"
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return None, f"به سرور پیامک وصل نشد: {str(exc)[:150]}"
+    except ValueError:
+        return None, "پاسخ سرور پیامک قابل خواندن نبود"
+    return (body if isinstance(body, dict) else {"Value": body}), ""
+
+
+def _fara_error(body):
+    value = str(body.get("Value", "")).strip()
+    raw = str(body.get("StrRetStatus") or "").strip()
+    text = FARA_ERRORS.get(value) or (raw if raw.lower() not in ("", "ok") else "ارسال نشد")
+    return f"{text} (کد {value or body.get('RetStatus')})"[:250]
+
+
+def _fara_send(cfg, method, payload):
+    body, error = _fara_post(cfg, method, payload)
+    if body is None:
+        return False, error
+    value = str(body.get("Value", "")).strip()
+    # موفق: RetStatus=1 و Value شناسه پیامک (عدد بلند). عددهای کوتاه یا منفی کد خطا هستند.
+    if str(body.get("RetStatus")) == "1" and value.isdigit() and len(value) >= 5:
+        return True, ""
+    return False, _fara_error(body)
+
+
+def fara_credit(cfg=None):
+    """اعتبار حساب فراپیامک (برای پنل پیستون). (عدد یا None, خطا)"""
+    cfg = cfg or sitecfg.sms()
+    if not (cfg["username"] and cfg["password"]):
+        return None, ""
+    body, error = _fara_post(cfg, "GetCredit", {})
+    if body is None:
+        return None, error
+    if str(body.get("RetStatus")) != "1":
+        return None, _fara_error(body)
+    try:
+        return float(body.get("Value")), ""
+    except (TypeError, ValueError):
+        return None, _fara_error(body)
+
+
+# ---------- کاوه‌نگار (تنظیم قدیمی تعمیرگاه اصلی) ----------
 
 def _send_kavenegar(phone, text):
     key = settings.KAVENEGAR_API_KEY

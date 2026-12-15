@@ -23,6 +23,8 @@ urlpatterns = [
     path("panel/renewals/", views_panel.renewals, name="panel_renewals"),
     path("panel/renewals/<int:pk>/", views_panel.renewal_decide, name="panel_renewal_decide"),
     path("panel/plans/", views_panel.plans, name="panel_plans"),
+    path("panel/sms/", views_panel.sms_settings, name="panel_sms"),
+    path("panel/shops/<str:key>/sms/", views_panel.shop_sms, name="panel_shop_sms"),
     # هر آدرس دیگری (مثل لینک مشتری در پیامک‌های قدیمی) مال تعمیرگاه اصلی است
     re_path(r"^.+$", views_site.to_app),
 ]

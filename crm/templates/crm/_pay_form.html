@@ -1,0 +1,32 @@
+{% load crm_tags %}<form method="post" class="form-grid">{% csrf_token %}
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <div class="plan-grid">
+    {% for p in items %}<label class="plan-card"><input type="radio" name="plan" value="{{ p.pk }}" {% if f.data.plan == p.pk|stringformat:"s" or not f and forloop.first %}checked{% endif %}>
+      <div class="p-name">{{ p.name }}</div>
+      <div class="p-price">{{ p.price|money }} <small class="muted">تومان</small></div>
+      <div class="p-sub">{% if kind == "sms" %}{{ p.sms_count|fa }} پیامک{% else %}{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی {{ p.per_month|money }}{% endif %}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</div>
+    </label>{% endfor %}
+  </div>
+  {% if f.errors.plan %}<div class="errors">{{ f.errors.plan }}</div>{% endif %}
+  {% if billing.card_number %}
+  <div class="pay-to">
+    <div class="small" style="color:#94a3b8">مبلغ {% if kind == "sms" %}بسته{% else %}پلن{% endif %} را کارت‌به‌کارت کنید به{% if billing.bank_name %} (بانک {{ billing.bank_name }}){% endif %}:</div>
+    <div class="no">{{ billing.card_number|fa }}</div>
+    {% if billing.card_owner %}<div class="small">به نام {{ billing.card_owner }}</div>{% endif %}
+  </div>
+  {% else %}
+  <p class="note warn">شماره کارت برای واریز هنوز اعلام نشده؛ با پشتیبانی پیستون تماس بگیرید.</p>
+  {% endif %}
+  <div class="form-grid two">
+    <div class="field {% if f.errors.ref_code %}has-error{% endif %}"><label for="ref_code_{{ kind }}">کد پیگیری واریز</label>
+      <input type="text" id="ref_code_{{ kind }}" name="ref_code" value="{{ f.data.ref_code|default:'' }}" class="ltr" inputmode="numeric" required>
+      {% if f.errors.ref_code %}<div class="errors">{{ f.errors.ref_code }}</div>{% endif %}</div>
+    <div class="field {% if f.errors.paid_on %}has-error{% endif %}"><label for="paid_on_{{ kind }}">تاریخ واریز</label>
+      <input type="text" id="paid_on_{{ kind }}" name="paid_on" value="{{ f.data.paid_on|default:'' }}" class="jdate" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۲۵" required>
+      {% if f.errors.paid_on %}<div class="errors">{{ f.errors.paid_on }}</div>{% endif %}</div>
+    <div class="field span-all"><label for="payer_{{ kind }}">نام واریزکننده یا ۴ رقم آخر کارت (اختیاری)</label>
+      <input type="text" id="payer_{{ kind }}" name="payer" value="{{ f.data.payer|default:'' }}"></div>
+  </div>
+  <button class="btn primary lg" type="submit">{% icon "check" %}{% if kind == "sms" %}ثبت درخواست خرید پیامک{% else %}ثبت درخواست تمدید{% endif %}</button>
+  <p class="muted small">{% if kind == "sms" %}بعد از بررسی واریز در پیستون، پیامک‌ها به اعتبار شما اضافه می‌شود.{% else %}بعد از بررسی واریز در پیستون، اشتراک از {% if state and state.days_left > 0 %}روز آخر اشتراک فعلی{% else %}امروز{% endif %} تمدید می‌شود.{% endif %}</p>
+</form>

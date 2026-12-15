@@ -46,8 +46,15 @@
         <li>{% icon "check" %}گارانتی و برگشتی</li>
         <li>{% icon "check" %}آدرس اختصاصی تعمیرگاه</li>
       </ul>
-      <p class="muted-note">اعتبار پیامک جدا از اشتراک است (به‌زودی از داخل برنامه).</p>
+      <p class="muted-note">اعتبار پیامک جدا از اشتراک است و از داخل برنامه خریده می‌شود.</p>
     </div>
+    {% if packs %}
+    <div class="sms-packs reveal">
+      <h3>بسته‌های پیامک</h3>
+      <p class="muted-note">پیامک پذیرش، آماده تحویل و یادآوری سرویس خودکار از طرف تعمیرگاه شما. هر پیامک تا ۷۰ حرف یکی حساب می‌شود.</p>
+      <ul>{% for p in packs %}<li><b>{{ p.sms_count|fa }}</b> پیامک<span>{{ p.price|money }} تومان</span>{% if p.note %}<small>{{ p.note }}</small>{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
   </div>
 </section>
 

@@ -116,13 +116,25 @@ def pending_groups():
     return list(seen.values())
 
 
+def reminder_sms_args(reminder, shop=None):
+    """متغیرهای الگوی «یادآوری سرویس»: نام، سرویس‌ها، موتور، کد، امضا."""
+    shop = shop or ShopSettings.load()
+    names = list(dict.fromkeys(
+        Reminder.objects.filter(motorcycle_id=reminder.motorcycle_id, code=reminder.code)
+        .values_list("visit_item__service_type__name", flat=True)
+    )) or [reminder.visit_item.service_type.name]
+    return [_first_name(reminder.customer), join_fa(names), reminder.motorcycle.title or "موتور شما",
+            reminder.code, sms_signature(shop)]
+
+
 def send_pending_via_panel():
     """ارسال خودکار با پنل پیامک. (ارسال‌شده, خطا) برمی‌گرداند."""
-    if not sms.auto_send_enabled():
+    if not sms.auto_send_enabled("reminder"):
         return 0, 0
+    shop = ShopSettings.load()
     sent = failed = 0
     for reminder in pending_groups():
-        ok, error = sms.send_sms(reminder.customer.phone, reminder.message)
+        ok, error = sms.send(reminder.customer.phone, reminder.message, "reminder", reminder_sms_args(reminder, shop))
         if ok:
             mark_group_sent(reminder, Reminder.CHANNEL_PANEL)
             sent += 1
@@ -240,9 +252,34 @@ def card_text(shop):
     return f"کارت: {shop.card_number}{owner}"
 
 
-def job_message(visit, kind, link, shop=None):
-    """kind: estimate | ready"""
+def _first_name(customer):
+    return customer.first_name or customer.full_name or "مشتری گرامی"
+
+
+def sms_signature(shop):
+    """امضای آخر پیامک‌های الگو: نام و تلفن تعمیرگاه."""
+    return " ".join(x for x in (shop.name, shop.phone) if x) or "-"
+
+
+def job_sms_args(visit, kind, link, shop=None):
+    """متغیرهای الگوی پیامک کار (به همان ترتیب sms.PATTERNS)."""
+    from .utils import to_fa_digits
+
     shop = shop or ShopSettings.load()
+    name, bike = _first_name(visit.customer), visit.motorcycle.title or "موتور"
+    if kind == "intake":
+        return [name, bike, shop.name or "تعمیرگاه", to_fa_digits(str(visit.no)), link]
+    if kind == "estimate":
+        return [name, bike, _money(visit.grand_total), link, sms_signature(shop)]
+    return [name, bike, _money(max(visit.balance, 0)), link, sms_signature(shop)]
+
+
+def job_message(visit, kind, link, shop=None):
+    """kind: intake | estimate | ready"""
+    shop = shop or ShopSettings.load()
+    if kind == "intake":
+        # پیامک پذیرش قالب جدا در تنظیمات ندارد؛ همان متن الگو
+        return sms.render_pattern("intake", job_sms_args(visit, kind, link, shop))
     customer = visit.customer
     template = shop.estimate_template if kind == "estimate" else shop.ready_template
     return template.format_map(

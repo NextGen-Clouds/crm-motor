@@ -185,9 +185,11 @@ class SmsTests(Fixtures):
     def test_send_pending_marks_status(self):
         self.make_visit(self.make_customer(), TODAY - days(30))
         services.prepare_reminders(TODAY)
-        with mock.patch("crm.sms.send_sms", return_value=(True, "")):
+        with mock.patch("crm.sms.send", return_value=(True, "")) as send:
             # pending_reminders() checks open items relative to real data only, not dates
             self.assertEqual(services.send_pending_via_panel(), (1, 0))
+        phone, text, kind, args = send.call_args.args
+        self.assertEqual((kind, len(args), args[0], args[3]), ("reminder", 5, "علی", Reminder.objects.get().code))
         self.assertEqual(Reminder.objects.get().status, Reminder.STATUS_SENT)
 
     def test_console_backend_never_auto_sends(self):

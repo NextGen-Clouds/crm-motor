@@ -12,7 +12,7 @@ from django.core.cache import cache
 from django.http import Http404
 from django.shortcuts import redirect, render
 
-from . import activity, sitecfg, subscription, tenancy
+from . import activity, sitecfg, sms, subscription, tenancy
 from .auth import remember_shop
 from .forms import JalaliDateField
 from .models import Plan, RenewalRequest, ShopAccount
@@ -76,32 +76,41 @@ def account(request):
         return render(request, "crm/account.html", {"no_account": True})
     with tenancy.using(tenancy.PLATFORM):
         acc = ShopAccount.objects.filter(slug=slug).first()
-        plans = list(Plan.objects.filter(is_active=True))
+        offers = list(Plan.objects.filter(is_active=True))
         renewals = list(acc.renewals.all()[:10]) if acc else []
     if acc is None:
         return render(request, "crm/account.html", {"no_account": True})
-    form = None
+    plans = [p for p in offers if p.kind == Plan.KIND_PLAN]
+    packs = [p for p in offers if p.kind == Plan.KIND_SMS]
+    pending = {k for k in (Plan.KIND_PLAN, Plan.KIND_SMS)
+               if any(r.status == RenewalRequest.PENDING and r.kind == k for r in renewals)}
+    form, form_kind = None, None
     if request.method == "POST":
         if not owner:
             raise Http404
-        form = RenewalForm(request.POST, plans)
-        if any(r.status == RenewalRequest.PENDING for r in renewals):
-            messages.info(request, "یک درخواست تمدید منتظر تأیید دارید؛ کمی صبر کنید.")
+        form_kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
+        form = RenewalForm(request.POST, packs if form_kind == Plan.KIND_SMS else plans)
+        if form_kind in pending:
+            messages.info(request, "یک درخواست دیگر منتظر تأیید دارید؛ کمی صبر کنید.")
             return redirect("crm:account")
         if form.is_valid():
-            d = form.cleaned
+            d, plan = form.cleaned, form.cleaned["plan"]
             with tenancy.using(tenancy.PLATFORM):
                 RenewalRequest.objects.create(
-                    account=ShopAccount.objects.get(pk=acc.pk), plan_name=d["plan"].name, months=d["plan"].months,
-                    amount=d["plan"].price, ref_code=d["ref_code"], payer=d["payer"], paid_on=d["paid_on"],
-                    requested_by=request.user.get_username(),
+                    account=ShopAccount.objects.get(pk=acc.pk), kind=plan.kind, plan_name=plan.name,
+                    months=plan.months, sms_count=plan.sms_count, amount=plan.price, ref_code=d["ref_code"],
+                    payer=d["payer"], paid_on=d["paid_on"], requested_by=request.user.get_username(),
                 )
-            activity.record(request, activity.SETTINGS, f"درخواست تمدید اشتراک پیستون: {d['plan'].name}",
-                            amount=d["plan"].price)
-            messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
+            if plan.kind == Plan.KIND_SMS:
+                activity.record(request, activity.SETTINGS, f"درخواست خرید پیامک پیستون: {plan.name}", amount=plan.price)
+                messages.success(request, "درخواست خرید پیامک ثبت شد. بعد از تأیید واریز، اعتبار خودکار اضافه می‌شود.")
+            else:
+                activity.record(request, activity.SETTINGS, f"درخواست تمدید اشتراک پیستون: {plan.name}", amount=plan.price)
+                messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
             return redirect("crm:account")
     return render(request, "crm/account.html", {
-        "acc": acc, "state": state, "plans": plans, "renewals": renewals, "owner": owner, "form": form,
-        "billing": sitecfg.billing(), "pending": any(r.status == RenewalRequest.PENDING for r in renewals),
-        "grace_days": subscription.GRACE_DAYS,
+        "acc": acc, "state": state, "plans": plans, "packs": packs, "renewals": renewals, "owner": owner,
+        "form": form, "form_kind": form_kind, "billing": sitecfg.billing(),
+        "pending": Plan.KIND_PLAN in pending, "pending_sms": Plan.KIND_SMS in pending,
+        "grace_days": subscription.GRACE_DAYS, "sms_mode": sms.mode(),
     })

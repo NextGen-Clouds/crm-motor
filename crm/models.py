@@ -91,6 +91,10 @@ class ShopSettings(models.Model):
         "پیامک خودکار «آماده تحویل»", default=True,
         help_text="اگر پنل پیامک تنظیم شده باشد، با زدن وضعیت «آماده تحویل» پیامک خودکار می‌رود.",
     )
+    auto_intake_sms = models.BooleanField(
+        "پیامک خودکار «پذیرش موتور»", default=True,
+        help_text="اگر پنل پیامک تنظیم شده باشد، بعد از پذیرش، شماره کار و لینک پیگیری برای مشتری می‌رود.",
+    )
     receipt_note = models.TextField(
         "متن پایین رسید پذیرش", blank=True,
         default="لطفاً این رسید را تا زمان تحویل موتور نگه دارید.\n"
@@ -1354,10 +1358,15 @@ def _delete_record_photo(sender, instance, **kwargs):
 # پلتفرم پیستون: این جدول‌ها فقط در دیتابیس پلتفرم (tenancy.PLATFORM) پر می‌شوند
 
 class Plan(models.Model):
-    """پلن اشتراک که روی صفحه تعرفه و صفحه تمدید هر تعمیرگاه دیده می‌شود (از پنل پیستون)."""
+    """پلن اشتراک یا بسته پیامک؛ روی صفحه تعرفه و صفحه اشتراک هر تعمیرگاه دیده می‌شود (از پنل پیستون)."""
 
+    KIND_PLAN, KIND_SMS = "plan", "sms"
+    KIND_CHOICES = [(KIND_PLAN, "اشتراک"), (KIND_SMS, "بسته پیامک")]
+
+    kind = models.CharField("نوع", max_length=4, choices=KIND_CHOICES, default=KIND_PLAN)
     name = models.CharField("نام", max_length=60)
     months = models.PositiveSmallIntegerField("مدت (ماه)", default=1)
+    sms_count = models.PositiveIntegerField("تعداد پیامک", default=0)
     price = models.PositiveBigIntegerField("قیمت (تومان)")
     note = models.CharField("توضیح کوتاه", max_length=120, blank=True)
     is_active = models.BooleanField("فعال", default=True)
@@ -1388,6 +1397,7 @@ class ShopAccount(models.Model):
     phone = models.CharField("موبایل", max_length=11, blank=True, db_index=True)
     city = models.CharField("شهر", max_length=60, blank=True)
     paid_until = models.DateField("اشتراک تا", null=True, blank=True)
+    sms_credit = models.PositiveIntegerField("اعتبار پیامک (تعداد)", default=0)
     source = models.CharField("از کجا", max_length=10, default=SOURCE_SIGNUP)
     signup_ip = models.CharField("آی‌پی ثبت‌نام", max_length=45, blank=True)
     created_at = models.DateTimeField("ثبت", auto_now_add=True)
@@ -1408,8 +1418,10 @@ class RenewalRequest(models.Model):
     STATUS_CHOICES = [(PENDING, "منتظر تأیید"), (APPROVED, "تأیید شد"), (REJECTED, "رد شد")]
 
     account = models.ForeignKey(ShopAccount, on_delete=models.CASCADE, related_name="renewals", verbose_name="تعمیرگاه")
+    kind = models.CharField("نوع", max_length=4, choices=Plan.KIND_CHOICES, default=Plan.KIND_PLAN)
     plan_name = models.CharField("پلن", max_length=60)
-    months = models.PositiveSmallIntegerField("مدت (ماه)")
+    months = models.PositiveSmallIntegerField("مدت (ماه)", default=0)
+    sms_count = models.PositiveIntegerField("تعداد پیامک", default=0)
     amount = models.PositiveBigIntegerField("مبلغ (تومان)")
     ref_code = models.CharField("کد پیگیری واریز", max_length=40)
     payer = models.CharField("نام واریزکننده / ۴ رقم آخر کارت", max_length=60, blank=True)

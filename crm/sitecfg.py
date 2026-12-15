@@ -114,3 +114,49 @@ def save_billing(values):
     data = _load()
     data["billing"] = {k: values.get(k, BILLING_DEFAULTS[k]) for k in BILLING_DEFAULTS}
     _write(data)
+
+
+# ---------- پنل پیامک (فراپیامک) برای همه تعمیرگاه‌ها ----------
+
+SMS_DEFAULTS = {"enabled": False, "username": "", "password": "", "sender": "", "bodies": {}}
+
+
+def sms():
+    """تنظیمات پنل پیامک پیستون. رمز فقط روی سرور است و در پنل نشان داده نمی‌شود."""
+    saved = _load().get("sms") or {}
+    out = dict(SMS_DEFAULTS)
+    out.update({k: saved[k] for k in SMS_DEFAULTS if k in saved})
+    out["bodies"] = {k: str(v) for k, v in (out.get("bodies") or {}).items() if str(v).isdigit()}
+    out["enabled"] = bool(out["enabled"])
+    return out
+
+
+def clean_sms(data, kinds, current=None):
+    """فرم پنل → تنظیمات. رمز خالی یعنی همان رمز قبلی بماند."""
+    current = current or sms()
+    out, errors = {}, {}
+    out["enabled"] = data.get("enabled") in ("1", "on", "true", True)
+    out["username"] = (data.get("username") or "").strip()[:60]
+    password = (data.get("password") or "").strip()
+    out["password"] = password[:100] if password else current.get("password", "")
+    sender = re.sub(r"\D", "", (data.get("sender") or "").translate(PERSIAN_DIGITS))
+    if sender and not 4 <= len(sender) <= 20:
+        errors["sender"] = "شماره خط درست نیست."
+    out["sender"] = sender
+    bodies = {}
+    for kind in kinds:
+        value = re.sub(r"\D", "", (data.get(f"body_{kind}") or "").translate(PERSIAN_DIGITS))
+        if value:
+            bodies[kind] = value[:12]
+    out["bodies"] = bodies
+    if out["enabled"] and not (out["username"] and out["password"]):
+        errors["username"] = "برای روشن کردن، نام کاربری و رمز پنل پیامک لازم است."
+    if out["enabled"] and not (out["sender"] or bodies):
+        errors["sender"] = "شماره خط یا دست‌کم یک کد الگو لازم است."
+    return out, errors
+
+
+def save_sms(values):
+    data = _load()
+    data["sms"] = {k: values.get(k, SMS_DEFAULTS[k]) for k in SMS_DEFAULTS}
+    _write(data)

@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}{% load crm_tags %}
 {% block title %}تمدیدها{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{% icon "card" %}درخواست‌های تمدید</h1></div>
+<div class="page-head"><h1>{% icon "card" %}درخواست‌های تمدید و خرید پیامک</h1></div>
 <div class="card">
   <div class="card-head"><h3>منتظر تأیید</h3><span class="pill {% if pending %}c-amber{% endif %}">{{ pending|length|fa }}</span></div>
   {% if pending %}
@@ -11,11 +11,11 @@
     <li style="display:block;padding:.8rem 0;border-bottom:1px solid var(--line)">
       <div class="row" style="justify-content:space-between;gap:.5rem;flex-wrap:wrap">
         <div><a class="strong" href="/panel/shops/{{ r.account.slug }}/">{{ r.account.shop_name }}</a> <span class="muted small ltr">{{ r.account.slug }}</span><br>
-          <span>{{ r.plan_name }} · <b>{{ r.amount|money }}</b> تومان</span><br>
+          <span>{% if r.kind == "sms" %}<span class="pill c-violet">بسته پیامک</span> {{ r.sms_count|fa }} پیامک{% else %}{{ r.plan_name }}{% endif %} · <b>{{ r.amount|money }}</b> تومان</span><br>
           <span class="muted small">واریز {{ r.paid_on|jdate }} · کد پیگیری <b class="ltr">{{ r.ref_code }}</b>{% if r.payer %} · {{ r.payer }}{% endif %} · ثبت {{ r.created_at|jdate }} توسط {{ r.requested_by }}</span></div>
         <div class="actions">
-          <form method="post" action="/panel/renewals/{{ r.pk }}/" data-confirm="واریز را دیدید؟ اشتراک {{ r.months|fa }} ماه تمدید شود؟">{% csrf_token %}
-            <input type="hidden" name="action" value="approve"><button class="btn primary sm" type="submit">{% icon "check" %}تأیید و تمدید</button></form>
+          <form method="post" action="/panel/renewals/{{ r.pk }}/" data-confirm="واریز را دیدید؟ {% if r.kind == 'sms' %}{{ r.sms_count|fa }} پیامک به اعتبار تعمیرگاه اضافه شود؟{% else %}اشتراک {{ r.months|fa }} ماه تمدید شود؟{% endif %}">{% csrf_token %}
+            <input type="hidden" name="action" value="approve"><button class="btn primary sm" type="submit">{% icon "check" %}{% if r.kind == "sms" %}تأیید و افزودن پیامک{% else %}تأیید و تمدید{% endif %}</button></form>
           <form method="post" action="/panel/renewals/{{ r.pk }}/" class="inline-form" data-confirm="این درخواست رد شود؟">{% csrf_token %}
             <input type="hidden" name="action" value="reject"><input type="text" name="note" placeholder="دلیل رد (به تعمیرگاه نشان داده می‌شود)" maxlength="200">
             <button class="btn sm" type="submit">رد</button></form>
@@ -31,7 +31,7 @@
   <div class="card-head"><h3>{% icon "history" %}قبلی‌ها</h3></div>
   <div class="table-wrap"><table class="data">
     <thead><tr><th>تعمیرگاه</th><th>پلن</th><th class="num">مبلغ</th><th>کد پیگیری</th><th>وضعیت</th><th>توسط</th></tr></thead>
-    <tbody>{% for r in done %}<tr><td>{{ r.account.shop_name }}</td><td>{{ r.plan_name }}</td><td class="num">{{ r.amount|money }}</td><td class="ltr">{{ r.ref_code }}</td>
+    <tbody>{% for r in done %}<tr><td>{{ r.account.shop_name }}</td><td>{{ r.plan_name }}{% if r.kind == "sms" %} <span class="muted small">({{ r.sms_count|fa }} پیامک)</span>{% endif %}</td><td class="num">{{ r.amount|money }}</td><td class="ltr">{{ r.ref_code }}</td>
       <td><span class="pill {% if r.status == 'approved' %}c-green{% else %}c-rose{% endif %}">{{ r.get_status_display }}</span></td><td>{{ r.decided_by }}{% if r.decided_at %} · {{ r.decided_at|jdate }}{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>
 </div>

@@ -27,10 +27,11 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import activity, sitecfg, subscription, tenancy
+from . import activity, sitecfg, sms, subscription, tenancy
 from .auth import ThrottledLoginView
 from .forms import JalaliDateField
 from .models import ActivityLog, Customer, Plan, RenewalRequest, ShopAccount, ShopSettings, Visit
+from .sitecfg import PERSIAN_DIGITS
 from .version import app_version
 
 log = logging.getLogger("crm.panel")
@@ -351,8 +352,14 @@ def renewal_decide(request, pk):
         req.decided_by, req.decided_at = request.user.get_username(), timezone.now()
         if action == "approve":
             acc = req.account
-            acc.paid_until = subscription.extended(acc.paid_until, req.months)
-            acc.save(update_fields=["paid_until"])
+            if req.kind == Plan.KIND_SMS:
+                from django.db.models import F
+
+                ShopAccount.objects.filter(pk=acc.pk).update(sms_credit=F("sms_credit") + req.sms_count)
+                acc.refresh_from_db(fields=["sms_credit"])
+            else:
+                acc.paid_until = subscription.extended(acc.paid_until, req.months)
+                acc.save(update_fields=["paid_until"])
             req.status = RenewalRequest.APPROVED
         elif action == "reject":
             req.status = RenewalRequest.REJECTED
@@ -360,7 +367,9 @@ def renewal_decide(request, pk):
         else:
             raise Http404
         req.save()
-    if req.status == RenewalRequest.APPROVED:
+    if req.status == RenewalRequest.APPROVED and req.kind == Plan.KIND_SMS:
+        _log(request, f"بسته پیامک «{req.account.slug}» تأیید شد: {req.sms_count} پیامک، مانده {req.account.sms_credit}")
+    elif req.status == RenewalRequest.APPROVED:
         if tenancy.exists(req.account.slug):
             subscription.write_state(req.account.slug, req.account.paid_until)
         _log(request, f"تمدید «{req.account.slug}» تأیید شد: {req.plan_name}، تا {req.account.paid_until.isoformat()}")
@@ -385,21 +394,103 @@ def plans(request):
             return redirect("panel_plans")
         name = (request.POST.get("name") or "").strip()[:60]
         note = (request.POST.get("note") or "").strip()[:120]
+        plan = Plan.objects.filter(pk=request.POST.get("id")).first() if action == "edit" else Plan()
+        if plan is None:
+            raise Http404
+        if action != "edit":
+            plan.kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
         try:
-            months = FlexibleIntegerField().clean(request.POST.get("months") or "")
+            amount = FlexibleIntegerField().clean(request.POST.get("amount") or request.POST.get("months") or "")
             price = FlexibleIntegerField(money=True).clean(request.POST.get("price") or "")
         except ValidationError:
-            months = price = None
-        if not name or not months or not 1 <= months <= 36 or not price:
-            error = "نام، مدت (۱ تا ۳۶ ماه) و قیمت را درست بنویسید."
+            amount = price = None
+        if plan.kind == Plan.KIND_SMS:
+            valid = bool(name and amount and 1 <= amount <= 1_000_000 and price)
+            error = "" if valid else "نام، تعداد پیامک (۱ تا ۱٬۰۰۰٬۰۰۰) و قیمت را درست بنویسید."
         else:
-            plan = Plan.objects.filter(pk=request.POST.get("id")).first() if action == "edit" else Plan()
-            if plan is None:
-                raise Http404
-            plan.name, plan.months, plan.price, plan.note = name, months, price, note
+            valid = bool(name and amount and 1 <= amount <= 36 and price)
+            error = "" if valid else "نام، مدت (۱ تا ۳۶ ماه) و قیمت را درست بنویسید."
+        if valid:
+            plan.name, plan.price, plan.note = name, price, note
+            if plan.kind == Plan.KIND_SMS:
+                plan.sms_count, plan.months = amount, 0
+            else:
+                plan.months, plan.sms_count = amount, 0
             if action != "edit":
                 plan.order = (Plan.objects.aggregate(m=Max("order"))["m"] or 0) + 1
             plan.save()
-            _log(request, f"پلن «{plan.name}» ذخیره شد: {months} ماه، {price:,} تومان")
+            what = f"{amount} پیامک" if plan.kind == Plan.KIND_SMS else f"{amount} ماه"
+            _log(request, f"{plan.get_kind_display()} «{plan.name}» ذخیره شد: {what}، {price:,} تومان")
             return redirect("panel_plans")
-    return _render(request, "panel/plans.html", {"plans": Plan.objects.all(), "error": error, "nav": "plans"})
+    all_plans = list(Plan.objects.all())
+    return _render(request, "panel/plans.html", {
+        "plans": [p for p in all_plans if p.kind == Plan.KIND_PLAN],
+        "packs": [p for p in all_plans if p.kind == Plan.KIND_SMS],
+        "error": error, "nav": "plans", "kind": request.POST.get("kind") or request.GET.get("kind") or "plan",
+    })
+
+
+# ---------- پنل پیامک (فراپیامک) ----------
+
+def _signed_int(value):
+    text = (value or "").translate(PERSIAN_DIGITS).replace(",", "").replace("٬", "").strip()
+    negative = text.startswith(("-", "−"))
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if not digits or len(digits) > 7:
+        return None
+    return -int(digits) if negative else int(digits)
+
+
+@panel_required
+@require_POST
+def shop_sms(request, key):
+    """افزودن (یا با عدد منفی، کم کردن) اعتبار پیامک یک تعمیرگاه."""
+    from django.contrib import messages
+    from django.db.models import F
+    from django.db.models.functions import Greatest
+
+    slug = _slug_from_key(key)
+    acc = ShopAccount.objects.filter(slug=slug).first() if slug else None
+    if acc is None:
+        raise Http404
+    count = _signed_int(request.POST.get("count"))
+    if not count:
+        messages.error(request, "تعداد پیامک را بنویسید (مثلاً ۵۰۰، یا ۵۰- برای کم کردن).")
+        return redirect("panel_shop", key=key)
+    ShopAccount.objects.filter(pk=acc.pk).update(sms_credit=Greatest(F("sms_credit") + count, 0))
+    acc.refresh_from_db(fields=["sms_credit"])
+    _log(request, f"اعتبار پیامک «{slug}»: {'+' if count > 0 else ''}{count}، مانده {acc.sms_credit}")
+    return redirect("panel_shop", key=key)
+
+
+@panel_required
+def sms_settings(request):
+    kinds = list(sms.PATTERNS)
+    cfg, errors, test = sitecfg.sms(), {}, None
+    if request.method == "POST" and request.POST.get("action") == "test":
+        phone = "".join(ch for ch in (request.POST.get("phone") or "").translate(PERSIAN_DIGITS) if ch.isdigit())
+        kind = request.POST.get("kind") if request.POST.get("kind") in sms.PATTERNS else None
+        if not (len(phone) == 11 and phone.startswith("09")):
+            test = {"ok": False, "error": "شماره موبایل را مثل ۰۹۱۲۱۲۳۴۵۶۷ بنویسید.", "phone": phone}
+        else:
+            ok, error = sms.send_test(phone, kind)
+            test = {"ok": ok, "error": error, "phone": phone, "kind": kind}
+            _log(request, f"پیامک آزمایشی به {phone[:4]}…{phone[-3:]}: {'رفت' if ok else 'نرفت'}")
+    elif request.method == "POST":
+        cfg, errors = sitecfg.clean_sms(request.POST, kinds, current=cfg)
+        if not errors:
+            sitecfg.save_sms(cfg)
+            _log(request, "تنظیمات پنل پیامک عوض شد" + (" (روشن)" if cfg["enabled"] else " (خاموش)"))
+            return redirect("/panel/sms/?saved=1")
+    balance = balance_error = None
+    if request.GET.get("credit"):
+        balance, balance_error = sms.fara_credit(cfg)
+    rows = [{"kind": k, "label": label, "text": text, "code": cfg["bodies"].get(k, ""),
+             "vars": text.count("{")} for k, (label, text) in sms.PATTERNS.items()]
+    return _render(request, "panel/sms.html", {
+        "c": {k: v for k, v in cfg.items() if k != "password"}, "has_password": bool(cfg.get("password")),
+        "errors": errors, "rows": rows, "test": test, "saved": request.GET.get("saved"),
+        "balance": balance, "balance_error": balance_error, "nav": "sms",
+        "accounts": ShopAccount.objects.order_by("-sms_credit", "slug"),
+        "ready": sms._panel(cfg) is not None,
+    })

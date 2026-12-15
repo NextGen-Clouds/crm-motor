@@ -121,7 +121,7 @@ tech company. Zero starting capital, very small team.
     `TenantMiddleware` swaps the thread's `connections["default"]` to the shop's DB for the request (so ORM,
     `transaction.atomic`, sessions and the activity log need no changes) and `TenantFileSystemStorage` picks the
     shop's media folder. Rules: never read `settings.DATABASES`/`MEDIA_ROOT` directly (use `connection.settings_dict`,
-    `default_storage`); no module-level caches of model data; only the main shop sends real SMS.
+    `default_storage`); no module-level caches of model data; SMS goes through `crm/sms.py` only (per-shop credit, item 17).
     Commands: `create_tenant`, `tenants <cmd>` (runs for every shop), `reset_demo` (nightly cron). Server:
     `install.sh` with `DEMO=1` creates `demo.pistonlabs.ir` (user demo/demo, password and users locked);
     `deploy/add-shop.sh <slug> "<name>"` adds a shop and re-runs install for nginx + certificate (`--expand`).
@@ -177,7 +177,33 @@ tech company. Zero starting capital, very small team.
     - Panel: plans CRUD, renewals approve/reject (extends from max(today, paid_until) by 30 days × months), per-shop
       subscription controls, billing settings (trial days, signup open, Piston card) in `site.json`.
     - Landing: public demo removed (demo shop still exists), compare/start sections removed, shared `site/base.html`.
-    - SMS credit: placeholder card on `/account/`; waiting for the user's SMS panel.
+    - SMS credit: see 17.
+
+17. **Farapayamak SMS for every shop + SMS credit (Dec 2026).** The user bought a Farapayamak panel
+    (panel.farapayamak.ir, same company/API as Melipayamak). One Piston account sends for all shops.
+    - `crm/sms.py`: REST `https://rest.payamak-panel.com/api/SendSMS/<Method>`, JSON body with username/password.
+      Pattern (service line, reaches numbers that blocked ads): `BaseServiceNumber {text: "v0;v1;…", to, bodyId}`;
+      free text from a dedicated line: `SendSMS {to, from, text, isFlash}`; `GetCredit`. Success = `RetStatus == 1`
+      and `Value` is a long number (recId); short/negative values are error codes (0 = wrong user/pass, 2 = no credit,
+      35 = recipient blacklisted; others shown with Farapayamak's own text + code). The full error table was NOT
+      verified (docs site unreachable from here); the panel's "پیامک آزمایشی" shows the real code.
+    - Pattern texts live in `sms.PATTERNS` (intake, estimate, ready, reminder, debt, appointment, recommendation, otp).
+      The user registers each text in Farapayamak and pastes its code (bodyId) in `/panel/sms/`. The variable order
+      must match `services.job_sms_args` / `services.reminder_sms_args`. ";" inside a value becomes «،», newlines a space.
+    - Settings (`sitecfg.sms()` in `site.json`, never in git): enabled, username, password (write-only in the form;
+      blank keeps the old one), sender line, bodies. Panel `/panel/sms/`: settings, test send (not charged to any
+      shop), Farapayamak balance on demand, every shop's SMS credit.
+    - Who sends what (`sms.mode()`): demo → never; panel on → Farapayamak; panel off → main shop keeps the old
+      `SMS_BACKEND` (console/kavenegar), other shops send from the phone. Tenant shops are charged per SMS part
+      (≤70 chars = 1, else ceil(n/67)) from `ShopAccount.sms_credit` with an atomic conditional UPDATE in the platform
+      DB, refunded on failure; no credit → `can_send()` is false and the UI falls back to "send from phone".
+      The main shop (kavir) is unlimited.
+    - Auto SMS: intake (new `ShopSettings.auto_intake_sms`, migration 0013), ready (`auto_status_sms`), daily reminders.
+      Estimate/debt/appointment/recommendation still go from the phone (patterns are ready for "send with panel" buttons).
+    - Credit: `Plan.kind` = plan | sms (`sms_count`); `/account/` has an SMS card with packs; `RenewalRequest.kind=sms`
+      approved in the panel adds `sms_count` to the shop's credit. Panel shop page can add/subtract credit by hand.
+    - Open question for the user: does Farapayamak accept a link inside a pattern variable ({4} in intake/ready,
+      {3} in estimate)? If not, the patterns need the address fixed in the text and only the token as a variable.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).

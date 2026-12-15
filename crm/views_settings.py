@@ -108,7 +108,12 @@ def settings_sms(request):
         {"field": form[name], "title": title, "placeholders": [(p, PLACEHOLDER_LABELS[p]) for p in ph]}
         for name, title, ph in SMS_FIELDS
     ]
-    return render(request, "crm/settings/sms.html", {"form": form, "blocks": blocks, "sample": sample})
+    from . import sms
+
+    return render(request, "crm/settings/sms.html", {
+        "form": form, "blocks": blocks, "sample": sample, "sms_status": sms.status(),
+        "has_account": bool(getattr(request, "tenant", None)) and tenancy.platform_ready(),
+    })
 
 
 def _formset_page(request, formset_class, queryset, template, success, extra_ctx=None, log=None):

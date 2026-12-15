@@ -108,7 +108,7 @@ class SmsSettingsForm(forms.ModelForm):
     class Meta:
         model = ShopSettings
         fields = [f for f, _, _ in SMS_FIELDS] + [
-            "auto_status_sms", "lead_days", "experiment_enabled", "return_window_days",
+            "auto_status_sms", "auto_intake_sms", "lead_days", "experiment_enabled", "return_window_days",
         ]
         widgets = {f: forms.Textarea(attrs={"rows": 4, "class": "sms-text"}) for f, _, _ in SMS_FIELDS}
 

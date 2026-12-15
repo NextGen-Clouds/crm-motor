@@ -68,6 +68,11 @@
     </div>
     {% if s.account.paid_until %}<form method="post" action="/panel/shops/{{ s.key }}/subscription/" style="margin-top:.6rem" data-confirm="اشتراک این تعمیرگاه بدون محدودیت شود؟">{% csrf_token %}
       <input type="hidden" name="action" value="unlimited"><button class="btn ghost sm" type="submit">بدون محدودیت کن</button></form>{% endif %}
+    <div class="section-title" style="margin-top:1.2rem">{% icon "message" "sm" %}اعتبار پیامک: <b>{{ s.account.sms_credit|fa }}</b> پیامک</div>
+    <form method="post" action="/panel/shops/{{ s.key }}/sms/" class="inline-form">{% csrf_token %}
+      <input type="text" name="count" inputmode="numeric" class="ltr" placeholder="۵۰۰ (یا ۵۰- برای کم کردن)" aria-label="تعداد پیامک">
+      <button class="btn" type="submit">{% icon "plus" %}ثبت</button>
+    </form>
   {% else %}
     <p class="muted">این تعمیرگاه هنوز اشتراک ندارد و محدودیتی هم ندارد.</p>
     <form method="post" action="/panel/shops/{{ s.key }}/subscription/">{% csrf_token %}

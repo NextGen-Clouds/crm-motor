@@ -3,6 +3,23 @@
 {% block title %}متن پیامک‌ها{% endblock %}
 {% block content %}
 {% include "crm/settings/_head.html" with icon="message" c="violet" title="متن پیامک‌ها" sub="روی کلمه‌های رنگی بزنید تا جای‌نگهدار در متن قرار بگیرد. پیش‌نمایش با اطلاعات نمونه ساخته می‌شود." %}
+<div class="card sms-state-card" style="margin-bottom:1rem">
+  <div class="sms-state">
+    {% if sms_status.mode == "panel" %}
+      {% if sms_status.unlimited %}<span class="pill c-green">ارسال خودکار روشن</span><span class="muted">با پنل پیامک پیستون</span>
+      {% elif sms_status.credit %}<span class="pill c-green">ارسال خودکار روشن</span><span>اعتبار: <b>{{ sms_status.credit|fa }}</b> پیامک</span>
+      {% else %}<span class="pill c-amber">اعتبار پیامک ندارید</span><span class="muted">پیامک‌ها از گوشی خودتان می‌رود.</span>{% endif %}
+      {% if has_account %}<a class="btn sm" href="{% url 'crm:account' %}#sms">{% icon "cart" %}خرید پیامک</a>{% endif %}
+    {% elif sms_status.mode == "console" %}
+      <span class="pill c-gray">ارسال از گوشی</span><span class="muted">پیامک‌ها با یک دکمه از گوشی خودتان فرستاده می‌شود.</span>
+    {% else %}
+      <span class="pill c-green">ارسال خودکار روشن</span>
+    {% endif %}
+  </div>
+  {% if sms_status.mode == "panel" and sms_status.pattern_labels %}
+  <p class="muted small" style="margin:.6rem 0 0">پیامک‌های خودکار {{ sms_status.pattern_labels|join:" و " }} با متن ثابت و تأییدشده پیستون می‌روند تا به همه شماره‌ها برسند؛ متن‌های این صفحه برای ارسال از گوشی است.</p>
+  {% endif %}
+</div>
 <form method="post" novalidate>{% csrf_token %}
   <div class="grid-2 even">
   {% for b in blocks %}
@@ -21,6 +38,7 @@
     <div class="section-title">{% icon "sliders" "sm" %}رفتار پیامک‌ها</div>
     <div class="form-grid two">
       {% include "crm/settings/_field.html" with field=form.auto_status_sms %}
+      {% include "crm/settings/_field.html" with field=form.auto_intake_sms %}
       {% include "crm/settings/_field.html" with field=form.lead_days %}
       {% include "crm/settings/_field.html" with field=form.experiment_enabled %}
       {% include "crm/settings/_field.html" with field=form.return_window_days %}

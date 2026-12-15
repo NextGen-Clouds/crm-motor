@@ -279,7 +279,7 @@ class FollowUpTests(Base):
     @override_settings(SMS_BACKEND="kavenegar")
     def test_ready_status_sends_sms_automatically(self):
         visit = self.job()
-        with mock.patch("crm.sms.send_sms", return_value=(True, "")) as send:
+        with mock.patch("crm.sms.send", return_value=(True, "")) as send:
             self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": "ready"})
             self.assertEqual(send.call_count, 1)
             self.assertIn(visit.token.hex, send.call_args[0][1])
@@ -289,7 +289,7 @@ class FollowUpTests(Base):
         shop.auto_status_sms = False
         shop.save()
         visit2 = self.job()
-        with mock.patch("crm.sms.send_sms", return_value=(True, "")) as send:
+        with mock.patch("crm.sms.send", return_value=(True, "")) as send:
             self.client.post(reverse("crm:job_status", args=[visit2.pk]), {"status": "ready"})
             send.assert_not_called()
 
@@ -1560,7 +1560,9 @@ SIGNUP_HOSTS = PANEL_HOSTS + ["newshop.pistonlabs.ir", "other.pistonlabs.ir", "t
 
 @override_settings(TENANT_DOMAIN="pistonlabs.ir", ALLOWED_HOSTS=SIGNUP_HOSTS, SITE_HOSTS=["pistonlabs.ir", "www.pistonlabs.ir"],
                    APP_URL="https://kavir.pistonlabs.ir", WILDCARD_HOSTS=True)
-class SignupSubscriptionTests(TestCase):
+class PlatformBase(TestCase):
+    """پیستون با دیتابیس پلتفرم، یک تعمیرگاه جدا (shop2) و یک حساب پنل (boss)."""
+
     def setUp(self):
         from io import StringIO
         from pathlib import Path
@@ -1604,6 +1606,9 @@ class SignupSubscriptionTests(TestCase):
 
         subscription.write_state(slug, timezone.localdate() + datetime.timedelta(days=days))
 
+
+
+class SignupSubscriptionTests(PlatformBase):
     def test_signup_creates_the_shop_and_logs_the_owner_in(self):
         from .models import ShopAccount
 
@@ -1760,3 +1765,198 @@ class SignupSubscriptionTests(TestCase):
         self.assertIsNone(subscription.read_until("shop2"))
         self.assertEqual(panel.post("/panel/shops/_main/subscription/", {"action": "start"},
                                     HTTP_HOST="pistonlabs.ir").status_code, 404)
+
+
+def fara_reply(value, status=1, text="Ok"):
+    """پاسخ ساختگی فراپیامک برای mock کردن urlopen"""
+    import io
+    import json
+
+    cm = mock.MagicMock()
+    cm.__enter__.return_value = io.BytesIO(json.dumps({"Value": value, "RetStatus": status, "StrRetStatus": text}).encode())
+    return cm
+
+
+class FarapayamakSmsTests(PlatformBase):
+    BODIES = {"intake": "111", "ready": "222", "reminder": "333"}
+
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+        from .models import ShopAccount
+
+        self.sitecfg = sitecfg
+        sitecfg.save_sms({"enabled": True, "username": "piston", "password": "secret-pass", "sender": "",
+                          "bodies": dict(self.BODIES)})
+        with self.platform():
+            ShopAccount.objects.create(slug="shop2", shop_name="تعمیرگاه دوم", sms_credit=10)
+
+    def credit(self, slug="shop2"):
+        from .models import ShopAccount
+
+        with self.platform():
+            return ShopAccount.objects.get(slug=slug).sms_credit
+
+    def set_credit(self, n, slug="shop2"):
+        from .models import ShopAccount
+
+        with self.platform():
+            ShopAccount.objects.filter(slug=slug).update(sms_credit=n)
+
+    def ok(self):
+        return mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: fara_reply("4512345678901234"))
+
+    def payload(self, urlopen, index=-1):
+        import json
+
+        req = urlopen.call_args_list[index].args[0]
+        return req.full_url.rsplit("/", 1)[-1], json.loads(req.data)
+
+    def panel(self):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        return c
+
+    def test_pattern_send_charges_the_shop_and_refunds_failures(self):
+        from . import sms
+
+        args = ["علی;رضا", "هوندا", "۱۲۰٬۰۰۰", "https://shop2.pistonlabs.ir/j/abc", "تعمیرگاه دوم ۰۲۱۵۵"]
+        cost = sms.parts(sms.render_pattern("ready", [sms._arg(a) for a in args]))
+        self.assertEqual(cost, 2)
+        with self.ok() as urlopen, self.tenancy.using("shop2"):
+            self.assertTrue(sms.can_send("ready"))
+            self.assertFalse(sms.can_send("debt"))  # نه الگو دارد نه شماره خط
+            self.assertEqual(sms.send("09121234567", "متن آزاد", "ready", args), (True, ""))
+        method, body = self.payload(urlopen)
+        self.assertEqual(method, "BaseServiceNumber")
+        self.assertEqual((body["bodyId"], body["to"], body["username"]), (222, "09121234567", "piston"))
+        self.assertEqual(body["text"].split(";")[0], "علی،رضا")  # «؛» جداکننده است و در متغیر نمی‌ماند
+        self.assertEqual(len(body["text"].split(";")), 5)
+        self.assertEqual(self.credit(), 10 - cost)
+        # ارسال ناموفق: اعتبار برمی‌گردد و دلیل نشان داده می‌شود
+        with mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: fara_reply("35", 35, "BlackList")), \
+                self.tenancy.using("shop2"):
+            ok, error = sms.send("09121234567", "متن", "ready", args)
+        self.assertFalse(ok)
+        self.assertIn("فهرست سیاه", error)
+        with mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: fara_reply("-10")), self.tenancy.using("shop2"):
+            self.assertFalse(sms.send("09121234567", "متن", "ready", args)[0])
+        self.assertEqual(self.credit(), 10 - cost)
+        # بدون اعتبار: اصلاً به فراپیامک وصل نمی‌شود و ارسال از گوشی می‌ماند
+        self.set_credit(1)
+        with self.ok() as urlopen, self.tenancy.using("shop2"):
+            self.assertEqual(sms.send("09121234567", "متن", "ready", args), (False, sms.NO_CREDIT))
+            self.set_credit(0)
+            self.assertFalse(sms.can_send("ready"))
+            self.assertFalse(sms.auto_send_enabled())
+            urlopen.assert_not_called()
+        self.assertEqual(self.credit(), 0)
+
+    def test_main_shop_is_unlimited_and_panel_off_means_phone(self):
+        from . import sms
+
+        with self.ok() as urlopen:
+            self.assertIsNone(sms.credit())
+            self.assertTrue(sms.can_send("intake"))
+            self.assertEqual(sms.send("09121234567", "x", "intake", ["علی", "هوندا", "کویر", "۱۲", "link"]), (True, ""))
+        self.assertEqual(self.payload(urlopen)[1]["bodyId"], 111)
+        self.sitecfg.save_sms(dict(self.sitecfg.sms(), enabled=False))
+        with self.ok() as urlopen:
+            self.assertEqual(sms.mode(), "console")  # تنظیم قدیمی سرور (تست: console)
+            with self.tenancy.using("shop2"):
+                self.assertEqual(sms.mode(), "console")
+                self.assertEqual(sms.send("09121234567", "x", "ready", ["a"] * 5), (True, ""))
+            urlopen.assert_not_called()
+        self.assertEqual(self.credit(), 10)
+
+    def test_intake_and_ready_sms_go_out_automatically_in_a_shop(self):
+        from .models import Customer, Motorcycle, Visit
+
+        with self.tenancy.using("shop2"):
+            customer = Customer.objects.create(phone="09125556677", first_name="سارا", sms_consent=True)
+            bike = Motorcycle.objects.create(customer=customer, model="یاماها")
+        shop = self.shop_client(host="shop2.pistonlabs.ir", user="admin", password="pass-12345")
+        with self.ok() as urlopen:
+            resp = shop.post("/jobs/new/", {"phone": "09125556677", "motorcycle": str(bike.pk),
+                                            "date": jalali_str(timezone.localdate()), "sms_consent": "on"},
+                             HTTP_HOST="shop2.pistonlabs.ir")
+            self.assertEqual(resp.status_code, 302, resp.content[:300])
+            with self.tenancy.using("shop2"):
+                visit = Visit.objects.get()
+            method, body = self.payload(urlopen)
+            self.assertEqual((method, body["bodyId"], body["to"]), ("BaseServiceNumber", 111, "09125556677"))
+            name, model, shop_name, number, link = body["text"].split(";")
+            self.assertEqual((name, shop_name), ("سارا", "تعمیرگاه دوم"))
+            self.assertEqual(link, f"http://shop2.pistonlabs.ir/j/{visit.token.hex}/")
+            shop.post(f"/jobs/{visit.pk}/status/", {"status": "ready"}, HTTP_HOST="shop2.pistonlabs.ir")
+            self.assertEqual(self.payload(urlopen)[1]["bodyId"], 222)
+            self.assertEqual(urlopen.call_count, 2)
+        self.assertLess(self.credit(), 10)
+
+    def test_panel_sms_settings_test_send_and_shop_credit(self):
+        panel = self.panel()
+        page = panel.get("/panel/sms/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "شماره کار: {3}")
+        self.assertContains(page, "تعمیرگاه دوم")
+        self.assertNotContains(page, "secret-pass")
+        data = {"enabled": "1", "username": "piston", "password": "", "sender": "", "body_intake": "۴۴۴",
+                "body_ready": "222", "body_reminder": ""}
+        resp = panel.post("/panel/sms/", data, HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "/panel/sms/?saved=1", fetch_redirect_response=False)
+        cfg = self.sitecfg.sms()
+        self.assertEqual(cfg["password"], "secret-pass")  # رمز خالی یعنی همان قبلی
+        self.assertEqual(cfg["bodies"], {"intake": "444", "ready": "222"})
+        self.assertContains(panel.post("/panel/sms/", dict(data, username=""), HTTP_HOST="pistonlabs.ir"), "نام کاربری")
+        with self.ok() as urlopen:
+            resp = panel.post("/panel/sms/", {"action": "test", "phone": "۰۹۱۲۱۲۳۴۵۶۷", "kind": "ready"},
+                              HTTP_HOST="pistonlabs.ir")
+        self.assertContains(resp, "فرستاده شد")
+        self.assertEqual(self.payload(urlopen)[1]["to"], "09121234567")
+        self.assertEqual(self.credit(), 10)  # آزمایشی از اعتبار تعمیرگاه کم نمی‌شود
+        panel.post("/panel/shops/shop2/sms/", {"count": "۵۰۰"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.credit(), 510)
+        panel.post("/panel/shops/shop2/sms/", {"count": "-1000"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.credit(), 0)
+        self.assertEqual(panel.post("/panel/shops/_main/sms/", {"count": "5"}, HTTP_HOST="pistonlabs.ir").status_code, 404)
+        # بدون ورود به پنل نه
+        self.assertEqual(Client().get("/panel/sms/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+
+    def test_sms_pack_purchase_and_approval(self):
+        from .models import Plan, RenewalRequest, ShopAccount
+
+        self.signup()
+        panel = self.panel()
+        panel.post("/panel/plans/", {"action": "add", "kind": "sms", "name": "بسته ۵۰۰", "amount": "۵۰۰",
+                                     "price": "۲۰۰٬۰۰۰"}, HTTP_HOST="pistonlabs.ir")
+        panel.post("/panel/plans/", {"action": "add", "kind": "plan", "name": "ماهانه", "amount": "۱", "price": "۵۰۰٬۰۰۰"},
+                   HTTP_HOST="pistonlabs.ir")
+        with self.platform():
+            pack, plan = Plan.objects.get(name="بسته ۵۰۰"), Plan.objects.get(name="ماهانه")
+            until = ShopAccount.objects.get(slug="newshop").paid_until
+        self.assertEqual((pack.kind, pack.sms_count, pack.months, pack.price), ("sms", 500, 0, 200000))
+        pricing = self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(pricing, "بسته‌های پیامک")
+        shop = self.shop_client()
+        page = shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, "۵۰۰ پیامک")
+        today = jalali_str(timezone.localdate())
+        # بسته پیامک با فرم اشتراک (یا برعکس) قبول نمی‌شود
+        shop.post("/account/", {"kind": "sms", "plan": plan.pk, "ref_code": "111111", "paid_on": today},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            self.assertFalse(RenewalRequest.objects.exists())
+        shop.post("/account/", {"kind": "sms", "plan": pack.pk, "ref_code": "222222", "paid_on": today},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        # تمدید اشتراک هم‌زمان مجاز است
+        shop.post("/account/", {"kind": "plan", "plan": plan.pk, "ref_code": "333333", "paid_on": today},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            req = RenewalRequest.objects.get(kind="sms")
+            self.assertEqual(RenewalRequest.objects.count(), 2)
+        self.assertEqual((req.sms_count, req.months, req.amount), (500, 0, 200000))
+        self.assertContains(panel.get("/panel/renewals/", HTTP_HOST="pistonlabs.ir"), "بسته پیامک")
+        panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.credit("newshop"), 500)
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, until)
+        self.assertContains(shop.get("/settings/sms/", HTTP_HOST="newshop.pistonlabs.ir"), "۵۰۰")

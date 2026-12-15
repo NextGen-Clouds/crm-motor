@@ -18,5 +18,7 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   (`crm/tenancy.py`); `demo.pistonlabs.ir` = demo. Unknown subdomains get a 404 page, never the main shop.
 - Multi-shop rule: never use `settings.DATABASES`/`MEDIA_ROOT` paths directly or cache model data at module level;
   one shop's data must never reach another (see `TenancyTests`).
+- SMS: always through `crm/sms.py` (Farapayamak account set in `/panel/sms/`, each shop pays from its own
+  `ShopAccount.sms_credit`; main shop unlimited, demo never sends). Credentials stay in `site.json` on the server, never in git.
 - Cloud sessions cannot reach the server (SSH/IP blocked). Never claim the server was checked;
   the installed version is shown at the bottom of the app menu.
