@@ -1826,14 +1826,18 @@ class FarapayamakSmsTests(PlatformBase):
     def test_pattern_send_charges_the_shop_and_refunds_failures(self):
         from . import sms
 
-        args = ["علی;رضا", "هوندا", "۱۲۰٬۰۰۰", "https://shop2.pistonlabs.ir/j/abc", "تعمیرگاه دوم ۰۲۱۵۵"]
-        cost = sms.parts(sms.render_pattern("ready", [sms._arg(a) for a in args]))
+        args = ["علی;رضا", "هوندا", "۱۲۰٬۰۰۰", "Ab3dE9xQ", "تعمیرگاه دوم ۰۲۱۵۵"]
+        shown = sms.render_pattern("ready", [sms._arg(a) for a in args])
+        self.assertIn("pistonlabs.ir/j/Ab3dE9xQ ببینید", shown)
+        cost = sms.parts(shown)
         self.assertEqual(cost, 3)
-        # قانون فراپیامک: متن الگو با فعل تمام شود، نه با متغیر (لینک، امضا)
+        # قانون‌های فراپیامک: متن الگو با فعل تمام شود؛ لینک سایت در متن ثابت باشد، نه داخل متغیر
         for kind, (label, text) in sms.PATTERNS.items():
             self.assertTrue(text.endswith(("ید.", "است.", "شد.")), kind)
-            self.assertEqual(sorted(set(re.findall(r"\{(\d)\}", text))),
-                             [str(i) for i in range(text.count("{"))], kind)
+            self.assertEqual(sorted(int(n) for n in set(re.findall(r"\{(\d)\}", text))),
+                             list(range(sms.var_count(kind))), kind)
+            if kind in sms.LINK_VAR:
+                self.assertIn("{site}/j/{%d}" % sms.LINK_VAR[kind], text)
         with self.ok() as urlopen, self.tenancy.using("shop2"):
             self.assertTrue(sms.can_send("ready"))
             self.assertFalse(sms.can_send("debt"))  # نه الگو دارد نه شماره خط
@@ -1896,18 +1900,27 @@ class FarapayamakSmsTests(PlatformBase):
                 visit = Visit.objects.get()
             method, body = self.payload(urlopen)
             self.assertEqual((method, body["bodyId"], body["to"]), ("BaseServiceNumber", 111, "09125556677"))
-            name, model, shop_name, number, link = body["text"].split(";")
+            name, model, shop_name, number, code = body["text"].split(";")
             self.assertEqual((name, shop_name), ("سارا", "تعمیرگاه دوم"))
-            self.assertEqual(link, f"http://shop2.pistonlabs.ir/j/{visit.token.hex}/")
+            self.assertEqual(len(code), 8)  # فقط کد لینک کوتاه؛ خود لینک در متن ثابت الگوست
             shop.post(f"/jobs/{visit.pk}/status/", {"status": "ready"}, HTTP_HOST="shop2.pistonlabs.ir")
-            self.assertEqual(self.payload(urlopen)[1]["bodyId"], 222)
+            ready = self.payload(urlopen)[1]
+            self.assertEqual(ready["bodyId"], 222)
+            self.assertEqual(ready["text"].split(";")[3], code)  # همان کار، همان کد
             self.assertEqual(urlopen.call_count, 2)
         self.assertLess(self.credit(), 10)
+        # pistonlabs.ir/j/<کد> → صفحه همان کار در همان تعمیرگاه
+        resp = Client().get(f"/j/{code}", HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, f"http://shop2.pistonlabs.ir/j/{visit.token.hex}/", fetch_redirect_response=False)
+        self.assertEqual(Client().get("/j/zzzzzzzz", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        page = Client().get(f"/j/{visit.token.hex}/", HTTP_HOST="shop2.pistonlabs.ir")
+        self.assertContains(page, "یاماها")
 
     def test_panel_sms_settings_test_send_and_shop_credit(self):
         panel = self.panel()
         page = panel.get("/panel/sms/", HTTP_HOST="pistonlabs.ir")
         self.assertContains(page, "با شماره کار {3} پذیرش شد.")
+        self.assertContains(page, "وضعیت تعمیر را در pistonlabs.ir/j/{4} ببینید.")
         self.assertContains(page, "تعمیرگاه دوم")
         self.assertNotContains(page, "secret-pass")
         data = {"enabled": "1", "username": "piston", "password": "", "sender": "", "body_intake": "۴۴۴",

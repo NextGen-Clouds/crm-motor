@@ -462,9 +462,14 @@ def _auto_job_sms(request, visit, kind):
     wanted = shop.auto_intake_sms if kind == "intake" else shop.auto_status_sms
     if not (wanted and customer.sms_consent and customer.phone and sms.can_send(kind)):
         return
-    link = _public_link(request, visit)
+    from . import shortlinks
+
+    # لینک کوتاه pistonlabs.ir/j/<کد>: فراپیامک لینک داخل متغیر الگو را قبول نمی‌کند (crm/shortlinks.py)
+    code = shortlinks.code_for(visit.token.hex)
+    link = shortlinks.url_for(code, request.scheme) if code else _public_link(request, visit)
     text = services.job_message(visit, kind, link, shop)
-    ok, error = sms.send(customer.phone, text, kind, services.job_sms_args(visit, kind, link, shop))
+    args = services.job_sms_args(visit, kind, code, shop) if code else None
+    ok, error = sms.send(customer.phone, text, kind, args)
     label = sms.PATTERNS[kind][0]
     if ok:
         messages.info(request, f"پیامک «{label}» برای مشتری فرستاده شد.")

@@ -485,8 +485,8 @@ def sms_settings(request):
     balance = balance_error = None
     if request.GET.get("credit"):
         balance, balance_error = sms.fara_credit(cfg)
-    rows = [{"kind": k, "label": label, "text": text, "code": cfg["bodies"].get(k, ""),
-             "vars": text.count("{")} for k, (label, text) in sms.PATTERNS.items()]
+    rows = [{"kind": k, "label": label, "text": sms.pattern_text(k), "code": cfg["bodies"].get(k, ""),
+             "vars": sms.var_count(k)} for k, (label, _text) in sms.PATTERNS.items()]
     return _render(request, "panel/sms.html", {
         "c": {k: v for k, v in cfg.items() if k != "password"}, "has_password": bool(cfg.get("password")),
         "errors": errors, "rows": rows, "test": test, "saved": request.GET.get("saved"),

@@ -96,7 +96,7 @@ def home(request):
 
 
 def robots(request):
-    return HttpResponse("User-agent: *\nDisallow: /panel/\nAllow: /\n", content_type="text/plain")
+    return HttpResponse("User-agent: *\nDisallow: /panel/\nDisallow: /j/\nAllow: /\n", content_type="text/plain")
 
 
 def _shop_target(request, raw):
@@ -209,6 +209,20 @@ def register_check(request):
     slug = (request.GET.get("slug") or "").strip().lower()[:40]
     problem = signup.slug_problem(slug)
     return JsonResponse({"ok": not problem, "error": problem, "host": tenancy.host_for(slug) if not problem else ""})
+
+
+def short_link(request, code):
+    """pistonlabs.ir/j/<کد> (لینک کوتاه پیامک) → صفحه همان کار در تعمیرگاه خودش."""
+    from . import shortlinks
+
+    found = shortlinks.target(code)
+    if not found:
+        raise Http404
+    slug, token = found
+    host = tenancy.host_for(slug) if slug else tenancy.main_host()
+    if not host:
+        raise Http404
+    return redirect(f"{request.scheme}://{host}/j/{token}/")
 
 
 def to_app(request):

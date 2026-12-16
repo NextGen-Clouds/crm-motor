@@ -261,25 +261,28 @@ def sms_signature(shop):
     return " ".join(x for x in (shop.name, shop.phone) if x) or "-"
 
 
-def job_sms_args(visit, kind, link, shop=None):
-    """متغیرهای الگوی پیامک کار (به همان ترتیب sms.PATTERNS)."""
+def job_sms_args(visit, kind, code, shop=None):
+    """متغیرهای الگوی پیامک کار (به همان ترتیب sms.PATTERNS). code = کد لینک کوتاه (crm/shortlinks.py)."""
     from .utils import to_fa_digits
 
     shop = shop or ShopSettings.load()
     name, bike = _first_name(visit.customer), visit.motorcycle.title or "موتور"
     if kind == "intake":
-        return [name, bike, shop.name or "تعمیرگاه", to_fa_digits(str(visit.no)), link]
+        return [name, bike, shop.name or "تعمیرگاه", to_fa_digits(str(visit.no)), code]
     if kind == "estimate":
-        return [name, bike, _money(visit.grand_total), link, sms_signature(shop)]
-    return [name, bike, _money(max(visit.balance, 0)), link, sms_signature(shop)]
+        return [name, bike, _money(visit.grand_total), code, sms_signature(shop)]
+    return [name, bike, _money(max(visit.balance, 0)), code, sms_signature(shop)]
 
 
 def job_message(visit, kind, link, shop=None):
     """kind: intake | estimate | ready"""
     shop = shop or ShopSettings.load()
     if kind == "intake":
-        # پیامک پذیرش قالب جدا در تنظیمات ندارد؛ همان متن الگو
-        return sms.render_pattern("intake", job_sms_args(visit, kind, link, shop))
+        # پیامک پذیرش قالب جدا در تنظیمات ندارد؛ همان متن الگو، با لینک کامل
+        from .utils import to_fa_digits
+
+        return (f"سلام {_first_name(visit.customer)}\nموتور {visit.motorcycle.title or 'شما'} در {shop.name or 'تعمیرگاه'} "
+                f"با شماره کار {to_fa_digits(str(visit.no))} پذیرش شد.\nوضعیت تعمیر را در {link} ببینید.")
     customer = visit.customer
     template = shop.estimate_template if kind == "estimate" else shop.ready_template
     return template.format_map(

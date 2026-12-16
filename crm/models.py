@@ -1411,6 +1411,26 @@ class ShopAccount(models.Model):
         return f"{self.shop_name} ({self.slug})"
 
 
+class ShortLink(models.Model):
+    """لینک کوتاه پیامک: pistonlabs.ir/j/<code> → صفحه همان کار در همان تعمیرگاه (فقط در دیتابیس پلتفرم).
+
+    فراپیامک لینک را داخل متغیر الگو قبول نمی‌کند؛ آدرس سایت در متن ثابت الگوست و متغیر فقط همین کد است.
+    """
+
+    code = models.CharField("کد", max_length=12, unique=True)
+    slug = models.CharField("تعمیرگاه", max_length=40, blank=True, help_text="خالی = تعمیرگاه اصلی")
+    token = models.CharField("توکن کار", max_length=32)
+    created_at = models.DateTimeField("ساخت", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "لینک کوتاه"
+        verbose_name_plural = "لینک‌های کوتاه"
+        constraints = [models.UniqueConstraint(fields=["slug", "token"], name="shortlink_one_per_job")]
+
+    def __str__(self):
+        return self.code
+
+
 class RenewalRequest(models.Model):
     """درخواست تمدید: صاحب تعمیرگاه کارت‌به‌کارت کرده و منتظر تأیید در پنل پیستون است."""
 

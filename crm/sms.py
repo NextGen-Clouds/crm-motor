@@ -17,6 +17,7 @@
 import json
 import logging
 import math
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,17 +32,19 @@ logger = logging.getLogger("crm.sms")
 FARA_API = "https://rest.payamak-panel.com/api/SendSMS/"
 
 # نوع پیامک → (نام، متن الگو). متغیرها همان ترتیبی است که services.*_sms_args می‌سازد.
-# قانون فراپیامک برای الگو: متن باید با فعل تمام شود (نه با متغیر، لینک یا امضا).
-# {امضا} = نام و تلفن تعمیرگاه، برای همین وسط جمله «با ... تماس بگیرید» می‌آید.
+# قانون‌های فراپیامک برای الگو:
+#   - متن باید با فعل تمام شود (نه با متغیر، لینک یا امضا)؛ امضا وسط «با ... تماس بگیرید» می‌آید.
+#   - لینک نباید داخل متغیر باشد؛ «لینک سایت» در متن ثابت است ({site}/j/) و متغیر فقط کد کوتاه است (crm/shortlinks.py).
+# {site} موقع نشان دادن/شمردن با دامنه سایت عوض می‌شود (pattern_text).
 PATTERNS = {
     "intake": ("پذیرش موتور",
-               "سلام {0}\nموتور {1} در {2} با شماره کار {3} پذیرش شد.\nوضعیت تعمیر را از لینک {4} پیگیری کنید."),
+               "سلام {0}\nموتور {1} در {2} با شماره کار {3} پذیرش شد.\nوضعیت تعمیر را در {site}/j/{4} ببینید."),
     "estimate": ("برآورد هزینه",
                  "سلام {0}\nبرآورد هزینه تعمیر {1}، {2} تومان است.\n"
-                 "برای تأیید، لینک {3} را ببینید یا با {4} تماس بگیرید."),
+                 "برای تأیید به {site}/j/{3} بروید یا با {4} تماس بگیرید."),
     "ready": ("آماده تحویل",
               "سلام {0}\n{1} شما آماده تحویل است و مبلغ قابل پرداخت {2} تومان است.\n"
-              "فاکتور را از لینک {3} ببینید و برای تحویل با {4} هماهنگ کنید."),
+              "فاکتور را در {site}/j/{3} ببینید و برای تحویل با {4} هماهنگ کنید."),
     "reminder": ("یادآوری سرویس",
                  "سلام {0}\nوقت {1} برای {2} رسیده است.\nکد شما {3} است؛ برای نوبت با {4} تماس بگیرید."),
     "debt": ("یادآوری بدهی",
@@ -52,6 +55,8 @@ PATTERNS = {
                        "سلام {0}\nدفعه قبل پیشنهاد کردیم «{1}» برای {2} انجام شود.\nبرای نوبت با {3} تماس بگیرید."),
     "otp": ("کد تأیید", "کد تأیید شما در پیستون {0} است."),
 }
+# الگوهایی که یک متغیرشان کد لینک کوتاه است (شماره همان متغیر)
+LINK_VAR = {"intake": 4, "estimate": 3, "ready": 3}
 
 # کدهای شناخته‌شده پاسخ فراپیامک؛ بقیه با همان متن خود فراپیامک نشان داده می‌شوند
 FARA_ERRORS = {
@@ -77,8 +82,19 @@ def _arg(value):
     return text[:100] or "-"
 
 
+def pattern_text(kind):
+    """متن الگو همان‌طور که باید در فراپیامک ثبت شود (با دامنه سایت به جای {site})."""
+    from .shortlinks import site_domain
+
+    return PATTERNS[kind][1].replace("{site}", site_domain() or "pistonlabs.ir")
+
+
+def var_count(kind):
+    return len(set(re.findall(r"\{(\d+)\}", PATTERNS[kind][1])))
+
+
 def render_pattern(kind, args):
-    text = PATTERNS[kind][1]
+    text = pattern_text(kind)
     for i, value in enumerate(args):
         text = text.replace("{%d}" % i, value)
     return text
@@ -217,8 +233,9 @@ def send_test(phone, kind=None):
     if cfg is None:
         return False, "پنل پیامک روشن نیست یا تنظیماتش کامل نیست."
     if kind and cfg["bodies"].get(kind):
-        count = PATTERNS[kind][1].count("{")
-        values = ["پیستون"] * count if kind != "otp" else ["12345"]
+        values = ["12345"] if kind == "otp" else ["پیستون"] * var_count(kind)
+        if kind in LINK_VAR:
+            values[LINK_VAR[kind]] = "test1234"
         return _fara_send(cfg, "BaseServiceNumber", {"text": ";".join(values), "to": phone, "bodyId": int(cfg["bodies"][kind])})
     if not cfg["sender"]:
         return False, "شماره خط تنظیم نشده؛ یک نوع الگو را برای آزمایش انتخاب کنید."

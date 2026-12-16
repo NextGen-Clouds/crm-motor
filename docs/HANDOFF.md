@@ -190,6 +190,10 @@ tech company. Zero starting capital, very small team.
     - Pattern texts live in `sms.PATTERNS` (intake, estimate, ready, reminder, debt, appointment, recommendation, otp).
       Farapayamak rejects a pattern that does not end with a verb ("متن با فعل مناسب بسته شود"), so every text ends
       with a verb and the shop signature sits inside "با {n} تماس بگیرید"; a test guards this.
+      It also rejects a link inside a variable ("لینک سایت ذکر شود"): the fixed text says `{site}/j/{n}` and the
+      variable is an 8-char code from `crm/shortlinks.py` (`ShortLink` in the platform DB: code → shop slug + job
+      token, one code per job, migration 0014). `pistonlabs.ir/j/<code>` redirects to `<shop>/j/<token>/`; old
+      `/j/<32 hex>/` links still go to the main shop. Intake SMS 3 → 2 parts, ready 4 → 3.
       The user registers each text in Farapayamak and pastes its code (bodyId) in `/panel/sms/`. The variable order
       must match `services.job_sms_args` / `services.reminder_sms_args`. ";" inside a value becomes «،», newlines a space.
     - Settings (`sitecfg.sms()` in `site.json`, never in git): enabled, username, password (write-only in the form;
