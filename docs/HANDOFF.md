@@ -188,6 +188,8 @@ tech company. Zero starting capital, very small team.
       35 = recipient blacklisted; others shown with Farapayamak's own text + code). The full error table was NOT
       verified (docs site unreachable from here); the panel's "پیامک آزمایشی" shows the real code.
     - Pattern texts live in `sms.PATTERNS` (intake, estimate, ready, reminder, debt, appointment, recommendation, otp).
+      Farapayamak rejects a pattern that does not end with a verb ("متن با فعل مناسب بسته شود"), so every text ends
+      with a verb and the shop signature sits inside "با {n} تماس بگیرید"; a test guards this.
       The user registers each text in Farapayamak and pastes its code (bodyId) in `/panel/sms/`. The variable order
       must match `services.job_sms_args` / `services.reminder_sms_args`. ";" inside a value becomes «،», newlines a space.
     - Settings (`sitecfg.sms()` in `site.json`, never in git): enabled, username, password (write-only in the form;

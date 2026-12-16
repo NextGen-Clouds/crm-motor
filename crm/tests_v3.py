@@ -1,6 +1,7 @@
 """تست‌های نسخه ۳: حسابداری، انبار، فروش مستقیم، عکس، رسید، کار پیشنهادی، نوبت و جستجو."""
 import datetime
 import os
+import re
 import shutil
 import tempfile
 from decimal import Decimal
@@ -1827,7 +1828,12 @@ class FarapayamakSmsTests(PlatformBase):
 
         args = ["علی;رضا", "هوندا", "۱۲۰٬۰۰۰", "https://shop2.pistonlabs.ir/j/abc", "تعمیرگاه دوم ۰۲۱۵۵"]
         cost = sms.parts(sms.render_pattern("ready", [sms._arg(a) for a in args]))
-        self.assertEqual(cost, 2)
+        self.assertEqual(cost, 3)
+        # قانون فراپیامک: متن الگو با فعل تمام شود، نه با متغیر (لینک، امضا)
+        for kind, (label, text) in sms.PATTERNS.items():
+            self.assertTrue(text.endswith(("ید.", "است.", "شد.")), kind)
+            self.assertEqual(sorted(set(re.findall(r"\{(\d)\}", text))),
+                             [str(i) for i in range(text.count("{"))], kind)
         with self.ok() as urlopen, self.tenancy.using("shop2"):
             self.assertTrue(sms.can_send("ready"))
             self.assertFalse(sms.can_send("debt"))  # نه الگو دارد نه شماره خط
@@ -1901,7 +1907,7 @@ class FarapayamakSmsTests(PlatformBase):
     def test_panel_sms_settings_test_send_and_shop_credit(self):
         panel = self.panel()
         page = panel.get("/panel/sms/", HTTP_HOST="pistonlabs.ir")
-        self.assertContains(page, "شماره کار: {3}")
+        self.assertContains(page, "با شماره کار {3} پذیرش شد.")
         self.assertContains(page, "تعمیرگاه دوم")
         self.assertNotContains(page, "secret-pass")
         data = {"enabled": "1", "username": "piston", "password": "", "sender": "", "body_intake": "۴۴۴",
