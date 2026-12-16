@@ -196,6 +196,12 @@ sudo apt-get update && sudo apt-get install -y git && rm -rf /tmp/piston \
   - گزارش: `/srv/motor-crm/update.log`
   - خاموش کردن: `sudo systemctl disable --now motor-crm-update.timer`
 - **به‌روزرسانی دستی:** `sudo bash /srv/motor-crm/app/deploy/install.sh` (همان تنظیمات قبلی را یادش هست).
+- **وقتی سرور به گیت‌هاب دسترسی ندارد (اینترنت فقط داخلی):** برنامه کار می‌کند، فقط به‌روزرسانی خودکار نمی‌رسد.
+  نسخه تازه را با فایل بدهید: فایل `piston.bundle` را (از Claude، یا با `git bundle create piston.bundle <شاخه>` روی
+  کامپیوتری که به گیت‌هاب وصل است) با `scp piston.bundle <کاربر>@<IP>:` به سرور بفرستید و بزنید:
+  `sudo bash /srv/motor-crm/app/deploy/update-from-file.sh ~/piston.bundle`
+  همان بکاپ، نصب و برگشت خودکار به‌روزرسانی معمولی را دارد؛ فایل قدیمی‌تر از نسخه نصب‌شده قبول نمی‌شود.
+  کتابخانه پایتون تازه (requirements.txt) در این حالت نصب نمی‌شود، چون pypi.org در دسترس نیست.
 - **مخزن خصوصی:** سرور با یک «کلید فقط‌خواندنی» (Deploy key) کد را می‌گیرد:
   `sudo bash /srv/motor-crm/app/deploy/github-key.sh`. کلید عمومی‌ای را که نشان می‌دهد در گیت‌هاب
   (Settings ← Deploy keys، بدون دسترسی نوشتن) بگذارید؛ اسکریپت امتحان می‌کند و آدرس مخزن سرور را عوض می‌کند.

@@ -223,6 +223,17 @@ tech company. Zero starting capital, very small team.
       `autoupdate.sh` now logs fetch failures once a day instead of failing silently.
       Order matters: make the repo private only after the script says it worked.
 
+19. **Server on Iran-only internet (Dec 2026).** The host switched the server to domestic-only access, so the
+    3-minute GitHub fetch stopped working (the old `autoupdate.sh` exited on fetch failure; `install.sh` died on
+    `git fetch` and `apt-get update` under `set -e`). Now: `autoupdate.sh` logs the failure once a day and still
+    installs whatever `origin/<branch>` holds; `install.sh` tolerates a failed fetch (90 s timeout) and skips apt when
+    the packages are installed. `deploy/update-from-file.sh <bundle>` fast-forwards `origin/<branch>` from a git bundle
+    (older bundles rejected) and runs the new commit's `autoupdate.sh` (backups, install, rollback).
+    First time on the server (old scripts): `git clone -b <branch> ~/piston.bundle /tmp/piston-new &&
+    sudo bash /tmp/piston-new/deploy/update-from-file.sh ~/piston.bundle`. Rehearsed here with GitHub unreachable.
+    Still needs international access: new pip packages, apt for new packages, and the Let's Encrypt renewal of the
+    Arvan wildcard cert (expires around mid-March 2027).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

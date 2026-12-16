@@ -65,8 +65,13 @@ esac
 
 say "۱/۸ نصب پیش‌نیازها"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq python3 python3-venv python3-pip nginx sqlite3 git curl ca-certificates cron >/dev/null
+PKGS=(python3 python3-venv python3-pip nginx sqlite3 git curl ca-certificates cron)
+if dpkg -s "${PKGS[@]}" >/dev/null 2>&1; then
+  ok "پیش‌نیازها از قبل نصب‌اند"  # بدون اینترنت خارج (اینترنت داخلی) هم به‌روزرسانی کار کند
+else
+  apt-get update -qq
+  apt-get install -y -qq "${PKGS[@]}" >/dev/null
+fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
   || fail "پایتون ۳.۱۰ یا جدیدتر لازم است. سیستم‌عامل سرور را اوبونتو ۲۲.۰۴ یا ۲۴.۰۴ بگذارید."
 timedatectl set-timezone Asia/Tehran 2>/dev/null || true
@@ -89,7 +94,10 @@ ok "کاربر crm و پوشه $ROOT"
 
 say "۳/۸ دریافت کد (شاخه $BRANCH)"
 if [ -d "$APP/.git" ]; then
-  as_crm git -C "$APP" fetch -q origin "$BRANCH"
+  # بدون دسترسی به گیت‌هاب (مثلاً اینترنت فقط داخلی): همان کدی که روی سرور رسیده نصب می‌شود
+  # (deploy/update-from-file.sh کد تازه را از فایل به origin/<شاخه> می‌آورد).
+  timeout 90 runuser -u crm -- env HOME="$ROOT" git -C "$APP" fetch -q origin "$BRANCH" \
+    || printf '  \033[33m!\033[0m گیت‌هاب در دسترس نیست؛ همان نسخه‌ای که روی سرور هست نصب می‌شود\n'
   as_crm git -C "$APP" checkout -q -B "$BRANCH" "${PIN_COMMIT:-origin/$BRANCH}"
 else
   as_crm git clone -q -b "$BRANCH" "$REPO" "$APP" \
