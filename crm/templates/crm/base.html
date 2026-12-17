@@ -138,7 +138,12 @@ document.querySelectorAll('input[type=file][data-shrink]').forEach(function (inp
 /* اعداد فارسی در فیلدهای عددی پذیرفته می‌شوند؛ این فقط جداکننده هزارگان را هنگام تایپ نشان می‌دهد */
 document.querySelectorAll('input[data-money]').forEach(function (el) {
   function fmt() {
-    var d = el.value.replace(/[۰-۹]/g, function (c) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c); }).replace(/\D/g, '');
+    var en = el.value.replace(/[۰-۹]/g, function (c) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c); })
+                     .replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); });
+    var d = en.replace(/[,\u066c\u060c\s]/g, '');
+    // منفی، اعشار یا حروف: دست نمی‌زنیم تا فرم خطا بدهد (نه این‌که «۱۲.۵» بی‌صدا «۱۲۵» شود)
+    if (d && !/^\d+$/.test(d)) { el.classList.add('bad-num'); return; }
+    el.classList.remove('bad-num');
     el.value = d ? Number(d).toLocaleString('fa-IR') : '';
   }
   el.addEventListener('input', fmt);

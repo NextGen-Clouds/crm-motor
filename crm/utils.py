@@ -46,6 +46,18 @@ def parse_int(value):
     return int(digits) if digits else None
 
 
+_THOUSANDS = re.compile(r"[,\u066c\u060c\s]")  # , ٬ ، و فاصله
+
+
+def parse_int_strict(value):
+    """فقط عدد صحیح و مثبت (با رقم فارسی و جداکننده هزارگان). منفی، اعشار یا حروف → None.
+
+    برای فرم‌ها: «۱۲.۵» نباید بی‌صدا «۱۲۵» شود و «-۵۰۰» نباید «۵۰۰».
+    """
+    text = _THOUSANDS.sub("", to_en_digits(str(value if value is not None else "")))
+    return int(text) if re.fullmatch(r"[0-9]+", text) else None
+
+
 def to_jalali(date):
     if not date:
         return None

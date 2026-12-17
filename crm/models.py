@@ -46,7 +46,7 @@ class ShopSettings(models.Model):
     )
     experiment_enabled = models.BooleanField(
         "آزمایش با گروه کنترل فعال است",
-        default=True,
+        default=False,
         help_text="وقتی فعال است، به مشتریان گروه کنترل پیامک نمی‌رود تا اثر پیامک قابل اندازه‌گیری باشد.",
     )
     return_window_days = models.PositiveIntegerField(
@@ -406,6 +406,10 @@ class Visit(models.Model):
     )
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     approved_at = models.DateTimeField("زمان تأیید مشتری", null=True, blank=True)
+    approved_total = models.PositiveBigIntegerField(
+        "مبلغ تأییدشده", null=True, blank=True,
+        help_text="مبلغی که مشتری تأیید کرد؛ اگر جمع کار از آن بیشتر شود، تأیید دوباره لازم است.",
+    )
     delivered_at = models.DateTimeField("زمان تحویل", null=True, blank=True)
     warranty_days = models.PositiveIntegerField(
         "گارانتی (روز)", null=True, blank=True, help_text="خالی یعنی پیش‌فرض مغازه.",
@@ -601,6 +605,16 @@ class Visit(models.Model):
     def balance(self):
         return self.grand_total - self.paid
 
+    @property
+    def approval_changed(self):
+        """مشتری تأیید کرده بود ولی جمع کار بعدش بیشتر شده (تأیید قبلی دیگر کافی نیست)."""
+        # از جمع ذخیره‌شده (total_price، با هر تغییر ردیف‌ها به‌روز می‌شود) تا فهرست کارها کوئری اضافه نزند
+        return bool(self.approved_at) and self.approved_total is not None and (self.total_price or 0) > self.approved_total
+
+    @property
+    def approval_ok(self):
+        return bool(self.approved_at) and not self.approval_changed
+
     def recalc(self, save=True):
         """جمع کل را از ردیف‌ها حساب می‌کند و خدمات دوره‌ای را همگام می‌کند."""
         self.total_price = self.grand_total
@@ -622,6 +636,7 @@ class Visit(models.Model):
 
     def set_status(self, status):
         fields = ["status"]
+        previous = self.status
         if status != self.status:
             self.status_log = list(self.status_log or []) + [{"s": status, "at": timezone.now().isoformat()}]
             fields.append("status_log")
@@ -631,6 +646,11 @@ class Visit(models.Model):
             fields.append("delivered_at")
         self.save(update_fields=fields)
         self.sync_service_items()
+        if (status == self.STATUS_CANCELLED) != (previous == self.STATUS_CANCELLED):
+            # لغو: قطعه‌های این کار به انبار برمی‌گردند؛ برگشت از لغو: دوباره کم می‌شوند
+            for line in self.lines.filter(kind=JobLine.KIND_PART, part__isnull=False):
+                line.visit = self
+                line.sync_stock()
 
 
 def _photo_path(folder, filename):
@@ -746,14 +766,21 @@ class JobLine(models.Model):
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
-        if self.kind == self.KIND_PART and self.part_id:
-            StockMove.objects.update_or_create(
-                line=self,
-                defaults={
-                    "part_id": self.part_id, "qty": -self.qty, "kind": StockMove.KIND_JOB,
-                    "unit_cost": self.unit_cost, "note": f"کار #{self.visit_id}",
-                },
-            )
+        self.sync_stock()
+
+    def sync_stock(self):
+        """خروج قطعه از انبار برای این ردیف؛ کار لغوشده چیزی از انبار کم نمی‌کند."""
+        if self.kind != self.KIND_PART or not self.part_id:
+            return
+        cancelled = self.visit.status == Visit.STATUS_CANCELLED
+        StockMove.objects.update_or_create(
+            line=self,
+            defaults={
+                "part_id": self.part_id, "qty": Decimal(0) if cancelled else -self.qty, "kind": StockMove.KIND_JOB,
+                "unit_cost": self.unit_cost,
+                "note": f"کار #{self.visit_id}" + (" (لغو شد، برگشت به انبار)" if cancelled else ""),
+            },
+        )
 
 
 class Payment(models.Model):

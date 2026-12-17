@@ -55,7 +55,8 @@ def dashboard(request):
         "crm/dashboard.html",
         {
             "stats": services.dashboard_stats(today),
-            "pending": services.pending_groups()[:5],
+            "pending": (pending := services.pending_groups())[:5],
+            "pending_total": len(pending),
             "open_jobs": Visit.objects.filter(status__in=Visit.OPEN_STATUSES)
             .select_related("motorcycle__customer", "technician").order_by("date", "id")[:8],
             "auto_send": sms.auto_send_enabled(),
@@ -452,6 +453,10 @@ def job_status(request, pk):
             )
         if status == Visit.STATUS_READY and previous != status:
             _auto_job_sms(request, visit, "ready")
+        parts = visit.lines.filter(kind=JobLine.KIND_PART, part__isnull=False).count()
+        if parts and previous != status and Visit.STATUS_CANCELLED in (status, previous):
+            messages.info(request, f"{parts} قطعه این کار به انبار برگشت." if status == Visit.STATUS_CANCELLED
+                          else f"{parts} قطعه این کار دوباره از انبار کم شد.")
     return redirect("crm:job_detail", pk=pk)
 
 
@@ -697,8 +702,7 @@ def public_job(request, token):
         {
             "job": visit, "shop": shop,
             "steps": [(label, i <= current) for i, (_, label) in enumerate(steps)],
-            "can_approve": visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED)
-            and not visit.approved_at and visit.lines.exists() and not visit.warranty_covered,
+            "can_approve": _can_approve(visit),
             "photos": visit.photos.all(),
             "recos": visit.recommendations.filter(status=Recommendation.STATUS_OPEN),
             "warranty": visit.warranty_info(shop),
@@ -706,15 +710,29 @@ def public_job(request, token):
     )
 
 
+def _can_approve(visit):
+    """مشتری می‌تواند برآورد را تأیید کند: بار اول، یا وقتی جمع کار بعد از تأییدش بیشتر شده."""
+    if not visit.lines.exists() or visit.warranty_covered:
+        return False
+    if visit.approval_changed:
+        return visit.status not in (Visit.STATUS_DELIVERED, Visit.STATUS_CANCELLED)
+    return not visit.approved_at and visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED)
+
+
 @require_POST
 def public_job_approve(request, token):
     visit = _visit_by_token(token)
-    if not visit.approved_at and visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED):
-        visit.approved_at = timezone.now()
-        visit.save(update_fields=["approved_at"])
-        visit.set_status(Visit.STATUS_IN_PROGRESS)
+    if _can_approve(visit):
+        again = visit.approval_changed
+        before = visit.approved_total
+        visit.approved_at, visit.approved_total = timezone.now(), visit.grand_total
+        visit.save(update_fields=["approved_at", "approved_total"])
+        if visit.status in (Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_RECEIVED):
+            visit.set_status(Visit.STATUS_IN_PROGRESS)
+        text = (f"مشتری مبلغ تازه کار #{visit.no} را تأیید کرد (قبلاً {before:,} تومان)" if again
+                else f"مشتری برآورد کار #{visit.no} را از لینک خودش تأیید کرد")
         activity.record(
-            request, activity.JOB, f"مشتری برآورد کار #{visit.no} را از لینک خودش تأیید کرد",
+            request, activity.JOB, text,
             amount=visit.grand_total, url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
         )
     return redirect("crm:public_job", token=token)

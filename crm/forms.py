@@ -15,7 +15,7 @@ from .models import (
     Visit,
 )
 from .services import attribute_return
-from .utils import jalali_str, normalize_phone, parse_int, parse_jalali, to_en_digits, to_fa_digits
+from .utils import jalali_str, normalize_phone, parse_int, parse_int_strict, parse_jalali, to_en_digits, to_fa_digits
 
 MAX_DAILY_KM = 400
 
@@ -38,9 +38,9 @@ class FlexibleIntegerField(forms.CharField):
         value = super().to_python(value)
         if value in ("", None):
             return None
-        number = parse_int(value)
+        number = parse_int_strict(value)
         if number is None:
-            raise forms.ValidationError("یک عدد وارد کنید.")
+            raise forms.ValidationError("فقط عدد صحیح بنویسید (بدون منفی، اعشار یا حروف).")
         return number
 
 

@@ -27,7 +27,7 @@
       {% if j.technician or j.approved_at or j.warranty_of_id %}<div class="chips" style="margin-top:.45rem">
         {% if j.warranty_of_id %}<span class="pill c-teal">{% icon "shield" %}برگشتی{% if j.warranty_covered %} · رایگان{% endif %}</span>{% endif %}
         {% if j.technician %}<span class="chip">{{ j.technician }}</span>{% endif %}
-        {% if j.approved_at %}<span class="pill c-green">{% icon "check" %}تأیید مشتری</span>{% endif %}
+        {% if j.approval_changed %}<span class="pill c-amber">{% icon "alert" %}مبلغ عوض شد</span>{% elif j.approved_at %}<span class="pill c-green">{% icon "check" %}تأیید مشتری</span>{% endif %}
       </div>{% endif %}
     </a>
     {% endwith %}{% empty %}

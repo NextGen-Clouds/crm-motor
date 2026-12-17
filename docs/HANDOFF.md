@@ -234,6 +234,27 @@ tech company. Zero starting capital, very small team.
     Still needs international access: new pip packages, apt for new packages, and the Let's Encrypt renewal of the
     Arvan wildcard cert (expires around mid-March 2027).
 
+20. **Fixes from an outside code review (Dec 2026).** Verified each claim in the code before fixing:
+    - Estimate approval is for an amount: `Visit.approved_total` (migration 0015). If `total_price` rises above it,
+      `approval_changed` → the customer page shows old/new amounts and asks again (any open status); the job page
+      and board show "مبلغ عوض شد". A lower total needs no new approval. Old approvals (no amount) count as valid.
+    - Money/int form fields are strict (`parse_int_strict`): negative, decimal or letters are rejected instead of
+      silently becoming another number; the money input JS no longer strips "-"/"." (marks the field red).
+      `parse_int` (lenient) is still used for search and the Excel importer.
+    - `pending_reminders()` re-checks `sms_consent` at send time.
+    - Cancelling a job returns its parts to stock (`JobLine.sync_stock`: qty 0 while cancelled); un-cancel deducts again.
+    - Piston payment history on `/account/` is owner-only. Panel renewal approve/reject is a conditional UPDATE inside
+      the transaction (a double click no longer extends twice / adds SMS twice).
+    - `reminders` skips disabled shops and shops whose subscription has ended.
+    - `ShopSettings.experiment_enabled` (control group gets no reminders) now defaults to False for new shops;
+      existing shops keep their value (ask the user about the main shop).
+    - `autoupdate.sh` aborts the install if any pre-update backup fails; `update-from-file.sh` checks explicitly that
+      the installed commit is an ancestor of the bundle's. Rehearsed: old bundle refused, backup failure stops, normal install.
+    - Dashboard shows the real number of pending reminders; backup download works on Windows; removed the stray
+      `file:memorydb...` file (broke Windows checkouts) and ignored `file:*`.
+    - Not done on purpose: reminders for jobs still in "received" (shops often don't update status); review's other
+      items (oil-change flow, plate search, offsite backup, SMS queue, media auth) are later batches.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

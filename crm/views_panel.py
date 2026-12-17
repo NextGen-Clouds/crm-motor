@@ -344,11 +344,18 @@ def renewals(request):
 def renewal_decide(request, pk):
     from django.db import transaction
 
-    req = RenewalRequest.objects.select_related("account").filter(pk=pk, status=RenewalRequest.PENDING).first()
-    if req is None:
-        raise Http404
     action = request.POST.get("action")
+    if action not in ("approve", "reject"):
+        raise Http404
     with transaction.atomic():
+        # فقط یک بار: دو کلیک هم‌زمان نباید دو بار تمدید کند یا دو بار پیامک اضافه کند
+        taken = RenewalRequest.objects.filter(pk=pk, status=RenewalRequest.PENDING).update(
+            status=RenewalRequest.APPROVED if action == "approve" else RenewalRequest.REJECTED)
+        if not taken:
+            if RenewalRequest.objects.filter(pk=pk).exists():
+                return redirect("panel_renewals")  # قبلاً تصمیم گرفته شده
+            raise Http404
+        req = RenewalRequest.objects.select_related("account").get(pk=pk)
         req.decided_by, req.decided_at = request.user.get_username(), timezone.now()
         if action == "approve":
             acc = req.account

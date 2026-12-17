@@ -41,26 +41,29 @@ NEW=$(g rev-parse "origin/$BRANCH")
 [ -f "$BAD" ] && [ "$(cat "$BAD")" = "$NEW" ] && exit 0
 
 log "به‌روزرسانی ${OLD:0:7} → ${NEW:0:7}: $(g log -1 --format=%s "$NEW")"
-mkdir -p "$ROOT/backups"
-if [ -f "$DATA/db.sqlite3" ]; then
-  sqlite3 "$DATA/db.sqlite3" ".backup '$ROOT/backups/pre-update-${OLD:0:7}.sqlite3'" \
-    && chown crm:www-data "$ROOT/backups/pre-update-${OLD:0:7}.sqlite3"
-  ls -1t "$ROOT"/backups/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
-fi
+# بکاپ همه دیتابیس‌ها قبل از نصب. اگر حتی یکی نشد (مثلاً دیسک پر است)، نصب انجام نمی‌شود.
+BACKUP_FAILED=""
+backup() {  # backup <دیتابیس> <پوشه>
+  mkdir -p "$2" || { BACKUP_FAILED="$BACKUP_FAILED $1"; return; }
+  if sqlite3 "$1" ".backup '$2/pre-update-${OLD:0:7}.sqlite3'"; then
+    ls -1t "$2"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
+  else
+    BACKUP_FAILED="$BACKUP_FAILED $1"
+  fi
+}
+[ -f "$DATA/db.sqlite3" ] && backup "$DATA/db.sqlite3" "$ROOT/backups"
 for T in "$DATA"/tenants/*/db.sqlite3; do
   [ -f "$T" ] || continue
   S=$(basename "$(dirname "$T")")
   [ "$S" = demo ] && continue
-  mkdir -p "$ROOT/backups/tenants/$S"
-  sqlite3 "$T" ".backup '$ROOT/backups/tenants/$S/pre-update-${OLD:0:7}.sqlite3'" || true
-  ls -1t "$ROOT/backups/tenants/$S"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
+  backup "$T" "$ROOT/backups/tenants/$S"
 done
-if [ -f "$DATA/platform/db.sqlite3" ]; then
-  mkdir -p "$ROOT/backups/platform"
-  sqlite3 "$DATA/platform/db.sqlite3" ".backup '$ROOT/backups/platform/pre-update-${OLD:0:7}.sqlite3'" || true
-  ls -1t "$ROOT/backups/platform"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
-fi
+[ -f "$DATA/platform/db.sqlite3" ] && backup "$DATA/platform/db.sqlite3" "$ROOT/backups/platform"
 chown -R crm:www-data "$ROOT/backups" 2>/dev/null || true
+if [ -n "$BACKUP_FAILED" ]; then
+  log "بکاپ قبل از نصب نشد (${BACKUP_FAILED# }). نسخه تازه نصب نشد؛ فضای دیسک را ببینید (df -h). دفعه بعد دوباره امتحان می‌شود."
+  exit 1
+fi
 
 TMP=$(mktemp)
 g show "$NEW:deploy/install.sh" > "$TMP"

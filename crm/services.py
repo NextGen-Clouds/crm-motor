@@ -95,6 +95,8 @@ def pending_reminders():
     return (
         Reminder.objects.filter(status__in=[Reminder.STATUS_PENDING, Reminder.STATUS_FAILED])
         .filter(visit_item_id__in=open_ids)
+        # اجازه پیامک همین الان دوباره چک می‌شود (ممکن است بعد از ساختن یادآوری لغو شده باشد)
+        .filter(customer__sms_consent=True)
         .select_related("customer", "motorcycle", "visit_item__service_type")
     )
 

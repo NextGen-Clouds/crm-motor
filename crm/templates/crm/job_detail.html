@@ -209,7 +209,8 @@
         <button class="btn secondary" type="button" id="copy-link" data-link="{{ public_link }}">{% icon "copy" "sm" %}کپی لینک</button>
       </div>
     </div>
-    {% if job.approved_at %}<p class="pill c-green lg" style="margin-top:.7rem">{% icon "check" %}مشتری هزینه را تأیید کرد · {{ job.approved_at|jdate }}</p>{% endif %}
+    {% if job.approval_changed %}<p class="note warn" style="margin-top:.7rem">{% icon "alert" %}مشتری {{ job.approved_total|money }} تومان را تأیید کرده بود؛ جمع الان {{ job.grand_total|money }} تومان است. لینک را دوباره بفرستید تا مبلغ جدید را تأیید کند.</p>
+    {% elif job.approved_at %}<p class="pill c-green lg" style="margin-top:.7rem">{% icon "check" %}مشتری {% if job.approved_total is not None %}{{ job.approved_total|money }} تومان{% else %}هزینه{% endif %} را تأیید کرد · {{ job.approved_at|jdate }}</p>{% endif %}
     {% if auto_send and shop.auto_status_sms %}<p class="muted" style="margin:.6rem 0 0">با زدن «آماده تحویل»، پیامک خودکار برای مشتری می‌رود.</p>{% endif %}
   </div>
 

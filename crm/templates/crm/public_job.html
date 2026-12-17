@@ -74,13 +74,16 @@
     <div class="empty">برآورد هزینه هنوز آماده نشده است.</div>
     {% endif %}
 
+    {% if job.approval_changed %}
+    <p class="note warn" style="margin-top:1rem">{% icon "alert" %}هزینه تعمیر تغییر کرده است. مبلغی که تأیید کرده بودید {{ job.approved_total|money }} تومان بود و مبلغ جدید {{ job.grand_total|money }} تومان است.</p>
+    {% endif %}
     {% if can_approve %}
     <form method="post" action="{% url 'crm:public_job_approve' job.token.hex %}" class="no-print" style="margin-top:1rem">{% csrf_token %}
-      <button class="btn ok lg block" type="submit">{% icon "check" %}هزینه را تأیید می‌کنم، تعمیر شروع شود</button>
+      <button class="btn ok lg block" type="submit">{% icon "check" %}{% if job.approval_changed %}مبلغ جدید را تأیید می‌کنم{% else %}هزینه را تأیید می‌کنم، تعمیر شروع شود{% endif %}</button>
       <p class="muted" style="text-align:center;margin:.4rem 0 0">برای سؤال یا تغییر، با تعمیرگاه تماس بگیرید.</p>
     </form>
-    {% elif job.approved_at %}
-    <p class="pill c-green lg" style="margin-top:.8rem">{% icon "check" %}شما این هزینه را در {{ job.approved_at|jdate }} تأیید کردید.</p>
+    {% elif job.approval_ok %}
+    <p class="pill c-green lg" style="margin-top:.8rem">{% icon "check" %}شما {% if job.approved_total is not None %}مبلغ {{ job.approved_total|money }} تومان{% else %}این هزینه{% endif %} را در {{ job.approved_at|jdate }} تأیید کردید.</p>
     {% endif %}
   </div>
 

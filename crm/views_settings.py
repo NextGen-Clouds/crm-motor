@@ -259,7 +259,15 @@ def settings_backup(request):
     src.close()
     dst.close()
     handle = open(path, "rb")
-    os.unlink(path)  # فایل تا وقتی باز است خوانده می‌شود
+    try:
+        os.unlink(path)  # لینوکس: فایل تا وقتی باز است خوانده می‌شود
+    except PermissionError:  # ویندوز فایل باز را پاک نمی‌کند: از حافظه بفرست
+        import io
+
+        data = handle.read()
+        handle.close()
+        os.unlink(path)
+        handle = io.BytesIO(data)
     activity.record(request, activity.SETTINGS, "نسخه پشتیبان (بکاپ) کامل دانلود شد")
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     return FileResponse(handle, as_attachment=True, filename=f"piston-backup-{stamp}.sqlite3")

@@ -38,11 +38,14 @@ chmod 600 "$COPY"
 g bundle verify "$COPY" >/dev/null 2>&1 || fail "فایل خراب است یا کامل نرسیده. دوباره بفرستید."
 REF=$(g bundle list-heads "$COPY" | awk -v b="$BRANCH" '$2 == "refs/heads/" b || $2 == "refs/remotes/origin/" b { print $2; exit }')
 [ -n "$REF" ] || fail "شاخه $BRANCH در این فایل نیست."
-# بدون + : اگر فایل از نسخه‌ای که سرور دارد قدیمی‌تر باشد، قبول نمی‌شود
-g fetch -q "$COPY" "$REF:refs/remotes/origin/$BRANCH" \
-  || fail "این فایل از نسخه‌ای که روی سرور هست قدیمی‌تر است؛ فایل تازه بگیرید."
-NEW=$(g rev-parse "origin/$BRANCH")
+# اول در یک جای موقت، بعد مقایسه صریح: نسخه نصب‌شده باید جزو تاریخچه نسخه تازه باشد (قدیمی‌تر یا شاخه دیگر قبول نمی‌شود)
+g fetch -q "$COPY" "+$REF:refs/piston/incoming" || fail "خواندن فایل نشد."
+NEW=$(g rev-parse refs/piston/incoming)
 OLD=$(g rev-parse HEAD)
+g update-ref -d refs/piston/incoming
+g merge-base --is-ancestor "$OLD" "$NEW" \
+  || fail "این فایل از نسخه‌ای که روی سرور نصب است قدیمی‌تر است (یا از شاخه دیگری است)؛ فایل تازه بگیرید."
+g update-ref "refs/remotes/origin/$BRANCH" "$NEW"
 ok "کد تازه رسید: $(g log -1 --format='%h %s' "$NEW")"
 if [ "$OLD" = "$NEW" ]; then
   ok "همین نسخه از قبل نصب است."
@@ -54,7 +57,7 @@ printf '  نصب... (گزارش کامل: %s)\n' "$LOG"
 AU=$(mktemp)
 g show "$NEW:deploy/autoupdate.sh" > "$AU"
 for i in $(seq 1 30); do
-  bash "$AU" || true
+  bash "$AU" || break  # خطا (مثلاً بکاپ نشد): دوباره امتحان کردن فایده ندارد
   [ "$(g rev-parse HEAD)" != "$OLD" ] && break
   grep -qx "$NEW" "$ROOT/data/bad-commit" 2>/dev/null && break
   # به‌روزرسانی خودکار قبلی هم‌زمان در حال اجراست (و شاید منتظر گیت‌هاب)؛ کمی بعد دوباره

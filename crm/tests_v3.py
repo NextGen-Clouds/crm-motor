@@ -1773,6 +1773,40 @@ class SignupSubscriptionTests(PlatformBase):
                                     HTTP_HOST="pistonlabs.ir").status_code, 404)
 
 
+class PlatformReviewFixesTests(PlatformBase):
+    def test_worker_does_not_see_payment_history_and_double_approve_counts_once(self):
+        from .models import Plan, RenewalRequest, ShopAccount
+
+        self.signup()
+        with self.platform():
+            pack = Plan.objects.create(kind="sms", name="بسته ۵۰۰", sms_count=500, months=0, price=200000)
+        shop = self.shop_client()
+        shop.post("/account/", {"kind": "sms", "plan": pack.pk, "ref_code": "777888", "paid_on": jalali_str(timezone.localdate())},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "777888")
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("worker", password="pass-12345")
+        worker = self.shop_client(user="worker", password="pass-12345")
+        self.assertNotContains(worker.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "777888")
+        with self.platform():
+            req = RenewalRequest.objects.get()
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        for _ in range(2):  # دو کلیک
+            panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+
+    def test_disabled_shop_sends_no_scheduled_reminders(self):
+        from io import StringIO
+
+        self.tenancy.set_disabled("shop2", "test")
+        out = StringIO()
+        with self.tenancy.using("shop2"):
+            self.call("reminders", stdout=out)
+        self.assertIn("skipped", out.getvalue())
+
+
 def fara_reply(value, status=1, text="Ok"):
     """پاسخ ساختگی فراپیامک برای mock کردن urlopen"""
     import io
@@ -1984,3 +2018,88 @@ class FarapayamakSmsTests(PlatformBase):
         with self.platform():
             self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, until)
         self.assertContains(shop.get("/settings/sms/", HTTP_HOST="newshop.pistonlabs.ir"), "۵۰۰")
+
+
+class ReviewFixesTests(Base):
+    """ایرادهایی که در بازبینی کد پیدا شد (تأیید مبلغ، عدد، اجازه پیامک، لغو و انبار، ...)."""
+
+    def test_customer_approval_is_for_an_amount(self):
+        visit = self.job(status=Visit.STATUS_WAITING_APPROVAL)
+        approve = reverse("crm:public_job_approve", args=[visit.token.hex])
+        public = reverse("crm:public_job", args=[visit.token.hex])
+        anon = Client()
+        anon.post(approve)
+        visit.refresh_from_db()
+        self.assertEqual((visit.approved_total, visit.status), (200000, Visit.STATUS_IN_PROGRESS))
+        self.assertTrue(visit.approval_ok)
+        # مبلغ بیشتر شد: تأیید قبلی کافی نیست و مشتری دوباره تأیید می‌کند
+        JobLine.objects.create(visit=visit, kind="labor", description="تعویض لنت", unit_price=100000)
+        visit.recalc()
+        visit.refresh_from_db()
+        self.assertTrue(visit.approval_changed)
+        page = anon.get(public)
+        self.assertContains(page, "هزینه تعمیر تغییر کرده است")
+        self.assertContains(page, "مبلغ جدید را تأیید می‌کنم")
+        self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), "لینک را دوباره بفرستید")
+        anon.post(approve)
+        visit.refresh_from_db()
+        self.assertEqual((visit.approved_total, visit.status), (300000, Visit.STATUS_IN_PROGRESS))
+        self.assertTrue(visit.approval_ok)
+        # کم شدن مبلغ تأیید دوباره نمی‌خواهد
+        visit.discount = 50000
+        visit.save(update_fields=["discount"])
+        visit.recalc()
+        visit.refresh_from_db()
+        self.assertFalse(visit.approval_changed)
+        # تحویل‌شده دیگر قابل تأیید نیست
+        JobLine.objects.create(visit=visit, kind="labor", description="اضافه", unit_price=90000)
+        visit.recalc()
+        visit.set_status(Visit.STATUS_DELIVERED)
+        anon.post(approve)
+        visit.refresh_from_db()
+        self.assertEqual(visit.approved_total, 300000)
+
+    def test_money_fields_refuse_negative_and_decimal(self):
+        from .utils import parse_int_strict
+
+        self.assertEqual(parse_int_strict("۱۲٬۵۰۰"), 12500)
+        self.assertEqual(parse_int_strict("1,200,000"), 1200000)
+        for bad in ("-500", "−۵۰۰", "12.5", "۱۲٫۵", "12abc", ""):
+            self.assertIsNone(parse_int_strict(bad), bad)
+        field = forms.FlexibleIntegerField(money=True)
+        self.assertEqual(field.clean("۸۵۰٬۰۰۰"), 850000)
+        for bad in ("-500", "12.5"):
+            with self.assertRaises(Exception):
+                field.clean(bad)
+
+    def test_cancelling_a_job_returns_its_parts_to_stock(self):
+        StockMove.objects.create(part=self.part, qty=3, kind="purchase", unit_cost=300000)
+        visit = self.job()
+        JobLine.objects.create(visit=visit, kind="part", part=self.part, description="روغن", qty=2,
+                               unit_price=400000, unit_cost=300000)
+        self.assertEqual(stock(self.part), 1)
+        resp = self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": "cancelled"}, follow=True)
+        self.assertEqual(stock(self.part), 3)
+        self.assertContains(resp, "به انبار برگشت")
+        self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": Visit.STATUS_IN_PROGRESS})
+        self.assertEqual(stock(self.part), 1)
+
+    def test_withdrawn_sms_consent_stops_queued_reminders(self):
+        from .models import Reminder, VisitItem
+
+        visit = self.job(status=Visit.STATUS_DELIVERED)
+        item = VisitItem.objects.filter(visit=visit).first() or VisitItem.objects.create(visit=visit, service_type=self.oil)
+        Reminder.objects.create(visit_item=item, customer=self.customer, motorcycle=self.bike, code="123",
+                                status=Reminder.STATUS_PENDING, message="سلام")
+        self.customer.sms_consent = True
+        self.customer.save()
+        self.assertEqual(len(services.pending_groups()), 1)
+        self.customer.sms_consent = False
+        self.customer.save()
+        self.assertEqual(services.pending_groups(), [])
+        with mock.patch("crm.sms.send") as send:
+            services.send_pending_via_panel()
+            send.assert_not_called()
+
+    def test_new_shops_send_reminders_to_everyone(self):
+        self.assertFalse(ShopSettings().experiment_enabled)

@@ -77,6 +77,7 @@ def account(request):
     with tenancy.using(tenancy.PLATFORM):
         acc = ShopAccount.objects.filter(slug=slug).first()
         offers = list(Plan.objects.filter(is_active=True))
+        # سابقه پرداخت اشتراک فقط برای مدیر (شاگرد مبلغ و کد پیگیری واریزها را نمی‌بیند)
         renewals = list(acc.renewals.all()[:10]) if acc else []
     if acc is None:
         return render(request, "crm/account.html", {"no_account": True})
@@ -109,7 +110,7 @@ def account(request):
                 messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
             return redirect("crm:account")
     return render(request, "crm/account.html", {
-        "acc": acc, "state": state, "plans": plans, "packs": packs, "renewals": renewals, "owner": owner,
+        "acc": acc, "state": state, "plans": plans, "packs": packs, "renewals": renewals if owner else [], "owner": owner,
         "form": form, "form_kind": form_kind, "billing": sitecfg.billing(),
         "pending": Plan.KIND_PLAN in pending, "pending_sms": Plan.KIND_SMS in pending,
         "grace_days": subscription.GRACE_DAYS, "sms_mode": sms.mode(),
