@@ -2103,3 +2103,18 @@ class ReviewFixesTests(Base):
 
     def test_new_shops_send_reminders_to_everyone(self):
         self.assertFalse(ShopSettings().experiment_enabled)
+
+
+class ControlGroupMigrationTests(TestCase):
+    def test_migration_turns_the_control_group_off(self):
+        import importlib
+
+        from django.apps import apps as global_apps
+        from django.db import connection
+
+        shop = ShopSettings.load()
+        shop.experiment_enabled = True
+        shop.save()
+        migration = importlib.import_module("crm.migrations.0016_control_group_off")
+        migration.turn_off(global_apps, type("E", (), {"connection": connection})())
+        self.assertFalse(ShopSettings.load().experiment_enabled)

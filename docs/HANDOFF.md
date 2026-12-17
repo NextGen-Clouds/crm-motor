@@ -247,7 +247,7 @@ tech company. Zero starting capital, very small team.
       the transaction (a double click no longer extends twice / adds SMS twice).
     - `reminders` skips disabled shops and shops whose subscription has ended.
     - `ShopSettings.experiment_enabled` (control group gets no reminders) now defaults to False for new shops;
-      existing shops keep their value (ask the user about the main shop).
+      migration 0016 then turned it off for every existing shop too (user decision, Dec 2026); history stays.
     - `autoupdate.sh` aborts the install if any pre-update backup fails; `update-from-file.sh` checks explicitly that
       the installed commit is an ancestor of the bundle's. Rehearsed: old bundle refused, backup failure stops, normal install.
     - Dashboard shows the real number of pending reminders; backup download works on Windows; removed the stray

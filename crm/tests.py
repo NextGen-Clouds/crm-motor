@@ -85,6 +85,9 @@ class DueDateTests(Fixtures):
 
 class ReminderFlowTests(Fixtures):
     def test_prepare_assigns_by_group_and_is_idempotent(self):
+        # آزمایش گروه کنترل (پیش‌فرض خاموش است؛ مدیر می‌تواند روشنش کند)
+        self.shop.experiment_enabled = True
+        self.shop.save()
         test_c = self.make_customer("09120000001", Customer.GROUP_TEST)
         ctrl_c = self.make_customer("09120000002", Customer.GROUP_CONTROL)
         no_c = self.make_customer("09120000003", consent=False)
