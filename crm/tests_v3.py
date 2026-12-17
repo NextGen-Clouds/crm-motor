@@ -1697,6 +1697,50 @@ class PlatformBase(TestCase):
 
 
 class SignupSubscriptionTests(PlatformBase):
+    def test_initial_monthly_price_is_platform_only_and_matches_renewal(self):
+        from .models import Plan, RenewalRequest
+
+        self.assertFalse(Plan.objects.exists())
+        with self.tenancy.using("shop2"):
+            self.assertFalse(Plan.objects.exists())
+        with self.platform():
+            plan = Plan.objects.get(kind=Plan.KIND_PLAN, is_active=True)
+            self.assertEqual((plan.months, plan.price), (1, 2_311_200))
+        pricing = self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(pricing, "۲٬۳۱۱٬۲۰۰", count=1)
+        self.assertNotContains(pricing, "به‌زودی")
+        self.assertEqual(self.signup().status_code, 302)
+        shop = self.shop_client()
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "۲٬۳۱۱٬۲۰۰")
+        resp = shop.post("/account/", {"plan": plan.pk, "ref_code": "123456789",
+                                       "paid_on": jalali_str(timezone.localdate())}, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertRedirects(resp, "/account/", fetch_redirect_response=False)
+        with self.platform():
+            request = RenewalRequest.objects.get()
+            self.assertEqual((request.months, request.amount), (1, 2_311_200))
+
+    def test_initial_price_preserves_existing_plans_and_sms_packs(self):
+        import importlib
+
+        from django.apps import apps
+        from django.db import connection
+
+        from .models import Plan
+
+        migration = importlib.import_module("crm.migrations.0018_initial_monthly_plan")
+        with self.platform():
+            Plan.objects.update(price=750000, months=3)
+            pack = Plan.objects.create(kind=Plan.KIND_SMS, months=0, sms_count=500, price=200000, name="پیامک")
+            with connection.schema_editor(atomic=False) as editor:
+                migration.add_monthly_plan(apps, editor)
+                self.assertEqual(Plan.objects.get(kind=Plan.KIND_PLAN).price, 750000)
+                Plan.objects.filter(kind=Plan.KIND_PLAN).delete()
+                migration.add_monthly_plan(apps, editor)
+                migration.add_monthly_plan(apps, editor)
+            self.assertEqual(Plan.objects.get(kind=Plan.KIND_PLAN).price, 2_311_200)
+            pack.refresh_from_db()
+            self.assertEqual((pack.price, pack.sms_count), (200000, 500))
+
     def test_pricing_only_highlights_a_unique_lowest_monthly_rate(self):
         from .models import Plan
 
@@ -1704,6 +1748,7 @@ class SignupSubscriptionTests(PlatformBase):
             return self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
 
         with self.platform():
+            Plan.objects.filter(kind=Plan.KIND_PLAN).update(is_active=False)
             first = Plan.objects.create(name="سه‌ماهه", months=3, price=900001)
             Plan.objects.create(name="پیامک", kind=Plan.KIND_SMS, sms_count=100, price=100)
         self.assertNotContains(pricing(), "کمترین هزینهٔ ماهانه")
@@ -1889,6 +1934,8 @@ class SignupSubscriptionTests(PlatformBase):
         from . import subscription
         from .models import Plan
 
+        with self.platform():
+            Plan.objects.filter(kind=Plan.KIND_PLAN).update(is_active=False)
         self.assertContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "به‌زودی")
         with self.platform():
             Plan.objects.create(name="ماهانه", months=1, price=500000)
@@ -1896,6 +1943,7 @@ class SignupSubscriptionTests(PlatformBase):
         pricing = self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
         self.assertContains(pricing, "ماهانه")
         self.assertNotContains(pricing, "قدیمی")
+        self.assertNotContains(pricing, "۲٬۳۱۱٬۲۰۰")
         panel = Client()
         panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
         url = "/panel/shops/shop2/subscription/"

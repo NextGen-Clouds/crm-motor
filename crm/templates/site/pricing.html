@@ -9,14 +9,22 @@
     <header class="pricing-intro">
       <span class="overline">تعرفه‌های پیستون</span>
       <h1>یک اشتراک، <span>همهٔ امکانات</span></h1>
-      {% if plans %}
+      {% if plans|length == 1 and plans.0.months == 1 %}
+        {% with p=plans.0 %}
+        <div class="monthly-rate">
+          <span>{{ p.name }}</span>
+          <strong>{{ p.price|money }} <small>تومان در ماه</small></strong>
+        </div>
+        {% if p.note %}<p class="plan-note">{{ p.note }}</p>{% endif %}
+        {% endwith %}
+      {% elif plans %}
         <p>امکانات همهٔ اشتراک‌ها یکسان است. فقط مدت استفاده را انتخاب می‌کنید.</p>
       {% else %}
         <p>قیمت اشتراک‌ها به‌زودی اعلام می‌شود.</p>
       {% endif %}
     </header>
 
-    {% if plans %}
+    {% if plans|length > 1 or plans.0.months > 1 %}
     <section class="plans" aria-label="قیمت اشتراک‌ها">
       {% for p in plans %}
       <article class="plan{% if p.pk == best_plan_id %} best{% endif %}">

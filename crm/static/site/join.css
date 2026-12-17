@@ -20,6 +20,11 @@
 .pricing-intro { padding: clamp(40px, 4vw, 65px) 0 36px; text-align: center; }
 .pricing-intro h1 { margin-top: 10px; }
 .pricing-intro p { margin-top: 10px; color: var(--subtle); text-wrap: balance; }
+.monthly-rate { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 5px 14px; margin-top: 16px; }
+.monthly-rate span { background: #ffede0; color: #a63c07; padding: 3px 13px; border-radius: 20px; font-size: .95rem; font-weight: 700; }
+.monthly-rate strong { font-size: clamp(1.45rem, 2.4vw, 2rem); line-height: 1.5; }
+.monthly-rate small { color: var(--ink-2); font-weight: 400; font-size: 1rem; }
+.monthly-rate span, .pricing-intro .plan-note { overflow-wrap: anywhere; }
 .offer, .plan, .signup-layout, .sms-packs ul {
   background: white; border-radius: 24px; border: 1px solid var(--edge);
   box-shadow: 0 12px 35px -15px #10172012;
@@ -156,6 +161,9 @@
   .pricing-intro h1 { margin-top: 5px; font-size: clamp(1.55rem, 7.3vw, 2rem); }
   .pricing-intro .overline { font-size: .84rem; }
   .pricing-intro p { font-size: .92rem; }
+  .monthly-rate { gap: 4px 9px; margin-top: 10px; }
+  .monthly-rate span { font-size: .82rem; padding: 2px 9px; }
+  .monthly-rate small { font-size: .88rem; }
   .offer { padding: 8px; border-radius: 18px; }
   .offer-photo { min-height: 208px; padding: 18px; border-radius: 12px; }
   .offer-copy h2 { font-size: 1.8rem; }
