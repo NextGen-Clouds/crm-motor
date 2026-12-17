@@ -1,17 +1,5 @@
 {% extends "site/base.html" %}
 {% load static crm_tags %}
-{% block body_class %}home{% endblock %}
-{% block theme_color %}#ffffff{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'site/home.css' %}">{% endblock %}
-{% block menu_toggle %}
-    <button class="menu-toggle" type="button" aria-controls="site-links" aria-expanded="false" aria-label="فهرست">
-      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-    </button>
-{% endblock %}
-{% block login_icon %}
-  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg>
-{% endblock %}
-
 {% block content %}
 <main>
 <section class="hero" id="top" aria-labelledby="headline">
@@ -208,4 +196,3 @@
   <video aria-labelledby="video-title" controls playsinline muted preload="none"></video>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="{% static 'site/home.js' %}" defer></script>{% endblock %}

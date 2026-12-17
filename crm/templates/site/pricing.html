@@ -1,83 +1,108 @@
 {% extends "site/base.html" %}
-{% load crm_tags %}
-{% block title %}تعرفه | پیستون{% endblock %}
-{% block description %}تعرفه اشتراک پیستون، نرم‌افزار تعمیرگاه موتور. {% if trial_days %}{{ trial_days }} روز رایگان، {% endif %}بدون نصب و بدون کارت بانکی.{% endblock %}
+{% load static crm_tags %}
+{% block title %}تعرفه‌های پیستون | اشتراک و بستهٔ پیامک{% endblock %}
+{% block description %}تعرفه اشتراک پیستون برای تعمیرگاه‌های موتورسیکلت و هزینهٔ بسته‌های پیامک.{% if signup_open and trial_days %} {{ trial_days|fa }} روز رایگان، بدون کارت بانکی.{% endif %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/join.css' %}">{% endblock %}
 {% block content %}
-<section class="page-hero">
-  <div class="hero-grid" aria-hidden="true"></div>
-  <div class="wrap narrow center">
-    <span class="eyebrow"><i class="dot"></i>تعرفه</span>
-    <h1>ساده و بدون هزینه پنهان</h1>
-    <p class="hero-lead">همه امکانات در همه پلن‌ها هست؛ فقط مدت اشتراک فرق می‌کند.{% if trial_days %} {{ trial_days|fa }} روز اول رایگان است.{% endif %}</p>
-  </div>
-</section>
-
-<section class="section pricing-section">
+<main class="join pricing">
   <div class="wrap">
+    <header class="pricing-intro">
+      <span class="overline">تعرفه‌های پیستون</span>
+      <h1>یک اشتراک، <span>همهٔ امکانات</span></h1>
+      {% if plans %}
+        <p>امکانات همهٔ اشتراک‌ها یکسان است. فقط مدت استفاده را انتخاب می‌کنید.</p>
+      {% else %}
+        <p>قیمت اشتراک‌ها به‌زودی اعلام می‌شود.</p>
+      {% endif %}
+    </header>
+
     {% if plans %}
-    <div class="plans">
+    <section class="plans" aria-label="قیمت اشتراک‌ها">
       {% for p in plans %}
-      <div class="plan reveal{% if forloop.last and plans|length > 1 %} best{% endif %}">
-        {% if forloop.last and plans|length > 1 %}<span class="plan-badge">به‌صرفه‌ترین</span>{% endif %}
-        <h3>{{ p.name }}</h3>
-        <div class="plan-price"><b>{{ p.price|money }}</b> <span>تومان</span></div>
-        <div class="plan-sub">{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی {{ p.per_month|money }} تومان{% endif %}</div>
+      <article class="plan{% if p.pk == best_plan_id %} best{% endif %}">
+        <div class="plan-name">
+          <h2>{{ p.name }}</h2>
+          {% if p.pk == best_plan_id %}<span>کمترین هزینهٔ ماهانه</span>{% endif %}
+        </div>
+        <div class="price"><strong>{{ p.price|money }}</strong> تومان</div>
+        <p class="equivalent">{% icon "calendar" %}{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی حدود {{ p.per_month|money }} تومان{% endif %}</p>
         {% if p.note %}<p class="plan-note">{{ p.note }}</p>{% endif %}
-        {% if signup_open %}<a class="btn {% if forloop.last and plans|length > 1 %}primary{% else %}outline{% endif %} block" href="/register/">شروع رایگان</a>{% endif %}
-      </div>
+      </article>
       {% endfor %}
-    </div>
-    {% else %}
-    <div class="plans-soon reveal">
-      <h3>قیمت‌ها به‌زودی اعلام می‌شود</h3>
-      <p>{% if signup_open %}تا آن موقع می‌توانید ثبت‌نام کنید و رایگان استفاده کنید.{% else %}برای قیمت و شرایط پیام بدهید.{% endif %}</p>
-    </div>
+    </section>
     {% endif %}
 
-    <div class="included reveal">
-      <h3>در همه پلن‌ها</h3>
-      <ul>
-        <li>{% icon "check" %}کارت کار، پذیرش با عکس و رسید QR</li>
-        <li>{% icon "check" %}پیامک یادآوری سرویس و وضعیت کار</li>
-        <li>{% icon "check" %}انبار، خرید و فروش قطعه</li>
-        <li>{% icon "check" %}صندوق، هزینه‌ها و سود ماهانه</li>
-        <li>{% icon "check" %}کاربر جدا برای شاگردها</li>
-        <li>{% icon "check" %}بکاپ کامل با یک دکمه</li>
-        <li>{% icon "check" %}گارانتی و برگشتی</li>
-        <li>{% icon "check" %}آدرس اختصاصی تعمیرگاه</li>
-      </ul>
-      <p class="muted-note">اعتبار پیامک جدا از اشتراک است و از داخل برنامه خریده می‌شود.</p>
-    </div>
+    <section class="offer" aria-label="شرایط اشتراک">
+      <div class="offer-photo">
+        <img src="{% static 'site/img/subscription.webp' %}" width="1152" height="768" alt="" fetchpriority="high">
+        <div class="offer-copy">
+          {% if signup_open %}
+            {% if trial_days %}
+            <h2>{{ trial_days|fa }} روز <span>رایگان</span></h2>
+            <p>با همهٔ امکانات، بدون نیاز به کارت بانکی</p>
+            {% else %}
+            <h2>شروع با پیستون</h2>
+            <p>تعمیرگاهتان را با آدرس اختصاصی ثبت کنید.</p>
+            {% endif %}
+            <a class="btn primary" href="/register/">{% if trial_days %}شروع رایگان{% else %}ثبت‌نام تعمیرگاه{% endif %}{% icon "chev-left" %}</a>
+          {% else %}
+            <h2>راه‌اندازی تعمیرگاه</h2>
+            <p>ثبت‌نام آنلاین فعلاً بسته است.</p>
+            <a class="btn primary" href="/#contact">ارتباط با پیستون{% icon "message" %}</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="included">
+        <h2>اشتراک پیستون شامل چیست؟</h2>
+        <ul>
+          <li>{% icon "check" %}پذیرش، عکس و کارت کار</li>
+          <li>{% icon "check" %}رسید و پیگیری آنلاین</li>
+          <li>{% icon "check" %}یادآوری سرویس موتور</li>
+          <li>{% icon "check" %}انبار و فروش قطعات</li>
+          <li>{% icon "check" %}صندوق و سود ماهانه</li>
+          <li>{% icon "check" %}حساب جدا برای شاگرد</li>
+          <li>{% icon "check" %}گارانتی و کارهای برگشتی</li>
+          <li>{% icon "check" %}پشتیبان‌گیری از اطلاعات</li>
+        </ul>
+        <div class="offer-note">
+          <p>{% icon "message" %}<span>اعتبار پیامک را جداگانه از داخل برنامه می‌خرید.{% if packs %} <a href="#sms-packs">دیدن بسته‌ها</a>{% endif %}</span></p>
+        </div>
+      </div>
+    </section>
+
     {% if packs %}
-    <div class="sms-packs reveal">
-      <h3>بسته‌های پیامک</h3>
-      <p class="muted-note">پیامک پذیرش، آماده تحویل و یادآوری سرویس خودکار از طرف تعمیرگاه شما. هر پیامک تا ۷۰ حرف یکی حساب می‌شود.</p>
-      <ul>{% for p in packs %}<li><b>{{ p.sms_count|fa }}</b> پیامک<span>{{ p.price|money }} تومان</span>{% if p.note %}<small>{{ p.note }}</small>{% endif %}</li>{% endfor %}</ul>
-    </div>
+    <section class="sms-packs" id="sms-packs">
+      <div>
+        <span class="overline">ارسال خودکار</span>
+        <h2>بسته‌های پیامک</h2>
+        <p>برای پذیرش، آماده شدن موتور و یادآوری سرویس. پیامک فارسی تا ۷۰ حرف یک پیامک است. در متن‌های بلندتر، هر ۶۷ حرف یک پیامک حساب می‌شود.</p>
+      </div>
+      <ul>{% for p in packs %}
+        <li><b>{{ p.sms_count|money }} پیامک</b><span>{{ p.price|money }} تومان</span>{% if p.note %}<small>{{ p.note }}</small>{% endif %}</li>
+      {% endfor %}</ul>
+    </section>
     {% endif %}
   </div>
-</section>
 
-<section class="section soft">
-  <div class="wrap narrow">
-    <div class="head reveal"><h2>سؤال‌های پرداخت</h2></div>
-    <div class="faq">
-      {% for q, a in faq %}<details class="qa reveal"{% if forloop.first %} open{% endif %}><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>{% endfor %}
-    </div>
-  </div>
-</section>
-
-<section class="section final" id="contact">
-  <div class="wrap narrow">
-    <div class="final-card reveal">
-      <h2>{% if signup_open %}همین حالا شروع کنید{% else %}سؤالی دارید؟{% endif %}</h2>
-      <p class="lead">{% if signup_open %}ثبت‌نام چند دقیقه طول می‌کشد و کارت بانکی نمی‌خواهد.{% else %}پیام بدهید؛ جواب می‌دهیم.{% endif %}</p>
-      <div class="contacts">
-        {% if signup_open %}<a class="btn white lg" href="/register/">{% icon "zap" %}شروع رایگان</a>{% endif %}
-        {% if contact.whatsapp %}<a class="btn ghost-light lg" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
-        {% if contact.instagram %}<a class="btn ghost-light lg" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+  <section class="billing-faq">
+    <div class="wrap narrow">
+      <h2>سؤال‌های اشتراک و پرداخت</h2>
+      <div class="faq">
+        {% if signup_open and trial_days %}
+        <details class="qa"><summary>برای شروع باید هزینه‌ای پرداخت کنم؟<span class="pm" aria-hidden="true"></span></summary>
+          <p>خیر. از زمان ثبت‌نام، {{ trial_days|fa }} روز به همهٔ امکانات برنامه دسترسی دارید. برای ادامه، اشتراک را از داخل برنامه تمدید می‌کنید.</p>
+        </details>
+        {% endif %}
+        {% for q, a in faq %}
+        <details class="qa"><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>
+        {% endfor %}
+      </div>
+      <div class="contacts" id="contact">
+        {% if signup_open %}<a class="btn primary" href="/register/">{% if trial_days %}شروع رایگان {{ trial_days|fa }} روزه{% else %}ثبت‌نام تعمیرگاه{% endif %}{% icon "chev-left" %}</a>{% endif %}
+        {% if contact.whatsapp %}<a class="btn outline" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+        {% if contact.instagram %}<a class="btn outline" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
       </div>
     </div>
-  </div>
-</section>
+  </section>
+</main>
 {% endblock %}

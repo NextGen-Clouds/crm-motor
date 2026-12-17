@@ -1,70 +1,72 @@
 {% extends "site/base.html" %}
-{% load crm_tags %}
-{% block title %}ثبت‌نام | پیستون{% endblock %}
-{% block description %}ثبت‌نام رایگان در پیستون، نرم‌افزار تعمیرگاه موتور.{% endblock %}
+{% load static crm_tags %}
+{% block title %}ثبت‌نام تعمیرگاه | پیستون{% endblock %}
+{% block description %}برای تعمیرگاه موتور خودتان در پیستون حساب و آدرس اختصاصی بسازید.{% if signup_open and trial_days %} {{ trial_days|fa }} روز اول رایگان است.{% endif %}{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/join.css' %}">{% endblock %}
 {% block content %}
-<section class="page-hero compact">
-  <div class="hero-grid" aria-hidden="true"></div>
-  <div class="wrap narrow center">
-    <h1>ثبت‌نام تعمیرگاه</h1>
-    <p class="hero-lead">{% if closed %}ثبت‌نام آنلاین فعلاً بسته است.{% else %}تعمیرگاه شما همین حالا روی آدرس خودش آماده می‌شود{% if trial_days %}؛ {{ trial_days|fa }} روز اول رایگان{% endif %}.{% endif %}</p>
-  </div>
-</section>
-<section class="section form-section">
-  <div class="wrap narrow">
-    {% if closed %}
-    <div class="form-card center">
-      <p>برای راه‌اندازی تعمیرگاه‌تان پیام بدهید.</p>
-      <div class="contacts dark">
-        {% if contact.whatsapp %}<a class="btn primary" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
-        {% if contact.instagram %}<a class="btn outline" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+<main class="join signup">
+  <div class="wrap">
+    <div class="signup-layout{% if closed %} closed{% endif %}">
+      <div class="form-pane">
+        <h1>ثبت‌نام <span>تعمیرگاه</span></h1>
+        {% if closed %}
+          <p>ثبت‌نام آنلاین فعلاً بسته است. برای راه‌اندازی تعمیرگاهتان با ما تماس بگیرید.</p>
+          <div class="contacts">
+            {% if contact.whatsapp %}<a class="btn primary" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+            {% if contact.instagram %}<a class="btn outline" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+            <a class="btn outline" href="/#contact">راه‌های تماس</a>
+          </div>
+        {% else %}
+          <p class="signup-intro">{% if trial_days %}{{ trial_days|fa }} روز رایگان، بدون نیاز به کارت بانکی{% else %}برای تعمیرگاه خودتان یک حساب مدیر بسازید.{% endif %}</p>
+          <form method="post" class="form-card" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="fgrid">
+              {% include "site/_signup_field.html" with field=form.owner_name symbol="user" %}
+              {% include "site/_signup_field.html" with field=form.phone symbol="phone" %}
+              {% include "site/_signup_field.html" with field=form.shop_name symbol="store" %}
+              {% include "site/_signup_field.html" with field=form.city symbol="pin" %}
+              <div class="fld wide">
+                <label for="{{ form.slug.id_for_label }}">آدرس اختصاصی تعمیرگاه</label>
+                <div class="input-row address" dir="ltr">{{ form.slug }}<span id="domain">.{{ domain }}</span></div>
+                <p class="hint" id="slug-hint">۳ تا ۳۰ حرف انگلیسی، عدد یا خط تیره بنویسید.</p>
+                <p class="hint" id="slug-status" aria-live="polite"></p>
+                <div id="slug-errors">{{ form.slug.errors }}</div>
+              </div>
+              <div class="fld wide">
+                <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+                <div class="input-row password">
+                  {% icon "lock" %}{{ form.password }}
+                  <button type="button" class="show-password" aria-controls="id_password" aria-pressed="false" aria-label="نمایش رمز عبور" hidden>{% icon "eye" %}</button>
+                </div>
+                <p class="hint">برای ورود، از شمارهٔ موبایل و همین رمز استفاده کنید.</p>
+                {{ form.password.errors }}
+              </div>
+            </div>
+            <div class="hp" aria-hidden="true"><label>وب‌سایت <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+            <label class="consent">{{ form.accept }}<span>اطلاعات تعمیرگاه متعلق به من است و موافقم پیستون فقط برای ارائهٔ خدمات برنامه از آن استفاده کند.</span></label>
+            {{ form.accept.errors }}
+            <button class="btn primary submit" type="submit">ساخت حساب تعمیرگاه{% icon "chev-left" %}</button>
+          </form>
+        {% endif %}
+        <p class="login-link">قبلاً ثبت‌نام کرده‌اید؟ <a href="/login/">وارد شوید</a></p>
       </div>
+      <aside class="signup-photo" aria-label="تعمیرگاه شما در پیستون">
+        {% if not closed %}
+          <div class="shop-example">
+            <span class="overline">پیش‌نمایش تعمیرگاه شما</span>
+            <div class="shop-id">
+              <span class="shop-mark">{% icon "store" %}</span>
+              <div>
+                <strong id="preview-name">رضا موتور</strong>
+                <bdi dir="ltr" id="preview-host">rezamotor.{{ domain }}</bdi>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </aside>
     </div>
-    {% else %}
-    <form method="post" class="form-card" novalidate>{% csrf_token %}
-      {% if form.non_field_errors %}<div class="form-error">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
-      <div class="fgrid">
-        {% for f in form %}{% if f.name in "owner_name phone shop_name city" %}
-        <div class="fld {% if f.errors %}bad{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}{% if f.name == "city" %} <small>(اختیاری)</small>{% endif %}</label>{{ f }}{% for e in f.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
-        {% endif %}{% endfor %}
-        <div class="fld wide {% if form.slug.errors %}bad{% endif %}">
-          <label for="id_slug">{{ form.slug.label }}</label>
-          <div class="addr"><input type="text" name="slug" id="id_slug" value="{{ form.slug.value|default:'' }}" maxlength="30" placeholder="rezamotor" autocapitalize="none" spellcheck="false" autocomplete="off" dir="ltr" required><span>.{{ domain }}</span></div>
-          <div class="hint" id="slug-hint">حروف کوچک انگلیسی، عدد و خط تیره. شما و کارکنان‌تان با همین آدرس وارد می‌شوید.</div>
-          {% for e in form.slug.errors %}<div class="err">{{ e }}</div>{% endfor %}
-        </div>
-        <div class="fld wide {% if form.password.errors %}bad{% endif %}"><label for="id_password">{{ form.password.label }} <small>(حداقل ۸ حرف)</small></label>{{ form.password }}
-          <div class="hint">نام کاربری شما همان شماره موبایل است.</div>
-          {% for e in form.password.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
-        <div class="hp" aria-hidden="true"><label>وب‌سایت <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <label class="chk wide {% if form.accept.errors %}bad{% endif %}">{{ form.accept }} <span>اطلاعات تعمیرگاهم مال خودم است و قبول دارم پیستون فقط برای کار برنامه از آن استفاده کند.</span></label>
-      </div>
-      <button class="btn primary lg block" type="submit">{% icon "zap" %}ساختن تعمیرگاه من</button>
-      <p class="small-note">قبلاً ثبت‌نام کرده‌اید؟ <a href="/login/">ورود</a></p>
-    </form>
-    {% endif %}
   </div>
-</section>
+</main>
 {% endblock %}
-{% block scripts %}
-<script>
-(function () {
-  var slug = document.getElementById("id_slug"), hint = document.getElementById("slug-hint"),
-      shop = document.getElementById("id_shop_name"), touched = !!(slug && slug.value), timer;
-  if (!slug) return;
-  slug.addEventListener("input", function () {
-    touched = true;
-    slug.value = slug.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
-    clearTimeout(timer);
-    timer = setTimeout(check, 350);
-  });
-  function check() {
-    if (!slug.value) { hint.textContent = ""; return; }
-    fetch("/register/check/?slug=" + encodeURIComponent(slug.value)).then(function (r) { return r.json(); }).then(function (d) {
-      hint.className = "hint " + (d.ok ? "ok" : "no");
-      hint.textContent = d.ok ? "✔ آزاد است: " + d.host : d.error;
-    }).catch(function () {});
-  }
-})();
-</script>
-{% endblock %}
+{% block scripts %}{% if not closed %}<script src="{% static 'site/signup.js' %}" defer></script>{% endif %}{% endblock %}

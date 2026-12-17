@@ -1,5 +1,6 @@
 """صفحه معرفی پیستون: امکانات، آموزش، تعرفه، سؤال‌ها و تماس."""
 import re
+from fractions import Fraction
 
 from django.conf import settings
 from django.http import Http404, HttpResponse
@@ -51,11 +52,10 @@ LESSONS = [
 ]
 
 PRICING_FAQ = [
-    ("دوره رایگان چطور است؟", "بعد از ثبت‌نام، تعمیرگاه شما همان لحظه آماده است و تا آخر دوره رایگان همه امکانات را دارید. کارت بانکی نمی‌خواهد."),
-    ("بعد از دوره رایگان چه می‌شود؟", "از داخل برنامه (منوی اشتراک) یکی از پلن‌ها را انتخاب و تمدید می‌کنید. اگر تمدید نکنید، چند روز مهلت دارید و بعد برنامه تا تمدید بسته می‌شود؛ اطلاعات‌تان پاک نمی‌شود."),
-    ("پرداخت چطور است؟", "فعلاً کارت‌به‌کارت؛ کد پیگیری را در برنامه وارد می‌کنید و بعد از تأیید، اشتراک خودکار تمدید می‌شود."),
-    ("پیامک‌ها چطور فرستاده می‌شود؟", "با خرید بسته پیامک از داخل برنامه، پیامک پذیرش، آماده تحویل و یادآوری سرویس خودکار از طرف تعمیرگاه شما می‌رود. بدون بسته هم پیامک‌ها با یک دکمه از گوشی خودتان فرستاده می‌شود."),
-    ("اطلاعاتم مال کیست؟", "مال خودتان. هر وقت بخواهید از «تنظیمات ← پشتیبان» نسخه کامل اطلاعات را دانلود کنید."),
+    ("چطور اشتراکم را تمدید کنم؟", "در بخش «اشتراک» برنامه، مدت را انتخاب کنید. مبلغ را کارت‌به‌کارت کنید و کد پیگیری را ثبت کنید. بعد از تأیید واریز، اشتراک تمدید می‌شود."),
+    ("اگر تمدید نکنم، اطلاعاتم پاک می‌شود؟", "خیر. بعد از پایان مهلت تمدید، دسترسی به برنامه تا زمان تمدید محدود می‌شود و اطلاعات تعمیرگاه باقی می‌ماند."),
+    ("برای پیامک حتماً باید بسته بخرم؟", "بسته برای ارسال خودکار پیامک است. بدون بسته هم می‌توانید پیامک‌های آماده را از گوشی خودتان بفرستید."),
+    ("چطور از اطلاعاتم نسخهٔ پشتیبان بگیرم؟", "مدیر تعمیرگاه می‌تواند از قسمت «پشتیبان» در تنظیمات، نسخهٔ پایگاه داده را دانلود کند."),
 ]
 FAQ = [
     ("باید چیزی نصب کنم؟", "خیر. پیستون در مرورگر گوشی و کامپیوتر باز می‌شود. می‌توانید میان‌برش را به صفحهٔ اصلی گوشی اضافه کنید."),
@@ -150,8 +150,17 @@ def pricing(request):
     from .models import Plan
 
     offers = list(Plan.objects.filter(is_active=True)) if tenancy.current() == tenancy.PLATFORM else []
+    plans = [p for p in offers if p.kind == Plan.KIND_PLAN]
+    # Compare exact monthly rates independently of display order and rounding.
+    rates = {p.pk: Fraction(p.price, p.months) for p in plans if p.months}
+    best = None
+    if len(rates) > 1:
+        lowest = min(rates.values())
+        winners = [pk for pk, rate in rates.items() if rate == lowest]
+        if len(winners) == 1:
+            best = winners[0]
     return render(request, "site/pricing.html", {
-        **_billing_ctx(), "plans": [p for p in offers if p.kind == Plan.KIND_PLAN],
+        **_billing_ctx(), "plans": plans, "best_plan_id": best,
         "packs": [p for p in offers if p.kind == Plan.KIND_SMS], "contact": _contact(), "faq": PRICING_FAQ,
         "canonical": request.build_absolute_uri("/pricing/"),
     })
@@ -194,7 +203,7 @@ def register_check(request):
 
     if not signup.signup_open():
         return JsonResponse({"ok": False, "error": "ثبت‌نام بسته است."})
-    slug = (request.GET.get("slug") or "").strip().lower()[:40]
+    slug = (request.GET.get("slug") or "").strip().lower()[:40].translate(sitecfg.PERSIAN_DIGITS)
     problem = signup.slug_problem(slug)
     return JsonResponse({"ok": not problem, "error": problem, "host": tenancy.host_for(slug) if not problem else ""})
 

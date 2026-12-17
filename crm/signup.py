@@ -63,12 +63,27 @@ class SignupForm(forms.Form):
         widget=forms.TextInput(attrs={"autocapitalize": "none", "spellcheck": "false", "autocomplete": "off", "dir": "ltr"}),
     )
     password = forms.CharField(label="رمز عبور", min_length=8, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
-    accept = forms.BooleanField(label="قوانین استفاده را قبول دارم")
+    accept = forms.BooleanField(
+        label="قوانین استفاده را قبول دارم",
+        error_messages={"required": "برای ساخت حساب، این گزینه را تأیید کنید."},
+    )
     website = forms.CharField(required=False)  # مخفی؛ فقط ربات‌ها پرش می‌کنند
 
     def __init__(self, *args, ip="", **kwargs):
         self.ip = ip
         super().__init__(*args, **kwargs)
+        for key, placeholder, autocomplete in (
+            ("owner_name", "مثلاً رضا محمدی", "name"),
+            ("phone", "۰۹۱۲۱۲۳۴۵۶۷", "tel"),
+            ("shop_name", "مثلاً رضا موتور", "organization"),
+            ("city", "تهران", "address-level2"),
+        ):
+            self.fields[key].widget.attrs.update(placeholder=placeholder, autocomplete=autocomplete)
+        self.fields["phone"].widget.attrs["dir"] = "ltr"
+        self.fields["slug"].widget.attrs.update({
+            "placeholder": "rezamotor", "aria-describedby": "slug-hint slug-status slug-errors",
+        })
+        self.fields["password"].widget.attrs.update(placeholder="حداقل ۸ کاراکتر", dir="auto")
 
     def clean_phone(self):
         phone = normalize_phone(self.cleaned_data["phone"])
@@ -79,7 +94,7 @@ class SignupForm(forms.Form):
         return phone
 
     def clean_slug(self):
-        slug = (self.cleaned_data["slug"] or "").strip().lower()
+        slug = to_en_digits(self.cleaned_data["slug"]).strip().lower()
         problem = slug_problem(slug)
         if problem:
             raise ValidationError(problem)

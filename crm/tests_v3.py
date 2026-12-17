@@ -1697,6 +1697,59 @@ class PlatformBase(TestCase):
 
 
 class SignupSubscriptionTests(PlatformBase):
+    def test_pricing_only_highlights_a_unique_lowest_monthly_rate(self):
+        from .models import Plan
+
+        def pricing():
+            return self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
+
+        with self.platform():
+            first = Plan.objects.create(name="سه‌ماهه", months=3, price=900001)
+            Plan.objects.create(name="پیامک", kind=Plan.KIND_SMS, sms_count=100, price=100)
+        self.assertNotContains(pricing(), "کمترین هزینهٔ ماهانه")
+        with self.platform():
+            # Same rounded monthly cost, but the first option is a little cheaper.
+            Plan.objects.create(name="شش‌ماهه", months=6, price=1800003)
+        page = pricing()
+        self.assertEqual(page.context["best_plan_id"], first.pk)
+        self.assertContains(page, "کمترین هزینهٔ ماهانه", count=1)
+        self.assertContains(page, "بسته‌های پیامک")
+        with self.platform():
+            Plan.objects.create(name="سالانه", months=12, price=3600004)
+        self.assertNotContains(pricing(), "کمترین هزینهٔ ماهانه")
+
+    def test_pricing_and_registration_follow_signup_settings(self):
+        from . import sitecfg
+
+        sitecfg.save_billing({"trial_days": 0})
+        for url in ("/pricing/", "/register/"):
+            page = self.client.get(url, HTTP_HOST="pistonlabs.ir")
+            self.assertNotContains(page, "رایگان")
+            self.assertContains(page, "ثبت‌نام")
+        sitecfg.save_billing({"signup_open": False})
+        for url in ("/pricing/", "/register/"):
+            page = self.client.get(url, HTTP_HOST="pistonlabs.ir")
+            self.assertContains(page, "ثبت‌نام آنلاین فعلاً بسته است")
+            self.assertNotContains(page, 'href="/register/"')
+            self.assertNotContains(page, 'id="id_password"')
+            self.assertNotContains(page, "رایگان")
+
+    def test_signup_validation_and_persian_address_digits(self):
+        page = self.client.get("/register/", HTTP_HOST="pistonlabs.ir")
+        self.assertNotContains(page, 'id="mobile-bar"')
+        self.assertContains(page, 'autocomplete="new-password"')
+        check = self.client.get("/register/check/", {"slug": "Shop۲"}, HTTP_HOST="pistonlabs.ir").json()
+        self.assertFalse(check["ok"])
+        self.assertContains(self.signup(slug="Shop۲"), 'id="id_slug_error"')
+        check = self.client.get("/register/check/", {"slug": "Moto۱۲٣"}, HTTP_HOST="pistonlabs.ir").json()
+        self.assertEqual(check["host"], "moto123.pistonlabs.ir")
+        page = self.signup(slug="Moto۱۲٣", accept="")
+        self.assertEqual(page.context["form"].cleaned_data["slug"], "moto123")
+        self.assertContains(page, 'id="id_accept_error"')
+        self.assertContains(page, "برای ساخت حساب، این گزینه را تأیید کنید.")
+        self.assertNotContains(page, "Kavir-Motor-1405")
+        self.assertFalse(self.tenancy.exists("moto123"))
+
     def test_signup_creates_the_shop_and_logs_the_owner_in(self):
         from .models import ShopAccount
 

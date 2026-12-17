@@ -7,6 +7,21 @@
     if (seal.complete && !seal.naturalWidth) fallback();
   }
 
+  const nav = document.getElementById('nav');
+  const bar = document.getElementById('mobile-bar');
+  const hero = document.querySelector('.hero, .pricing-intro');
+  function onScroll() {
+    const y = window.scrollY;
+    nav.classList.toggle('scrolled', y > 10);
+    if (!bar) return;
+    const show = y > (hero ? hero.offsetHeight * .7 : 200) && window.innerHeight + y < document.body.scrollHeight - 120;
+    bar.classList.toggle('show', show);
+    bar.toggleAttribute('inert', !show);
+    bar.setAttribute('aria-hidden', !show);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
   const menu = document.querySelector('.menu-toggle');
   const links = document.getElementById('site-links');
   function closeMenu() {
@@ -30,6 +45,7 @@
 
   // ترتیب پیمایش کلیدهای جهت‌نما مطابق چینش راست به چپ است.
   const tabs = Array.from(document.querySelectorAll('[data-tour] [role=tab]'));
+  if (!tabs.length) return;
   function selectTab(selected) {
     tabs.forEach(tab => {
       const active = tab === selected;
