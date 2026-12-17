@@ -1,0 +1,21 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}لغو کار{% endblock %}
+{% block content %}
+<form method="post" class="card form-grid">
+  {% csrf_token %}
+  <h1>لغو کار شماره {{ job.no|fa }}</h1>
+  <input type="hidden" name="status" value="cancelled">
+  <input type="hidden" name="paid" value="{{ job.paid }}">
+  <input type="hidden" name="quote" value="{{ job.quote_digest }}">
+  {% for line in parts %}
+    <fieldset><legend>{{ line.description }} · {{ line.qty|qty }} {{ line.part.unit }}</legend>
+      <label class="check"><input type="radio" name="part_{{ line.pk }}" value="return" required>به انبار برگشت</label>
+      <label class="check"><input type="radio" name="part_{{ line.pk }}" value="used" required>مصرف شد</label>
+    </fieldset>
+  {% endfor %}
+  {% if job.paid %}<p class="note warn">دریافتی {{ job.paid|money }} تومان به‌عنوان بستانکاری در حساب مشتری می‌ماند. وجهی برگشت داده نمی‌شود.</p>{% endif %}
+  <button class="btn primary" type="submit">تأیید لغو کار</button>
+  <a class="btn secondary" href="{% url 'crm:job_detail' job.pk %}">انصراف</a>
+</form>
+{% endblock %}

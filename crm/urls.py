@@ -5,6 +5,8 @@ from . import views, views_account, views_extra, views_money, views_settings
 app_name = "crm"
 
 urlpatterns = [
+    path("media/<path:name>", views_extra.private_image, name="private_image"),
+    path("j/<uuid:token>/photo/<int:pk>/", views_extra.public_image, name="public_image"),
     path("", views.dashboard, name="dashboard"),
     path("search/", views_extra.search, name="search"),
     path("visit/new/", views.visit_new, name="visit_new"),

@@ -174,6 +174,12 @@ ok "آدرس: $HOST"
 run_manage() { as_crm bash -c "cd '$APP' && set -a && . ./.env && set +a && .venv/bin/python manage.py $*"; }
 
 say "۶/۸ دیتابیس و فایل‌های ظاهری"
+# Also guard manual installs and the first update launched by the legacy timer.
+if [ -s "$DATA/db.sqlite3" ] && [ -z "${PIN_COMMIT:-}" ]; then
+  snapshot_args=()
+  [ -z "$SITE_DOMAIN" ] || [ ! -f "$DATA/platform/db.sqlite3" ] || snapshot_args+=(--platform)
+  as_crm python3 "$APP/deploy/snapshot.py" pre-update "${snapshot_args[@]}" || fail "پشتیبان سالم تهیه نشد."
+fi
 run_manage migrate --noinput -v0
 if [ "$DEMO" = 1 ] && [ -n "$SITE_DOMAIN" ] && [ ! -f "$DATA/tenants/demo/db.sqlite3" ]; then
   run_manage create_tenant demo --demo >/dev/null && ok "نسخه دمو ساخته شد (demo.$SITE_DOMAIN، کاربر demo، رمز demo)"

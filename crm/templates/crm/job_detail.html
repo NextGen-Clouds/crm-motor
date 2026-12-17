@@ -119,7 +119,7 @@
   <div class="card" id="payments">
     <div class="card-head">
       <h2><span class="h-ico c-green">{% icon "wallet" %}</span>پرداخت</h2>
-      <div>{% if job.balance > 0 %}<span class="pill lg c-rose">مانده: {{ job.balance|money }}</span>{% elif job.grand_total %}<span class="pill lg c-green">{% icon "check" %}تسویه شد</span>{% endif %}</div>
+      <div>{% if job.balance > 0 %}<span class="pill lg c-rose">مانده: {{ job.balance|money }}</span>{% elif job.balance < 0 %}<span class="pill lg c-blue">بستانکاری مشتری: {{ job.overpayment|money }}</span>{% elif job.grand_total %}<span class="pill lg c-green">{% icon "check" %}تسویه شد</span>{% endif %}</div>
     </div>
     {% if job.payments.all %}
     <ul class="list">
@@ -135,6 +135,7 @@
     </ul>
     {% endif %}
     <form method="post" action="{% url 'crm:job_payment_add' job.pk %}" class="form-grid two no-print" style="margin-top:.6rem">{% csrf_token %}
+      {{ payment_form.submission_id }}
       <div class="field"><label for="id_amount">{{ payment_form.amount.label }}</label>{{ payment_form.amount }}</div>
       <div class="field"><label>{{ payment_form.method.label }}</label>
         <div class="segmented">{% for v, label in payment_form.fields.method.choices %}<label><input type="radio" name="method" value="{{ v }}" {% if forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>

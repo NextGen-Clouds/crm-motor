@@ -9,7 +9,9 @@
   </div>
 </div>
 
-{% if no_account %}
+{% if not owner and not no_account %}
+<div class="card"><p>برای بررسی اشتراک و تمدید، به مدیر تعمیرگاه اطلاع دهید.</p></div>
+{% elif no_account %}
 <div class="card"><p class="empty">{% icon "check-circle" %}این تعمیرگاه اشتراک جدا ندارد.</p></div>
 {% else %}
 <div class="grid-2 even">
@@ -30,7 +32,7 @@
     </dl>
     {% if state.status == "expired" %}<p class="note warn" style="margin-top:.8rem">برنامه تا تمدید بسته است، ولی همه اطلاعات تعمیرگاه سر جایش است و لینک مشتری‌ها کار می‌کند.</p>
     {% elif state.status == "grace" %}<p class="note warn" style="margin-top:.8rem">تا {{ state.grace_until|jdate }} مهلت دارید ({{ grace_days|fa }} روز بعد از پایان). بعد از آن تا تمدید فقط همین صفحه باز است.</p>{% endif %}
-    {% if renewals and owner %}
+    {% if owner and renewals %}
     <div class="section-title" style="margin-top:1rem">{% icon "history" "sm" %}درخواست‌های تمدید و خرید</div>
     <ul class="list">
       {% for r in renewals %}<li class="row"><span>{{ r.plan_name }}{% if r.kind == "sms" %} ({{ r.sms_count|fa }} پیامک){% endif %} · {{ r.amount|money }} تومان<br><span class="muted small">واریز {{ r.paid_on|jdate }} · کد {{ r.ref_code }}</span></span>

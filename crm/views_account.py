@@ -74,10 +74,13 @@ def account(request):
     owner = is_owner(request.user)
     if not slug or not tenancy.platform_ready():
         return render(request, "crm/account.html", {"no_account": True})
+    if not owner:
+        if request.method == "POST":
+            raise Http404
+        return render(request, "crm/account.html", {"owner": False, "state": state})
     with tenancy.using(tenancy.PLATFORM):
         acc = ShopAccount.objects.filter(slug=slug).first()
         offers = list(Plan.objects.filter(is_active=True))
-        # سابقه پرداخت اشتراک فقط برای مدیر (شاگرد مبلغ و کد پیگیری واریزها را نمی‌بیند)
         renewals = list(acc.renewals.all()[:10]) if acc else []
     if acc is None:
         return render(request, "crm/account.html", {"no_account": True})
@@ -87,8 +90,6 @@ def account(request):
                if any(r.status == RenewalRequest.PENDING and r.kind == k for r in renewals)}
     form, form_kind = None, None
     if request.method == "POST":
-        if not owner:
-            raise Http404
         form_kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
         form = RenewalForm(request.POST, packs if form_kind == Plan.KIND_SMS else plans)
         if form_kind in pending:

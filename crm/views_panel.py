@@ -8,7 +8,6 @@
 import datetime
 import logging
 import secrets
-import shutil
 from functools import wraps
 from io import StringIO
 from pathlib import Path
@@ -233,7 +232,7 @@ def shop_new(request):
             error = "دامنه سایت تنظیم نشده (SITE_DOMAIN در نصب)."
         elif not tenancy.valid_slug(slug):
             error = "آدرس فقط حروف کوچک انگلیسی، عدد و خط تیره؛ ۱ تا ۳۰ حرف (مثل rezamotor)."
-        elif slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.exists(slug):
+        elif slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.exists(slug) or ShopAccount.objects.filter(slug=slug).exists():
             error = "این آدرس قبلاً گرفته شده."
         elif not data["name"]:
             error = "نام تعمیرگاه را بنویسید."
@@ -244,8 +243,6 @@ def shop_new(request):
             except Exception:
                 # نیمه‌کاره نماند؛ آدرس دوباره قابل استفاده باشد
                 log.exception("ساخت تعمیرگاه %s نشد", slug)
-                shutil.rmtree(tenancy.db_path(slug).parent, ignore_errors=True)
-                shutil.rmtree(tenancy.media_root(slug), ignore_errors=True)
                 error = "ساخت تعمیرگاه نشد. چند دقیقه بعد دوباره امتحان کنید؛ اگر باز نشد، گزارش سرور را ببینید."
                 return render(request, "panel/shop_new.html", {
                     "data": data, "error": error, "domain": settings.TENANT_DOMAIN, "nav": "new",

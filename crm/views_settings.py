@@ -1,5 +1,9 @@
 """بخش تنظیمات داخل برنامه، با همان ظاهر بقیه صفحه‌ها. همه‌چیز (جز تغییر رمز خود کاربر) فقط برای مدیر است."""
 import os
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+import shutil
 import sqlite3
 import tempfile
 
@@ -250,24 +254,31 @@ def settings_backup(request):
     if request.GET.get("download") != "1":
         size = os.path.getsize(db) if os.path.exists(db) else 0
         return render(request, "crm/settings/backup.html", {"size_kb": size // 1024})
-    fd, path = tempfile.mkstemp(suffix=".sqlite3")
-    os.close(fd)
-    src = sqlite3.connect(db)
-    dst = sqlite3.connect(path)
-    with dst:
-        src.backup(dst)
-    src.close()
-    dst.close()
-    handle = open(path, "rb")
-    try:
-        os.unlink(path)  # لینوکس: فایل تا وقتی باز است خوانده می‌شود
-    except PermissionError:  # ویندوز فایل باز را پاک نمی‌کند: از حافظه بفرست
-        import io
-
-        data = handle.read()
-        handle.close()
-        os.unlink(path)
-        handle = io.BytesIO(data)
+    memory = connection.creation.is_in_memory_db(db)
+    if memory and hasattr(sqlite3.Connection, "serialize"):
+        connection.ensure_connection()
+        handle = BytesIO(connection.connection.serialize())
+    else:
+        # Keep the temporary file until FileResponse closes it (including on Windows).
+        handle = tempfile.TemporaryFile()
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                target = Path(folder) / "snapshot.sqlite3"
+                with closing(sqlite3.connect(target)) as dst:
+                    if memory:
+                        # Python 3.10 has no serialize(). Read from the active test transaction.
+                        connection.ensure_connection()
+                        dst.executescript("\n".join(connection.connection.iterdump()))
+                    else:
+                        uri = Path(db).resolve().as_uri() + "?mode=ro"
+                        with closing(sqlite3.connect(uri, uri=True)) as src:
+                            src.backup(dst)
+                with target.open("rb") as snapshot:
+                    shutil.copyfileobj(snapshot, handle)
+            handle.seek(0)
+        except Exception:
+            handle.close()
+            raise
     activity.record(request, activity.SETTINGS, "نسخه پشتیبان (بکاپ) کامل دانلود شد")
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     return FileResponse(handle, as_attachment=True, filename=f"piston-backup-{stamp}.sqlite3")

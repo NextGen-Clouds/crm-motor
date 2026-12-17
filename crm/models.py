@@ -1,4 +1,6 @@
 import datetime
+import hashlib
+import json
 import math
 import random
 import uuid
@@ -405,6 +407,8 @@ class Visit(models.Model):
         help_text="خودکار از ردیف‌های کار حساب می‌شود.",
     )
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    submission_id = models.UUIDField(unique=True, null=True, editable=False)
+    approved_digest = models.CharField(max_length=64, blank=True, editable=False)
     approved_at = models.DateTimeField("زمان تأیید مشتری", null=True, blank=True)
     approved_total = models.PositiveBigIntegerField(
         "مبلغ تأییدشده", null=True, blank=True,
@@ -539,6 +543,8 @@ class Visit(models.Model):
 
     @property
     def grand_total(self):
+        if self.status == self.STATUS_CANCELLED:
+            return 0
         return max(0, self.subtotal - self.discount - self.warranty_waived)
 
     @property
@@ -606,20 +612,47 @@ class Visit(models.Model):
         return self.grand_total - self.paid
 
     @property
+    def overpayment(self):
+        return max(0, -self.balance)
+
+    def quote_digest(self, *, include_discount=True):
+        rows = [(line.pk, line.kind, line.part_id, line.service_type_id, line.description,
+                 str(Decimal(line.qty).quantize(Decimal("0.01"))), line.unit_price) for line in self.lines.all()]
+        payload = [self.token.hex, self.discount if include_discount else None, self.warranty_covered, rows]
+        return hashlib.sha256(json.dumps(payload).encode()).hexdigest()
+
+    @property
     def approval_changed(self):
-        """مشتری تأیید کرده بود ولی جمع کار بعدش بیشتر شده (تأیید قبلی دیگر کافی نیست)."""
-        # از جمع ذخیره‌شده (total_price، با هر تغییر ردیف‌ها به‌روز می‌شود) تا فهرست کارها کوئری اضافه نزند
-        return bool(self.approved_at) and self.approved_total is not None and (self.total_price or 0) > self.approved_total
+        return self.approved_total is not None and (
+            not self.approved_at or (self.total_price or 0) > self.approved_total)
 
     @property
     def approval_ok(self):
         return bool(self.approved_at) and not self.approval_changed
 
+    @property
+    def can_approve(self):
+        if not self.lines.exists() or self.warranty_covered:
+            return False
+        if self.approval_changed:
+            return self.is_open
+        return not self.approved_at and self.status in (self.STATUS_WAITING_APPROVAL, self.STATUS_RECEIVED)
+
     def recalc(self, save=True):
         """جمع کل را از ردیف‌ها حساب می‌کند و خدمات دوره‌ای را همگام می‌کند."""
         self.total_price = self.grand_total
         if save:
-            Visit.objects.filter(pk=self.pk).update(total_price=self.total_price)
+            fields = {"total_price": self.total_price}
+            # A larger discount on identical work keeps the approval, per shop policy.
+            if self.approved_at and (self.approval_changed or (
+                self.approved_digest and self.approved_digest != self.quote_digest(include_discount=False)
+            )):
+                # Keep the original value and the audit log, but never endorse the revised quote.
+                self.approved_at = None
+                fields["approved_at"] = None
+                if self.status == self.STATUS_IN_PROGRESS and not self.warranty_covered:
+                    self.set_status(self.STATUS_WAITING_APPROVAL)
+            Visit.objects.filter(pk=self.pk).update(**fields)
         self.sync_service_items()
 
     def sync_service_items(self):
@@ -634,9 +667,24 @@ class Visit(models.Model):
         for st_id in wanted - existing.keys():
             VisitItem.objects.create(visit=self, service_type_id=st_id)
 
-    def set_status(self, status):
+    @transaction.atomic
+    def set_status(self, status, *, consumed=()):
+        reopening = self.status == self.STATUS_CANCELLED and status != self.status
+        if self.status != status and status == self.STATUS_CANCELLED:
+            for line in self.lines.filter(kind=JobLine.KIND_PART, part__isnull=False).exclude(
+                pk__in=consumed,
+            ).select_related("stock_move", "part"):
+                if hasattr(line, "stock_move"):
+                    StockMove.objects.get_or_create(
+                        return_for=line, defaults={"part": line.part, "qty": -line.stock_move.qty,
+                        "unit_cost": line.unit_cost, "kind": StockMove.KIND_ADJUST,
+                        "note": f"برگشت قطعه از کار لغوشده #{self.no}"})
+        elif reopening:
+            StockMove.objects.filter(return_for__visit=self).delete()
+            # Before migration 0017 a cancelled line kept a zero-quantity stock move.
+            for line in self.lines.filter(stock_move__qty=0, kind=JobLine.KIND_PART):
+                StockMove.objects.filter(line=line).update(qty=-line.qty, note=f"کار #{self.no}")
         fields = ["status"]
-        previous = self.status
         if status != self.status:
             self.status_log = list(self.status_log or []) + [{"s": status, "at": timezone.now().isoformat()}]
             fields.append("status_log")
@@ -644,13 +692,17 @@ class Visit(models.Model):
         if status == self.STATUS_DELIVERED and not self.delivered_at:
             self.delivered_at = timezone.now()
             fields.append("delivered_at")
+        if status == self.STATUS_CANCELLED:
+            self.approved_at = None
+            self.total_price = 0
+            self.approved_total = None
+            self.approved_digest = ""
+            fields.extend(["approved_at", "approved_total", "approved_digest", "total_price"])
+        elif reopening:
+            self.total_price = self.grand_total
+            fields.append("total_price")
         self.save(update_fields=fields)
         self.sync_service_items()
-        if (status == self.STATUS_CANCELLED) != (previous == self.STATUS_CANCELLED):
-            # لغو: قطعه‌های این کار به انبار برمی‌گردند؛ برگشت از لغو: دوباره کم می‌شوند
-            for line in self.lines.filter(kind=JobLine.KIND_PART, part__isnull=False):
-                line.visit = self
-                line.sync_stock()
 
 
 def _photo_path(folder, filename):
@@ -717,6 +769,9 @@ class StockMove(models.Model):
     line = models.OneToOneField(
         "JobLine", on_delete=models.CASCADE, null=True, blank=True, related_name="stock_move"
     )
+    return_for = models.OneToOneField(
+        "JobLine", on_delete=models.CASCADE, null=True, blank=True, related_name="return_move",
+    )
     purchase_line = models.OneToOneField(
         "PurchaseLine", on_delete=models.CASCADE, null=True, blank=True, related_name="stock_move"
     )
@@ -766,24 +821,18 @@ class JobLine(models.Model):
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
-        self.sync_stock()
-
-    def sync_stock(self):
-        """خروج قطعه از انبار برای این ردیف؛ کار لغوشده چیزی از انبار کم نمی‌کند."""
-        if self.kind != self.KIND_PART or not self.part_id:
-            return
-        cancelled = self.visit.status == Visit.STATUS_CANCELLED
-        StockMove.objects.update_or_create(
-            line=self,
-            defaults={
-                "part_id": self.part_id, "qty": Decimal(0) if cancelled else -self.qty, "kind": StockMove.KIND_JOB,
-                "unit_cost": self.unit_cost,
-                "note": f"کار #{self.visit_id}" + (" (لغو شد، برگشت به انبار)" if cancelled else ""),
-            },
-        )
+        if self.kind == self.KIND_PART and self.part_id:
+            StockMove.objects.update_or_create(
+                line=self,
+                defaults={
+                    "part_id": self.part_id, "qty": -self.qty, "kind": StockMove.KIND_JOB,
+                    "unit_cost": self.unit_cost, "note": f"کار #{self.visit_id}",
+                },
+            )
 
 
 class Payment(models.Model):
+    submission_id = models.UUIDField(unique=True, null=True, editable=False)
     METHOD_CASH = "cash"
     METHOD_POS = "pos"
     METHOD_TRANSFER = "transfer"
@@ -809,13 +858,14 @@ class VisitItemQuerySet(models.QuerySet):
     def open(self):
         """آخرین مورد هر خدمت برای هر موتور؛ یعنی هنوز سرویس بعدی‌اش انجام نشده."""
         newer = VisitItem.objects.filter(
+            visit__status=Visit.STATUS_DELIVERED,
             visit__motorcycle=OuterRef("visit__motorcycle"),
             service_type=OuterRef("service_type"),
         ).filter(
             Q(visit__date__gt=OuterRef("visit__date"))
             | Q(visit__date=OuterRef("visit__date"), id__gt=OuterRef("id"))
         )
-        return self.tracked().filter(~Exists(newer))
+        return self.tracked().filter(~Exists(newer), visit__status=Visit.STATUS_DELIVERED)
 
 
 class VisitItem(models.Model):

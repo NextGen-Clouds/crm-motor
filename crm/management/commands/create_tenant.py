@@ -4,6 +4,7 @@
 آدرسش می‌شود rezamotor.<TENANT_DOMAIN>. روی سرور از deploy/add-shop.sh استفاده کنید (گواهی HTTPS هم می‌گیرد).
 """
 import secrets
+import shutil
 from io import StringIO
 
 from django.contrib.auth.models import User
@@ -32,10 +33,27 @@ class Command(BaseCommand):
         slug = opts["slug"].strip().lower()
         if not tenancy.valid_slug(slug):
             raise CommandError("نام آدرس فقط حروف کوچک انگلیسی، عدد و خط تیره (۱ تا ۳۰ حرف)، و غیر از نام‌های رزرو.")
-        if tenancy.exists(slug):
-            raise CommandError(f"تعمیرگاه «{slug}» از قبل هست.")
-        tenancy.db_path(slug).parent.mkdir(parents=True, exist_ok=True)
-        tenancy.media_root(slug).mkdir(parents=True, exist_ok=True)
+        folder = tenancy.db_path(slug).parent
+        media = tenancy.media_root(slug)
+        # Exclusive mkdir is the reservation. Only its creator may clean it up.
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+        except FileExistsError as exc:
+            raise CommandError(f"تعمیرگاه «{slug}» از قبل هست.") from exc
+        try:
+            (folder / ".creating").touch()
+            media.mkdir(parents=True, exist_ok=False)
+            try:
+                self.initialize(slug, opts)
+                (folder / ".creating").unlink()
+            except Exception:
+                shutil.rmtree(media)
+                raise
+        except Exception:
+            shutil.rmtree(folder)
+            raise
+
+    def initialize(self, slug, opts):
         with tenancy.using(slug):
             call_command("migrate", interactive=False, verbosity=0)
             shop = ShopSettings.load()

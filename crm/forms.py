@@ -1,5 +1,6 @@
 import datetime
 import re
+import uuid
 from decimal import Decimal, InvalidOperation
 
 from django import forms
@@ -60,8 +61,8 @@ class FlexibleDecimalField(forms.CharField):
             number = Decimal(text)
         except InvalidOperation:
             raise forms.ValidationError("یک عدد وارد کنید.")
-        if number <= 0:
-            raise forms.ValidationError("باید بیشتر از صفر باشد.")
+        if not number.is_finite() or not Decimal("0.01") <= number <= Decimal("99999999.99"):
+            raise forms.ValidationError("تعداد معتبر و بیشتر از صفر وارد کنید.")
         return number.quantize(Decimal("0.01"))
 
 
@@ -99,6 +100,8 @@ def active_services():
 
 class CustomerBikeForm(forms.Form):
     """بخش مشترک فرم‌های ثبت: مشتری، موتور، کیلومتر، تاریخ."""
+
+    submission_id = forms.UUIDField(required=False, initial=uuid.uuid4, widget=forms.HiddenInput)
 
     phone = forms.CharField(
         label="موبایل مشتری", max_length=20,
@@ -241,7 +244,7 @@ class QuickVisitForm(CustomerBikeForm):
         d = self.cleaned_data
         customer, bike = self.save_customer_bike()
         visit = Visit.objects.create(
-            motorcycle=bike, date=d["date"], km=d.get("km"), notes=d.get("notes", ""),
+            submission_id=d.get("submission_id"), motorcycle=bike, date=d["date"], km=d.get("km"), notes=d.get("notes", ""),
             status=Visit.STATUS_DELIVERED, delivered_at=timezone.now(),
         )
         add_service_lines(visit, d["services"])
@@ -329,7 +332,7 @@ class JobIntakeForm(CustomerBikeForm):
         d = self.cleaned_data
         customer, bike = self.save_customer_bike()
         visit = Visit.objects.create(
-            motorcycle=bike, date=d["date"], km=d.get("km"), complaint=d.get("complaint", ""),
+            submission_id=d.get("submission_id"), motorcycle=bike, date=d["date"], km=d.get("km"), complaint=d.get("complaint", ""),
             technician=d.get("technician"), intake_checklist=d.get("checklist", []),
             intake_checks_all=list(self.check_list),
             status=Visit.STATUS_RECEIVED, promised_date=d.get("promised_date"), estimate=d.get("estimate") or None,
@@ -401,6 +404,7 @@ class JobLineForm(forms.Form):
 
 
 class PaymentForm(forms.ModelForm):
+    submission_id = forms.UUIDField(required=False, initial=uuid.uuid4, widget=forms.HiddenInput)
     amount = FlexibleIntegerField(money=True, label="مبلغ (تومان)")
 
     class Meta:
@@ -677,7 +681,8 @@ def _decimal(text):
     if not text:
         return None
     try:
-        return Decimal(text).quantize(Decimal("0.01"))
+        value = Decimal(text).quantize(Decimal("0.01"))
+        return value if value.is_finite() and value <= Decimal("99999999.99") else False
     except InvalidOperation:
         return False
 
@@ -705,7 +710,10 @@ def parse_lines(data, price_attr):
         if q is False or (q is not None and q <= 0):
             errors.append(f"ردیف {i}: تعداد درست نیست.")
             continue
-        p = parse_int(price) if price else None
+        p = parse_int_strict(price) if price else None
+        if price.strip() and p is None:
+            errors.append(f"ردیف {i}: قیمت را به تومان و بدون اعشار وارد کنید.")
+            continue
         if p is None:
             p = getattr(part, price_attr) if part else 0
         rows.append({"part": part, "description": desc or (part.name if part else ""), "qty": q or Decimal(1), "price": p})

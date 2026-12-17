@@ -218,7 +218,14 @@ class PhotoReceiptTests(Base):
             self.assertTrue(photo.image.name.endswith(".png"))
             self.assertTrue(photo.image.storage.exists(photo.image.name))
             public = self.client.get(reverse("crm:public_job", args=[visit.token.hex]))
-            self.assertContains(public, photo.image.url)
+            image_url = reverse("crm:public_image", args=[visit.token, photo.pk])
+            self.assertContains(public, image_url)
+            self.assertNotContains(public, photo.image.url)
+            guest = Client()
+            self.assertEqual(guest.get(photo.image.url).status_code, 404)
+            self.assertEqual(guest.get(reverse("crm:public_image", args=[self.job().token, photo.pk])).status_code, 404)
+            self.assertEqual(b"".join(guest.get(image_url).streaming_content), PNG)
+            self.assertEqual(b"".join(self.client.get(photo.image.url).streaming_content), PNG)
             self.client.post(reverse("crm:job_photo_delete", args=[visit.pk, photo.pk]))
             self.assertFalse(photo.image.storage.exists(photo.image.name))
 
@@ -811,7 +818,9 @@ class RecordPhotoTests(Base):
             })
             expense = Expense.objects.get()
             self.assertTrue(expense.photo.name.startswith("expenses/"))
+            self.assertEqual(b"".join(self.client.get(expense.photo.url).streaming_content), PNG)
             self.client.force_login(self.worker)
+            self.assertEqual(self.client.get(expense.photo.url).status_code, 404)
             resp = self.client.post(reverse("crm:record_photo", args=["expense", expense.pk]), {"action": "delete"})
             self.assertRedirects(resp, reverse("crm:dashboard"))
             expense.refresh_from_db()
@@ -959,10 +968,14 @@ class TenancyTests(TestCase):
         data = b"".join(resp.streaming_content)
         path = tempfile.mktemp(suffix=".sqlite3")
         self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
-        open(path, "wb").write(data)
-        names = [r[0] for r in sqlite3.connect(path).execute("select first_name from crm_customer")]
-        self.assertNotIn("مشتری‌اصلی", names)
-        shop = sqlite3.connect(path).execute("select name from crm_shopsettings").fetchone()[0]
+        with open(path, "wb") as target:
+            target.write(data)
+        from contextlib import closing
+        with closing(sqlite3.connect(path)) as restored:
+            names = [r[0] for r in restored.execute("select first_name from crm_customer")]
+            self.assertNotIn("مشتری‌اصلی", names)
+            shop = restored.execute("select name from crm_shopsettings").fetchone()[0]
+            self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         self.assertEqual(shop, "تعمیرگاه دوم")
 
     def test_photos_and_sms_per_shop(self):
@@ -996,6 +1009,24 @@ class TenancyTests(TestCase):
             self.call("create_tenant", "shop2")
         with self.assertRaises(CommandError):
             self.call("create_tenant", "www")
+
+    def test_media_rejects_another_shop_prefix(self):
+        host = "shop2.pistonlabs.ir"
+        self.login(host)
+        with self.tenancy.using("shop2"):
+            part = Part.objects.create(name="test", photo=SimpleUploadedFile("p.png", PNG, "image/png"))
+            url = part.photo.url
+        self.assertEqual(b"".join(self.client.get(url, HTTP_HOST=host).streaming_content), PNG)
+        for wrong in (url.replace("shop2", "shop3"), url.replace("t/shop2/", "")):
+            self.assertEqual(self.client.get(wrong, HTTP_HOST=host).status_code, 404)
+
+    def test_disabled_shop_never_runs_reminders(self):
+        from . import sms
+        self.tenancy.set_disabled("shop2", "توقف")
+        with self.tenancy.using("shop2"), mock.patch("crm.services.prepare_reminders") as prepare:
+            self.call("reminders")
+            prepare.assert_not_called()
+            self.assertFalse(sms.send("09000000000", "test")[0])
 
     def test_command_for_every_shop(self):
         from io import StringIO
@@ -1130,15 +1161,29 @@ class PlatformPanelTests(TestCase):
         self.assertEqual(login.status_code, 302)
         self.assertContains(self.client.get("/panel/", HTTP_HOST="pistonlabs.ir"), "تعمیرگاه تازه ساخته شد")
         # اگر ساخت وسط کار خطا بدهد، چیزی نیمه‌کاره نمی‌ماند
-        def half_done(*args, **kwargs):
-            self.tenancy.db_path("broken").parent.mkdir(parents=True)
-            self.tenancy.db_path("broken").write_bytes(b"")
-            raise RuntimeError("disk full")
-
-        with mock.patch("crm.views_panel.call_command", side_effect=half_done), self.assertLogs("crm.panel", "ERROR"):
+        with mock.patch("crm.management.commands.create_tenant.call_command", side_effect=RuntimeError("disk full")), \
+                self.assertLogs("crm.panel", "ERROR"):
             resp = self.client.post("/panel/shops/new/", {"slug": "broken", "name": "x"}, HTTP_HOST="pistonlabs.ir")
         self.assertTrue(resp.context["error"])
         self.assertFalse(self.tenancy.db_path("broken").parent.exists())
+        self.assertFalse(self.tenancy.media_root("broken").exists())
+
+    def test_creation_conflict_preserves_other_creator_files(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        folder = self.tenancy.db_path("reserved").parent
+        folder.mkdir(parents=True)
+        marker = folder / "existing"
+        marker.write_bytes(b"keep")
+        with self.assertRaises(CommandError):
+            call_command("create_tenant", "reserved")
+        self.assertEqual(marker.read_bytes(), b"keep")
+        self.panel_login()
+        with self.assertLogs("crm.panel", "ERROR"):
+            self.client.post("/panel/shops/new/", {"slug": "reserved", "name": "x"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(marker.read_bytes(), b"keep")
+
 
     def test_disable_and_enable_shop(self):
         self.panel_login()
@@ -1634,6 +1679,7 @@ class SignupSubscriptionTests(PlatformBase):
             self.assertEqual(acc.paid_until, timezone.localdate() + datetime.timedelta(days=7))
             self.assertTrue(ActivityLog.objects.filter(text__contains="ثبت‌نام تعمیرگاه تازه").exists())
         with self.tenancy.using("newshop"):
+            self.assertFalse(ShopSettings.load().experiment_enabled)
             owner = User.objects.get(username="09121112233")
             self.assertTrue(owner.is_superuser and owner.check_password("Kavir-Motor-1405"))
             self.assertEqual((owner.first_name, ShopSettings.load().name), ("رضا نوری", "رضا موتور"))
@@ -1726,6 +1772,10 @@ class SignupSubscriptionTests(PlatformBase):
         with self.tenancy.using("newshop"):
             User.objects.create_user("worker", password="pass-12345")
         worker = self.shop_client(user="worker", password="pass-12345")
+        history = worker.get("/account/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertNotContains(history, "123456789")
+        self.assertNotIn("renewals", history.context)
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "123456789")
         self.assertEqual(worker.post("/account/", {"plan": plan.pk}, HTTP_HOST="newshop.pistonlabs.ir").status_code, 404)
         self.assertContains(panel.get("/panel/renewals/", HTTP_HOST="pistonlabs.ir"), "123456789")
         panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
@@ -2014,10 +2064,247 @@ class FarapayamakSmsTests(PlatformBase):
         self.assertEqual((req.sms_count, req.months, req.amount), (500, 0, 200000))
         self.assertContains(panel.get("/panel/renewals/", HTTP_HOST="pistonlabs.ir"), "بسته پیامک")
         panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        repeated = panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(repeated.status_code, 302)
         self.assertEqual(self.credit("newshop"), 500)
         with self.platform():
             self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, until)
         self.assertContains(shop.get("/settings/sms/", HTTP_HOST="newshop.pistonlabs.ir"), "۵۰۰")
+
+
+class WeekOneTests(Base):
+    def test_quote_cannot_approve_stale_or_empty_page(self):
+        visit = self.job()
+        url = reverse("crm:public_job_approve", args=[visit.token.hex])
+        quote = visit.quote_digest()
+        visit.lines.update(description="تغییر شرح")
+        for post in ({}, {"quote": quote}):
+            self.client.post(url, post)
+            visit.refresh_from_db()
+            self.assertIsNone(visit.approved_at)
+        visit.lines.all().delete()
+        self.client.post(url, {"quote": visit.quote_digest()})
+        visit.refresh_from_db()
+        self.assertIsNone(visit.approved_at)
+
+    def test_changed_approved_quote_needs_fresh_approval(self):
+        visit = self.job()
+        page = reverse("crm:public_job", args=[visit.token.hex])
+        approve = reverse("crm:public_job_approve", args=[visit.token.hex])
+        old = visit.quote_digest()
+        self.assertContains(self.client.get(page), old)
+        self.client.post(approve, {"quote": old})
+        self.client.post(reverse("crm:job_line_add", args=[visit.pk]),
+                         {"kind": "part", "part": self.pad.pk, "qty": "1"})
+        visit.refresh_from_db()
+        self.assertEqual(visit.approved_total, 200000)
+        self.assertIsNone(visit.approved_at)
+        self.assertEqual(visit.status, Visit.STATUS_WAITING_APPROVAL)
+        self.assertNotContains(self.client.get(page), "شما این هزینه را")
+        self.client.post(approve, {"quote": visit.quote_digest()})
+        visit.refresh_from_db()
+        self.assertEqual(visit.approved_total, 420000)
+        self.assertTrue(visit.approved_at)
+        self.client.post(reverse("crm:job_update", args=[visit.pk]), {"discount": "۵۰۰"})
+        visit.refresh_from_db()
+        self.assertTrue(visit.approval_ok)
+        visit.lines.filter(kind="part").update(description="قطعه جایگزین")
+        visit.recalc()
+        visit.refresh_from_db()
+        self.assertIsNone(visit.approved_at)
+
+    def test_integer_toman_or_form_error(self):
+        from django.http import QueryDict
+        for bad in ("-۵۰۰", "۱۲٫۵", "1.25", "۱۲,۵", "۱۲x۳", "9" * 50):
+            form = forms.PaymentForm({"method": "cash", "amount": bad})
+            self.assertFalse(form.is_valid(), bad)
+            data = QueryDict(mutable=True)
+            data.update({"line_desc": "تست", "line_price": bad})
+            self.assertTrue(forms.parse_lines(data, "sell_price")[1])
+        for raw in ("۱۲٬۵۰۰", "١٢٥٠٠", "12,500"):
+            self.assertEqual(forms.FlexibleIntegerField(money=True).clean(raw), 12500)
+
+    def test_worker_dashboard_skips_financial_queries(self):
+        self.client.force_login(User.objects.create_user("worker"))
+        with mock.patch("crm.accounting.balances") as balances, mock.patch("crm.services.monthly_report") as report:
+            page = self.client.get("/")
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn("pnl", page.context)
+            balances.assert_not_called()
+            report.assert_not_called()
+
+    def test_invalid_stock_quantity(self):
+        from django.core.exceptions import ValidationError
+        for bad in ("NaN", "Infinity", "0.001", "1e90"):
+            with self.assertRaises(ValidationError):
+                forms.FlexibleDecimalField().clean(bad)
+            self.assertFalse(forms._decimal(bad))
+
+    def test_worker_cannot_reopen_or_reprice_closed_job(self):
+        visit = self.job(status=Visit.STATUS_DELIVERED)
+        self.client.force_login(User.objects.create_user("worker"))
+        self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": "received"})
+        self.client.post(reverse("crm:job_update", args=[visit.pk]), {"discount": "500"})
+        self.client.post(reverse("crm:job_line_delete", args=[visit.pk, visit.lines.get().pk]))
+        self.client.post(reverse("crm:job_line_add", args=[visit.pk]), {"kind": "part", "part": self.pad.pk})
+        visit.refresh_from_db()
+        self.assertEqual((visit.status, visit.discount, visit.lines.count()), ("delivered", 0, 1))
+
+    def test_cancel_decisions_keep_credit_and_reopen_once(self):
+        visit = self.job()
+        Payment.objects.create(visit=visit, amount=50000, method="cash")
+        a, b = [JobLine.objects.create(visit=visit, kind="part", part=part, qty=1, description=part.name)
+                for part in (self.pad, self.part)]
+        url = reverse("crm:job_status", args=[visit.pk])
+        data = {"status": "cancelled"}
+        self.assertTemplateUsed(self.client.post(url, data), "crm/job_cancel.html")
+        visit.refresh_from_db()
+        self.assertEqual(visit.status, "received")
+        data.update({"paid": "50000", "quote": visit.quote_digest(), f"part_{a.pk}": "return", f"part_{b.pk}": "used"})
+        self.client.force_login(User.objects.create_user("worker"))
+        self.client.post(url, data)
+        visit.refresh_from_db()
+        self.assertEqual(visit.status, "received")
+        self.client.force_login(self.user)
+        for _ in range(2):
+            self.client.post(url, data)
+        visit.refresh_from_db()
+        self.assertEqual((stock(self.pad), stock(self.part)), (0, -1))
+        self.assertEqual((visit.overpayment, self.customer.balance()), (50000, -50000))
+        self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), "بستانکاری مشتری")
+        self.client.post(url, {"status": "received"})
+        self.assertEqual((stock(self.pad), stock(self.part)), (-1, -1))
+
+    def test_reopening_legacy_zero_move_deducts_stock_once(self):
+        visit = self.job()
+        line = JobLine.objects.create(visit=visit, kind="part", part=self.pad, description="لنت", qty=2)
+        Visit.objects.filter(pk=visit.pk).update(status=Visit.STATUS_CANCELLED)
+        StockMove.objects.filter(line=line).update(qty=0)
+        visit.refresh_from_db()
+        visit.set_status(Visit.STATUS_IN_PROGRESS)
+        visit.set_status(Visit.STATUS_IN_PROGRESS)
+        self.assertEqual(stock(self.pad), -2)
+
+    def test_retry_intake_deposit_payment_and_quick_service_once(self):
+        import uuid
+        data = {"phone": self.customer.phone, "date": self.jtoday, "motorcycle": self.bike.pk,
+                "submission_id": str(uuid.uuid4()), "deposit": "۵۰۰۰۰"}
+        with mock.patch("crm.views._auto_job_sms") as send:
+            for _ in range(2):
+                self.client.post(reverse("crm:job_new"), data)
+            send.assert_called_once()
+        visit = Visit.objects.get()
+        self.assertEqual(visit.paid, 50000)
+        data = {"method": "cash", "amount": "۱۰۰۰", "submission_id": str(uuid.uuid4())}
+        for _ in range(2):
+            self.client.post(reverse("crm:job_payment_add", args=[visit.pk]), data)
+        self.assertEqual(visit.paid, 51000)
+        quick = {"phone": self.customer.phone, "date": self.jtoday, "motorcycle": self.bike.pk,
+                 "submission_id": str(uuid.uuid4()), "services": [self.oil.pk]}
+        for _ in range(2):
+            self.client.post(reverse("crm:visit_new"), quick)
+        self.assertEqual(Visit.objects.count(), 2)
+
+    def test_open_job_and_revoked_consent_never_send(self):
+        from .models import Reminder
+        shop = ShopSettings.load()
+        shop.experiment_enabled = False
+        shop.save()
+        visit = self.job()
+        visit.items.update(next_due_date=self.today)
+        self.assertEqual(services.prepare_reminders(), 0)
+        visit.set_status(Visit.STATUS_DELIVERED)
+        self.assertEqual(services.prepare_reminders(), 1)
+        reminder = Reminder.objects.get()
+        page = self.client.get(reverse("crm:due_list"))
+        self.assertContains(page, "فرستادم")
+        self.assertNotContains(page, "dataset.mark")
+        self.customer.sms_consent = False
+        self.customer.save()
+        with mock.patch("crm.sms.auto_send_enabled", return_value=True), mock.patch("crm.sms.send") as send:
+            self.assertEqual(services.send_pending_via_panel(), (0, 0))
+            send.assert_not_called()
+        self.assertEqual(self.client.post(reverse("crm:reminder_mark_sent", args=[reminder.pk])).status_code, 404)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, Reminder.STATUS_PENDING)
+
+    def test_dashboard_count_is_not_truncated(self):
+        with mock.patch("crm.services.pending_groups", return_value=list(range(8))):
+            self.assertContains(self.client.get("/"), "۸ مشتری باید")
+
+    def test_intake_discards_out_of_order_lookup(self):
+        page = self.client.get(reverse("crm:job_new"))
+        self.assertContains(page, "if (current !== revision || phone.value.trim() !== value) return;")
+        self.assertContains(page, 'selectBike("new")')
+        self.assertContains(page, 'name="submission_id"')
+
+
+class BackupSafetyTests(TestCase):
+    def setUp(self):
+        import sqlite3
+        from contextlib import closing
+        from pathlib import Path
+        from deploy import snapshot
+
+        self.backup = snapshot
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.data = self.root / "data"
+        for name in ("", "platform", "tenants/a", "tenants/b"):
+            folder = self.data / name
+            folder.mkdir(parents=True)
+            with closing(sqlite3.connect(folder / "db.sqlite3")) as db, db:
+                db.execute("CREATE TABLE django_migrations (label TEXT)")
+                db.execute("INSERT INTO django_migrations VALUES (?)", (name,))
+        (self.data / "tenants/a/disabled").write_bytes(b"maintenance")
+        (self.data / "tenants/b/account.json").write_bytes(b"{}")
+        (self.data / "platform/site.json").write_bytes(b"{}")
+
+    def test_backup_restores_each_database_and_its_own_state(self):
+        import gzip
+        import sqlite3
+        from contextlib import closing
+
+        output = self.backup.snapshot(self.root, "daily", True)
+        for name in ("", "platform", "tenants/a", "tenants/b"):
+            restored = self.root / "restore.sqlite3"
+            restored.write_bytes(gzip.decompress((output / name / "db.sqlite3.gz").read_bytes()))
+            with closing(sqlite3.connect(restored)) as db:
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(db.execute("SELECT label FROM django_migrations").fetchone()[0], name)
+        self.assertTrue((output / "tenants/a/disabled").exists())
+        self.assertFalse((output / "tenants/b/disabled").exists())
+        self.assertTrue((output / "tenants/b/account.json").exists())
+        self.assertTrue((output / "platform/site.json").exists())
+
+    def test_corrupt_or_missing_db_aborts_without_rotating_backups(self):
+        import sqlite3
+        good = self.backup.snapshot(self.root, "pre-update", True)
+        (self.data / "tenants/b/db.sqlite3").write_bytes(b"corrupt")
+        with self.assertRaises(sqlite3.DatabaseError):
+            self.backup.snapshot(self.root, "pre-update", True)
+        (self.data / "platform/db.sqlite3").unlink()
+        with self.assertRaises(ValueError):
+            self.backup.snapshot(self.root, "pre-update", True)
+        self.assertEqual(list(good.parent.iterdir()), [good])
+        self.assertFalse((self.data / "platform/db.sqlite3").exists())
+
+    def test_offsite_never_writes_to_unmounted_directory(self):
+        output = self.backup.snapshot(self.root, "daily")
+        with self.assertRaises(ValueError):
+            self.backup.export_encrypted(output, None, {"mount": str(self.root), "fingerprint": "A" * 40})
+        self.assertFalse(list(self.root.glob("*.gpg")))
+
+    def test_media_archive_includes_both_roots(self):
+        import tarfile
+        for directory in ("media", "tenant-media/a"):
+            folder = self.data / directory
+            folder.mkdir(parents=True)
+            (folder / "test.png").write_bytes(PNG)
+        with tarfile.open(self.backup.archive_media(self.root, "test")) as tar:
+            for name in ("media/test.png", "tenant-media/a/test.png"):
+                self.assertEqual(tar.extractfile(name).read(), PNG)
 
 
 class ReviewFixesTests(Base):
@@ -2028,7 +2315,7 @@ class ReviewFixesTests(Base):
         approve = reverse("crm:public_job_approve", args=[visit.token.hex])
         public = reverse("crm:public_job", args=[visit.token.hex])
         anon = Client()
-        anon.post(approve)
+        anon.post(approve, {"quote": visit.quote_digest()})
         visit.refresh_from_db()
         self.assertEqual((visit.approved_total, visit.status), (200000, Visit.STATUS_IN_PROGRESS))
         self.assertTrue(visit.approval_ok)
@@ -2041,7 +2328,7 @@ class ReviewFixesTests(Base):
         self.assertContains(page, "هزینه تعمیر تغییر کرده است")
         self.assertContains(page, "مبلغ جدید را تأیید می‌کنم")
         self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), "لینک را دوباره بفرستید")
-        anon.post(approve)
+        anon.post(approve, {"quote": visit.quote_digest()})
         visit.refresh_from_db()
         self.assertEqual((visit.approved_total, visit.status), (300000, Visit.STATUS_IN_PROGRESS))
         self.assertTrue(visit.approval_ok)
@@ -2055,7 +2342,7 @@ class ReviewFixesTests(Base):
         JobLine.objects.create(visit=visit, kind="labor", description="اضافه", unit_price=90000)
         visit.recalc()
         visit.set_status(Visit.STATUS_DELIVERED)
-        anon.post(approve)
+        anon.post(approve, {"quote": visit.quote_digest()})
         visit.refresh_from_db()
         self.assertEqual(visit.approved_total, 300000)
 
@@ -2078,7 +2365,10 @@ class ReviewFixesTests(Base):
         JobLine.objects.create(visit=visit, kind="part", part=self.part, description="روغن", qty=2,
                                unit_price=400000, unit_cost=300000)
         self.assertEqual(stock(self.part), 1)
-        resp = self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": "cancelled"}, follow=True)
+        resp = self.client.post(reverse("crm:job_status", args=[visit.pk]), {
+            "status": "cancelled", "paid": "0", "quote": visit.quote_digest(),
+            f"part_{visit.lines.get(kind='part').pk}": "return",
+        }, follow=True)
         self.assertEqual(stock(self.part), 3)
         self.assertContains(resp, "به انبار برگشت")
         self.client.post(reverse("crm:job_status", args=[visit.pk]), {"status": Visit.STATUS_IN_PROGRESS})

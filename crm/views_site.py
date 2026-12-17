@@ -170,15 +170,10 @@ def register(request):
     if request.method == "POST" and form.is_valid():
         try:
             slug, token = signup.create_shop(form)
-        except (CommandError, Exception) as exc:  # noqa: BLE001 - نیمه‌کاره نماند
+        except Exception as exc:  # noqa: BLE001 - نیمه‌کاره نماند
             import logging
-            import shutil
 
             logging.getLogger("crm.signup").exception("ثبت‌نام %s نشد", form.cleaned_data.get("slug"))
-            slug = form.cleaned_data.get("slug", "")
-            if slug and tenancy.valid_slug(slug) and not _has_account(slug):
-                shutil.rmtree(tenancy.db_path(slug).parent, ignore_errors=True)
-                shutil.rmtree(tenancy.media_root(slug), ignore_errors=True)
             form.add_error(None, "ساخت تعمیرگاه نشد. چند دقیقه بعد دوباره امتحان کنید." if not isinstance(exc, CommandError)
                            else "این آدرس همین حالا گرفته شد؛ یکی دیگر انتخاب کنید.")
         else:
@@ -190,12 +185,6 @@ def register(request):
     return render(request, "site/register.html", {
         "form": form, "domain": settings.TENANT_DOMAIN, "contact": _contact(), **_billing_ctx(),
     })
-
-
-def _has_account(slug):
-    from .models import ShopAccount
-
-    return ShopAccount.objects.filter(slug=slug).exists()
 
 
 def register_check(request):

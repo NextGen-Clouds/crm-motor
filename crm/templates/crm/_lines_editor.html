@@ -35,7 +35,11 @@
   const tpl = document.getElementById("le-tpl");
   const fa = (n) => Number(n || 0).toLocaleString("fa-IR");
   const en = (s) => String(s || "").replace(/[۰-۹]/g, (c) => "۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c));
-  const num = (s) => Number(en(s).replace(/[^\d.]/g, "").replace("٫", ".")) || 0;
+  const num = (s) => {
+    const raw = en(s).trim();
+    return /^(?:[0-9]+|[0-9]{1,3}(?:[,٬، ][0-9]{3})+)$/.test(raw)
+      ? Number(raw.replace(/[,٬، ]/g, "")) : NaN;
+  };
   const qtyNum = (s) => { const v = Number(en(s).replace("٫", ".").replace("/", ".")); return isNaN(v) ? 0 : v; };
 
   function recalc() {
@@ -44,12 +48,13 @@
       const p = parts[row.querySelector("[name=line_part]").value];
       const priceInput = row.querySelector("[name=line_price]");
       const price = priceInput.value ? num(priceInput.value) : (p ? (mode === "sell" ? p.sell : p.buy) : 0);
+      priceInput.setCustomValidity(Number.isFinite(price) ? "" : "قیمت را به تومان و بدون اعشار وارد کنید.");
       const q = qtyNum(row.querySelector("[name=line_qty]").value || "1");
       const sum = Math.round(price * q);
       total += sum;
-      row.querySelector(".le-sum").textContent = fa(sum);
+      row.querySelector(".le-sum").textContent = Number.isFinite(sum) ? fa(sum) : "—";
     });
-    document.getElementById("le-total").textContent = fa(total) + " تومان";
+    document.getElementById("le-total").textContent = Number.isFinite(total) ? fa(total) + " تومان" : "—";
   }
 
   function info(row) {
@@ -78,10 +83,6 @@
     }
     sel.addEventListener("change", () => info(node));
     node.querySelectorAll("input").forEach((i) => i.addEventListener("input", recalc));
-    node.querySelector("[data-money]").addEventListener("input", (e) => {
-      const d = en(e.target.value).replace(/\D/g, "");
-      e.target.value = d ? Number(d).toLocaleString("fa-IR") : "";
-    });
     node.querySelector(".le-del").addEventListener("click", () => { node.remove(); if (!rows.children.length) addRow(); recalc(); });
     info(node);
     return node;

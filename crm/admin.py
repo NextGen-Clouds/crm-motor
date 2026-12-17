@@ -80,7 +80,7 @@ class VisitAdmin(admin.ModelAdmin):
     date_hierarchy = "date"
     inlines = [JobLineInline, PaymentInline, VisitItemInline]
     autocomplete_fields = ("motorcycle",)
-    readonly_fields = ("total_price",)
+    readonly_fields = ("total_price", "approved_at", "approved_total", "status")
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)

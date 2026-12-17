@@ -94,9 +94,7 @@ def pending_reminders():
     open_ids = VisitItem.objects.open().values("id")
     return (
         Reminder.objects.filter(status__in=[Reminder.STATUS_PENDING, Reminder.STATUS_FAILED])
-        .filter(visit_item_id__in=open_ids)
-        # اجازه پیامک همین الان دوباره چک می‌شود (ممکن است بعد از ساختن یادآوری لغو شده باشد)
-        .filter(customer__sms_consent=True)
+        .filter(visit_item_id__in=open_ids, customer__sms_consent=True)
         .select_related("customer", "motorcycle", "visit_item__service_type")
     )
 
@@ -122,7 +120,7 @@ def reminder_sms_args(reminder, shop=None):
     """متغیرهای الگوی «یادآوری سرویس»: نام، سرویس‌ها، موتور، کد، امضا."""
     shop = shop or ShopSettings.load()
     names = list(dict.fromkeys(
-        Reminder.objects.filter(motorcycle_id=reminder.motorcycle_id, code=reminder.code)
+        pending_reminders().filter(motorcycle_id=reminder.motorcycle_id, code=reminder.code)
         .values_list("visit_item__service_type__name", flat=True)
     )) or [reminder.visit_item.service_type.name]
     return [_first_name(reminder.customer), join_fa(names), reminder.motorcycle.title or "موتور شما",
@@ -135,7 +133,10 @@ def send_pending_via_panel():
         return 0, 0
     shop = ShopSettings.load()
     sent = failed = 0
-    for reminder in pending_groups():
+    for candidate in pending_groups():
+        reminder = pending_reminders().filter(pk=candidate.pk).first()
+        if not reminder:
+            continue
         ok, error = sms.send(reminder.customer.phone, reminder.message, "reminder", reminder_sms_args(reminder, shop))
         if ok:
             mark_group_sent(reminder, Reminder.CHANNEL_PANEL)

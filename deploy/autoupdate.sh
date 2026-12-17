@@ -35,39 +35,27 @@ else
     touch "$STAMP"
   fi
 fi
-OLD=$(g rev-parse HEAD)
-NEW=$(g rev-parse "origin/$BRANCH")
+OLD=$(g rev-parse HEAD) || exit 1
+NEW=$(g rev-parse "origin/$BRANCH") || exit 1
+if ! g merge-base --is-ancestor "$OLD" "$NEW"; then
+  log "نسخهٔ قدیمی یا ناسازگار نصب نشد."
+  exit 1
+fi
 [ "$OLD" = "$NEW" ] && exit 0
 [ -f "$BAD" ] && [ "$(cat "$BAD")" = "$NEW" ] && exit 0
 
 log "به‌روزرسانی ${OLD:0:7} → ${NEW:0:7}: $(g log -1 --format=%s "$NEW")"
-# بکاپ همه دیتابیس‌ها قبل از نصب. اگر حتی یکی نشد (مثلاً دیسک پر است)، نصب انجام نمی‌شود.
-BACKUP_FAILED=""
-backup() {  # backup <دیتابیس> <پوشه>
-  mkdir -p "$2" || { BACKUP_FAILED="$BACKUP_FAILED $1"; return; }
-  if sqlite3 "$1" ".backup '$2/pre-update-${OLD:0:7}.sqlite3'"; then
-    ls -1t "$2"/pre-update-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm --
-  else
-    BACKUP_FAILED="$BACKUP_FAILED $1"
-  fi
-}
-[ -f "$DATA/db.sqlite3" ] && backup "$DATA/db.sqlite3" "$ROOT/backups"
-for T in "$DATA"/tenants/*/db.sqlite3; do
-  [ -f "$T" ] || continue
-  S=$(basename "$(dirname "$T")")
-  [ "$S" = demo ] && continue
-  backup "$T" "$ROOT/backups/tenants/$S"
-done
-[ -f "$DATA/platform/db.sqlite3" ] && backup "$DATA/platform/db.sqlite3" "$ROOT/backups/platform"
-chown -R crm:www-data "$ROOT/backups" 2>/dev/null || true
-if [ -n "$BACKUP_FAILED" ]; then
-  log "بکاپ قبل از نصب نشد (${BACKUP_FAILED# }). نسخه تازه نصب نشد؛ فضای دیسک را ببینید (df -h). دفعه بعد دوباره امتحان می‌شود."
+# Run the new backup implementation even on the first upgrade from the old script.
+args=()
+[ -z "${CONF_SITE_DOMAIN:-}" ] || args+=(--platform)
+if ! g show "$NEW:deploy/snapshot.py" | runuser -u crm -- python3 - pre-update "${args[@]}" >> "$LOG" 2>&1; then
+  log "تهیه یا بررسی پشتیبان ناموفق بود. نصب متوقف شد."
   exit 1
 fi
 
 TMP=$(mktemp)
-g show "$NEW:deploy/install.sh" > "$TMP"
-if bash "$TMP" 9>&- >> "$LOG" 2>&1; then
+g show "$NEW:deploy/install.sh" > "$TMP" || { rm -f "$TMP"; exit 1; }
+if PIN_COMMIT="$NEW" bash "$TMP" 9>&- >> "$LOG" 2>&1; then
   log "موفق ✔"
   rm -f "$BAD"
 else

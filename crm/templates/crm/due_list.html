@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1><span class="h-ico c-amber">{% icon "bell" %}</span>یادآوری و پیگیری</h1>
-  <div class="sub">«پیامک از گوشی» برنامه پیامک گوشی را با متن آماده باز می‌کند. هزینه‌اش همان پیامک معمولی سیم‌کارت است.</div></div>
+  <div class="sub">«پیامک از گوشی» برنامه پیامک گوشی را با متن آماده باز می‌کند. بعد از ارسال، «فرستادم» را بزنید. هزینه با سیم‌کارت شماست.</div></div>
   {% if auto_send and pending_count %}
   <form method="post" action="{% url 'crm:reminders_send_all' %}">{% csrf_token %}
     <button class="btn primary" type="submit">{% icon "send" "sm" %}ارسال همه با پنل ({{ pending_count|fa }})</button>
@@ -38,7 +38,7 @@
             <span class="pill c-green">{% icon "check" %}ارسال شد {{ r.sent_at|jdate }}</span>
           {% elif r %}
             {% if r.status == "failed" %}<span class="pill c-rose" title="{{ r.error }}">خطای پنل</span>{% endif %}
-            <a class="btn primary sm js-sms" href="{% sms_link c.phone r.message %}" data-mark="{% url 'crm:reminder_mark_sent' r.pk %}">{% icon "send" "sm" %}پیامک از گوشی</a>
+            <a class="btn primary sm" href="{% sms_link c.phone r.message %}">{% icon "send" "sm" %}پیامک از گوشی</a>
             <form method="post" action="{% url 'crm:reminder_mark_sent' r.pk %}">{% csrf_token %}
               <button class="btn secondary sm block" type="submit">فرستادم ✔</button>
             </form>
@@ -103,19 +103,4 @@
   {% else %}<div class="empty">{% icon "bulb" %}فعلاً کار پیشنهادی برای پیگیری نیست.<br><span class="small">در کارت کار، بخش «کار پیشنهادی برای بعد» را پر کنید.</span></div>{% endif %}
 </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-document.querySelectorAll(".js-sms").forEach((a) => {
-  a.addEventListener("click", () => {
-    const token = document.querySelector("[name=csrfmiddlewaretoken]").value;
-    fetch(a.dataset.mark, {
-      method: "POST", keepalive: true,
-      headers: { "X-CSRFToken": token, "X-Requested-With": "fetch" },
-    });
-    a.lastChild.textContent = "ثبت شد ✔";
-  });
-});
-</script>
 {% endblock %}

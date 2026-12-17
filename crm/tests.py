@@ -52,7 +52,7 @@ class Fixtures(TestCase):
 
     def make_visit(self, customer, date, km=10000, daily_km=50, services=None, bike=None):
         bike = bike or Motorcycle.objects.create(customer=customer, model="هوندا", daily_km=daily_km)
-        visit = Visit.objects.create(motorcycle=bike, date=date, km=km, total_price=500000)
+        visit = Visit.objects.create(motorcycle=bike, date=date, km=km, total_price=500000, status=Visit.STATUS_DELIVERED)
         for st in services or [self.oil]:
             VisitItem.objects.create(visit=visit, service_type=st)
         return visit
@@ -411,7 +411,7 @@ class JobCardTests(Fixtures):
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "هزینه را تأیید می‌کنم")
-        self.client.post(reverse("crm:public_job_approve", args=[job.token.hex]))
+        self.client.post(reverse("crm:public_job_approve", args=[job.token.hex]), {"quote": job.quote_digest()})
         job.refresh_from_db()
         self.assertIsNotNone(job.approved_at)
         self.assertEqual(job.status, Visit.STATUS_IN_PROGRESS)

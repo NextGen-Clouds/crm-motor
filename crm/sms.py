@@ -190,6 +190,8 @@ def send(phone, text, kind=None, args=None):
     (موفق؟, پیام خطا) برمی‌گرداند.
     text = متن خود تعمیرگاه (برای خط اختصاصی یا ارسال از گوشی)؛ args = متغیرهای الگوی همان نوع.
     """
+    if tenancy.is_disabled(tenancy.current()):
+        return False, "تعمیرگاه غیرفعال است."
     m = mode()
     if m == "console":
         logger.info("SMS (console) to %s:\n%s", phone, text)
@@ -218,7 +220,7 @@ def send(phone, text, kind=None, args=None):
     if not ok and slug is not None:
         _refund(slug, cost)
     if not ok:
-        logger.warning("SMS to %s failed (%s): %s", phone, kind or "text", error)
+        logger.warning("SMS failed (%s): %s", kind or "text", error)
     return ok, error
 
 

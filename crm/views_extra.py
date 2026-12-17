@@ -5,14 +5,15 @@ import jdatetime
 import segno
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import FileResponse, Http404
+from django.views.decorators.cache import never_cache
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from . import activity, services
+from . import activity, services, tenancy
 from .permissions import is_owner, safe_next
 from .photos import ERROR_NOT_IMAGE, clear_photo, read_image, set_photo
 from .forms import AppointmentForm, RecommendationForm
@@ -21,6 +22,43 @@ from .templatetags.crm_tags import jdate
 
 # ---------------------------------------------------------------------------
 # عکس
+
+
+def _image_response(field):
+    try:
+        response = FileResponse(field.open("rb"))
+    except FileNotFoundError as exc:
+        raise Http404 from exc
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+@never_cache
+def private_image(request, name):
+    if not request.user.is_authenticated:
+        raise Http404
+    slug = tenancy.current()
+    if slug:
+        prefix = f"t/{slug}/"
+        if not name.startswith(prefix):
+            raise Http404
+        name = name[len(prefix):]
+    folder = name.partition("/")[0]
+    if folder == "jobs":
+        return _image_response(get_object_or_404(JobPhoto, image=name).image)
+    models = {"parts": Part}
+    if is_owner(request.user):
+        models.update(purchases=PurchaseInvoice, expenses=Expense)
+    if folder not in models:
+        raise Http404
+    return _image_response(get_object_or_404(models[folder], photo=name).photo)
+
+
+@never_cache
+def public_image(request, token, pk):
+    photo = get_object_or_404(JobPhoto, pk=pk, visit__token=token)
+    return _image_response(photo.image)
 
 
 @login_required

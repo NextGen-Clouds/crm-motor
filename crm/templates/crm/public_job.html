@@ -77,8 +77,10 @@
     {% if job.approval_changed %}
     <p class="note warn" style="margin-top:1rem">{% icon "alert" %}هزینه تعمیر تغییر کرده است. مبلغی که تأیید کرده بودید {{ job.approved_total|money }} تومان بود و مبلغ جدید {{ job.grand_total|money }} تومان است.</p>
     {% endif %}
+    {% if request.GET.changed %}<p class="note warn">برآورد تغییر کرده است. مبلغ و ردیف‌های جدید را دوباره بررسی کنید.</p>{% endif %}
     {% if can_approve %}
     <form method="post" action="{% url 'crm:public_job_approve' job.token.hex %}" class="no-print" style="margin-top:1rem">{% csrf_token %}
+      <input type="hidden" name="quote" value="{{ job.quote_digest }}">
       <button class="btn ok lg block" type="submit">{% icon "check" %}{% if job.approval_changed %}مبلغ جدید را تأیید می‌کنم{% else %}هزینه را تأیید می‌کنم، تعمیر شروع شود{% endif %}</button>
       <p class="muted" style="text-align:center;margin:.4rem 0 0">برای سؤال یا تغییر، با تعمیرگاه تماس بگیرید.</p>
     </form>
@@ -107,7 +109,7 @@
   {% if photos %}
   <div class="card no-print">
     <h2>عکس‌های موتور شما</h2>
-    <div class="photos">{% for ph in photos %}<div class="photo"><a href="{{ ph.image.url }}" target="_blank"><img src="{{ ph.image.url }}" alt="" loading="lazy"></a><span class="stage">{{ ph.get_stage_display }}</span></div>{% endfor %}</div>
+    <div class="photos">{% for ph in photos %}<div class="photo"><a href="{% url 'crm:public_image' job.token ph.pk %}" target="_blank"><img src="{% url 'crm:public_image' job.token ph.pk %}" alt="" loading="lazy"></a><span class="stage">{{ ph.get_stage_display }}</span></div>{% endfor %}</div>
   </div>
   {% endif %}
 

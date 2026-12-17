@@ -14,7 +14,7 @@
 </div>
 {% if appointment %}<div class="note" style="margin-bottom:1rem">{% icon "calendar" "sm" %} پذیرش از روی نوبت {{ appointment.date|jdate }}{% if appointment.time %} ساعت {{ appointment.time|time:"H:i"|fa }}{% endif %}</div>{% endif %}
 <form method="post" id="visit-form" novalidate data-selected-bike="{{ form.motorcycle.value|default:'' }}">
-  {% csrf_token %}
+  {% csrf_token %}{{ form.submission_id }}{{ form.submission_id.errors }}
   {% if appointment %}<input type="hidden" name="appointment" value="{{ appointment.pk }}">{% endif %}
   {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
 
@@ -399,6 +399,7 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
   let bikes = [];
   let timer = null;
   let lastPhone = "";
+  let revision = 0;
 
   function selectBike(id) {
     bikeInput.value = id;
@@ -437,12 +438,14 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
 
   async function lookup(keepSelection) {
     const value = phone.value.trim();
+    const current = revision;
     if (value === lastPhone) return;
     lastPhone = value;
-    if (value.replace(/[^\d۰-۹]/g, "").length < 10) { status.textContent = ""; status.className = "lookup-status"; return; }
+    if (value.replace(/[^\d۰-۹٠-٩]/g, "").length < 10) { status.textContent = ""; status.className = "lookup-status"; return; }
     try {
       const res = await fetch("{% url 'crm:customer_lookup' %}?phone=" + encodeURIComponent(value));
       const data = await res.json();
+      if (current !== revision || phone.value.trim() !== value) return;
       if (!data.valid) { status.textContent = ""; return; }
       if (data.found) {
         const name = [data.first_name, data.last_name].filter(Boolean).join(" ") || "بدون نام";
@@ -458,10 +461,24 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
         status.className = "lookup-status new";
         bikes = []; pickWrap.hidden = true; bikeInput.value = "new";
       }
-    } catch (e) { status.textContent = ""; }
+    } catch (e) { if (current === revision) { lastPhone = ""; status.textContent = ""; } }
   }
 
-  phone.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => lookup(false), 350); });
+  phone.addEventListener("input", () => {
+    revision++;
+    clearTimeout(timer);
+    if (lastPhone && lastPhone !== phone.value.trim() && (bikes.length || status.classList.contains("found"))) {
+      first.value = last.value = daily.value = document.getElementById("id_km").value = "";
+      consent.checked = false;
+      bikes = [];
+      pickWrap.hidden = true;
+      pick.replaceChildren();
+      selectBike("new");
+      status.textContent = "";
+      lastPhone = "";
+    }
+    timer = setTimeout(() => lookup(false), 350);
+  });
   phone.addEventListener("blur", () => lookup(false));
   if (phone.value) lookup(true); else phone.focus();
 })();

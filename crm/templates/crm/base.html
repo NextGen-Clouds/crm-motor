@@ -138,15 +138,14 @@ document.querySelectorAll('input[type=file][data-shrink]').forEach(function (inp
 /* اعداد فارسی در فیلدهای عددی پذیرفته می‌شوند؛ این فقط جداکننده هزارگان را هنگام تایپ نشان می‌دهد */
 document.querySelectorAll('input[data-money]').forEach(function (el) {
   function fmt() {
-    var en = el.value.replace(/[۰-۹]/g, function (c) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c); })
-                     .replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); });
-    var d = en.replace(/[,\u066c\u060c\s]/g, '');
-    // منفی، اعشار یا حروف: دست نمی‌زنیم تا فرم خطا بدهد (نه این‌که «۱۲.۵» بی‌صدا «۱۲۵» شود)
-    if (d && !/^\d+$/.test(d)) { el.classList.add('bad-num'); return; }
-    el.classList.remove('bad-num');
-    el.value = d ? Number(d).toLocaleString('fa-IR') : '';
+    const raw = el.value.trim().replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) % 16));
+    const invalid = !!raw && !/^(?:[0-9]+|[0-9]{1,3}(?:[,٬، ][0-9]{3})+)$/.test(raw);
+    el.classList.toggle('bad-num', invalid);
+    if (!raw || invalid) return;
+    const digits = raw.replace(/[,٬، ]/g, '');
+    if (digits.length <= 18) el.value = BigInt(digits).toLocaleString('fa-IR');
   }
-  el.addEventListener('input', fmt);
+  el.addEventListener('blur', fmt);
   if (el.value) fmt();
 });
 </script>

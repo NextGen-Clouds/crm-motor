@@ -54,14 +54,14 @@ def platform_ready():
 
 
 def exists(slug):
-    return valid_slug(slug) and db_path(slug).is_file()
+    return valid_slug(slug) and db_path(slug).is_file() and not db_path(slug).with_name(".creating").exists()
 
 
 def all_slugs():
     root = Path(settings.TENANTS_DIR)
     if not root.is_dir():
         return []
-    return sorted(p.parent.name for p in root.glob("*/db.sqlite3") if valid_slug(p.parent.name))
+    return sorted(p.parent.name for p in root.glob("*/db.sqlite3") if exists(p.parent.name))
 
 
 def current():
