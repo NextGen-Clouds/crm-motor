@@ -883,6 +883,40 @@ class LandingSiteTests(TestCase):
         self.assertContains(robots, "Allow: /")
         self.assertContains(robots, "Disallow: /panel/")
 
+    def test_homepage_trial_and_signup_follow_panel_settings(self):
+        for signup_open, trial_days in [(True, 14), (True, 0), (False, 7)]:
+            with self.subTest(signup_open=signup_open, trial_days=trial_days), mock.patch(
+                "crm.views_site._billing_ctx", return_value={"signup_open": signup_open, "trial_days": trial_days},
+            ):
+                page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+                if signup_open:
+                    self.assertContains(page, 'href="/register/"')
+                else:
+                    self.assertNotContains(page, 'href="/register/"')
+                    self.assertContains(page, "درخواست راه‌اندازی")
+                if signup_open and trial_days:
+                    self.assertContains(page, "شروع رایگان ۱۴ روزه")
+                    self.assertContains(page, "۱۴ روز فرصت دارید")
+                else:
+                    self.assertNotContains(page, "شروع رایگان")
+                    self.assertNotContains(page, "رایگان امتحان کنید")
+
+    def test_homepage_preview_and_video_fallback(self):
+        html = self.client.get("/", HTTP_HOST="pistonlabs.ir").content.decode()
+        self.assertIn('href="#learn" data-watch', html)
+        self.assertIn('id="learn"', html)
+        self.assertIn("site/video/3-1-paziresh", html)
+        self.assertIn("site/img/garage-small", html)
+        self.assertIn('fetchpriority="high"', html)
+        screens = re.findall(r'data-screen="([^"]+)"', html)
+        self.assertEqual(screens, ["job", "close"])
+        for key in screens:
+            self.assertIn(f'id="tab-{key}"', html)
+            self.assertIn(f'id="panel-{key}"', html)
+        for url in re.findall(r'(?:srcset|src)="(https?://[^"]+)"', html):
+            self.assertTrue(url.startswith("https://trustseal.enamad.ir/"), url)
+        self.assertNotContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "site/img/garage")
+
     def test_other_paths_on_site_go_to_app(self):
         # ورود مرکزی روی خود سایت است؛ بقیه آدرس‌ها (لینک مشتری در پیامک‌های قدیمی) مال تعمیرگاه اصلی
         self.assertTemplateUsed(self.client.get("/login/", HTTP_HOST="pistonlabs.ir"), "site/login.html")

@@ -1,101 +1,66 @@
 {% extends "site/base.html" %}
 {% load static crm_tags %}
+{% block body_class %}home{% endblock %}
+{% block theme_color %}#101113{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/home.css' %}">{% endblock %}
+{% block menu_toggle %}
+    <button class="menu-toggle" type="button" aria-controls="site-links" aria-expanded="false" aria-label="فهرست">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+{% endblock %}
+{% block login_icon %}
+  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg>
+{% endblock %}
+
 {% block content %}
-<section class="hero" id="top">
-  <div class="hero-grid" aria-hidden="true"></div>
+<main>
+<section class="hero" id="top" aria-labelledby="headline">
+  <picture class="garage">
+    <source media="(max-width: 700px)" srcset="{% static 'site/img/garage-small.webp' %}">
+    <img src="{% static 'site/img/garage.webp' %}" width="1536" height="1024" fetchpriority="high" alt="">
+  </picture>
   <div class="wrap hero-in">
-    <div class="hero-text reveal">
-      <span class="eyebrow"><i class="dot"></i>ساخت <span dir="ltr">{{ brand.company }}</span> · برای تعمیرگاه‌های موتور ایران</span>
-      <h1>همه کارهای تعمیرگاه موتور،<br><span class="grad">توی جیب شما</span></h1>
-      <p class="hero-lead">پذیرش و کارت کار، پیامک یادآوری سرویس، انبار قطعه و بستن صندوق آخر شب؛ بدون نصب، روی گوشی و کامپیوتر.</p>
+    <div class="hero-text">
+      <p class="overline">نرم‌افزار تخصصی تعمیرگاه موتورسیکلت</p>
+      <h1 id="headline">مدیریت تعمیرگاه،<br><span>توی جیب شما</span></h1>
+      <p class="intro">با پیستون، موتور را پذیرش کنید، دخل‌وخرج را ببینید و زمان سرویس بعدی را به مشتری پیامک کنید.</p>
       <div class="cta">
-        {% if signup_open %}<a class="btn primary lg" href="/register/">{% icon "zap" %}شروع رایگان{% if trial_days %} ({{ trial_days|fa }} روز){% endif %}</a>
-        {% else %}<a class="btn primary lg" href="#contact">{% icon "message" %}درخواست راه‌اندازی</a>{% endif %}
-        <a class="btn ghost-light lg" href="#how">{% icon "eye" %}ببینید چطور کار می‌کنه</a>
+        <a class="btn primary" href="{% if signup_open %}/register/{% else %}#contact{% endif %}">
+          {% if signup_open %}{% if trial_days %}شروع رایگان {{ trial_days|fa }} روزه{% else %}ثبت‌نام تعمیرگاه{% endif %}{% else %}درخواست راه‌اندازی{% endif %}
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </a>
+        <a class="btn ghost-light" href="#learn" data-watch>
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>
+          تماشای ویدیو
+        </a>
       </div>
-      <ul class="ticks">
-        <li>{% icon "check" %}بدون نصب</li><li>{% icon "check" %}همان لحظه آماده</li><li>{% icon "check" %}بدون کارت بانکی</li>
-        <li><a href="#trust">{% icon "shield" %}دارای نماد اعتماد الکترونیکی</a></li>
-      </ul>
-    </div>
-    <div class="hero-visual reveal">
-      <div class="glow" aria-hidden="true"></div>
-      <div class="phone back"><img src="{% static 'site/img/job.jpg' %}" alt="" width="600" height="1350"></div>
-      <div class="phone front"><img src="{% static 'site/img/dashboard.jpg' %}" alt="داشبورد پیستون روی گوشی" width="600" height="1350"></div>
-      <div class="float f1">{% icon "bell" %}پیامک یادآوری رفت</div>
-      <div class="float f2">{% icon "check-circle" %}موتور آماده تحویل شد</div>
-      <div class="float f3">{% icon "wallet" %}صندوق امروز بسته شد</div>
+      <div class="assurances">
+        <span>{% icon "check" %}بدون نیاز به نصب</span>
+        {% if signup_open and trial_days %}<span>{% icon "check" %}بدون کارت بانکی</span>{% endif %}
+        <a href="#trust">{% icon "shield" %}نماد اعتماد</a>
+      </div>
     </div>
   </div>
+</section>
+<nav class="highlights" aria-label="امکانات پرکاربرد">
   <div class="wrap">
-    <ul class="facts reveal">
-      <li><b>۳۰ ثانیه</b><span>پذیرش یک موتور</span></li>
-      <li><b>بدون نصب</b><span>گوشی و کامپیوتر</span></li>
-      <li><b>دو نقش</b><span>مدیر و شاگرد</span></li>
-      <li><b>یک دکمه</b><span>بکاپ کامل اطلاعات</span></li>
-    </ul>
+    <a href="#tour" data-screen="job">
+      <svg class="i" viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="23" rx="3"/><rect x="11" y="3" width="10" height="6" rx="2" fill="var(--surface)"/><path d="m11 18 3 3 7-7"/></svg>
+      <span><b>پذیرش و کارت کار</b><span class="detail">سوابق هر موتور در یک نگاه</span></span>
+    </a>
+    <a href="#sms">{% icon "message" %}<span><b>پیامک خودکار</b><span class="detail">وضعیت تعمیر و سرویس بعدی</span></span></a>
+    <a href="#features">{% icon "box" %}<span><b>انبار قطعات</b><span class="detail">کنترل موجودی و فروش</span></span></a>
+    <a href="#tour" data-screen="close">{% icon "wallet" %}<span><b>صندوق و سود</b><span class="detail">دخل‌وخرج و گزارش ماهانه</span></span></a>
   </div>
-</section>
-
-<section class="section" id="features">
-  <div class="wrap">
-    <div class="head reveal">
-      <span class="kicker">امکانات</span>
-      <h2>همه کارهای تعمیرگاه، در یک برنامه</h2>
-      <p class="lead">برای تعمیرگاه موتور ساخته شده، نه برای حسابدار.</p>
-    </div>
-    <div class="features">
-      {% for ic, title, text in features %}
-      <div class="feature reveal"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
-      {% endfor %}
-    </div>
-  </div>
-</section>
-
-<section class="section dark" id="sms">
-  <div class="wrap sms-show">
-    <div class="sms-text reveal">
-      <span class="kicker light">پیامک خودکار</span>
-      <h2>مشتری همیشه در جریانه</h2>
-      <p class="lead">از لحظه پذیرش تا سرویس بعدی، پیامک‌ها خودکار و با امضای تعمیرگاه شما می‌رن؛ بدون یک کلمه تایپ.</p>
-      <ul class="bul">
-        <li>{% icon "check" %}پیامک پذیرش با شماره کار و لینک پیگیری</li>
-        <li>{% icon "check" %}«آماده تحویل» با مبلغ و فاکتور آنلاین</li>
-        <li>{% icon "check" %}یادآوری سرویس بعدی بر اساس کیلومتر و تاریخ</li>
-        <li>{% icon "check" %}با خط خدماتی؛ به شماره‌هایی که پیامک تبلیغاتی رو بستن هم می‌رسه</li>
-        <li>{% icon "check" %}بدون بسته پیامک هم، با یک دکمه از گوشی خودتون</li>
-      </ul>
-    </div>
-    <div class="sms-phone reveal" aria-label="نمونه پیامک‌هایی که مشتری می‌گیرد">
-      <div class="sms-from"><span class="av">پ</span><div><b>تعمیرگاه نمونه</b><small>پیامک‌های یک مشتری</small></div></div>
-      <div class="bubble"><span class="tag">پذیرش</span>سلام علی<br>موتور هوندا ۱۲۵ در تعمیرگاه نمونه پذیرش شد.<br>شماره کار: ۱۲۴<br>پیگیری: <span class="lnk">rezamotor.pistonlabs.ir/j/…</span><small>۱۰:۱۲</small></div>
-      <div class="bubble"><span class="tag">آماده تحویل</span>سلام علی<br>هوندا ۱۲۵ شما آماده تحویل است.<br>مبلغ قابل پرداخت: ۸۵۰٬۰۰۰ تومان<small>۱۶:۴۰</small></div>
-      <div class="bubble"><span class="tag">یادآوری سرویس</span>سلام علی<br>وقت تعویض روغن موتور برای هوندا ۱۲۵ رسیده.<br>کد شما: ۴۸۲<small>۲ ماه بعد</small></div>
-    </div>
-  </div>
-</section>
-
-<section class="section soft" id="how">
-  <div class="wrap">
-    <div class="head reveal">
-      <span class="kicker">چطور کار می‌کنه</span>
-      <h2>سه قدم، از پذیرش تا تحویل</h2>
-    </div>
-    <ol class="steps">
-      {% for ic, title, text in steps %}
-      <li class="step reveal"><span class="num">{{ forloop.counter|fa }}</span><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></li>
-      {% endfor %}
-    </ol>
-  </div>
-</section>
+</nav>
 
 <section class="section" id="tour">
   <div class="wrap">
-    <div class="head reveal">
-      <span class="kicker">نگاه نزدیک</span>
-      <h2>این‌طوری روی گوشی دیده می‌شه</h2>
+    <div class="head">
+      <span class="kicker">پیش‌نمایش برنامه</span>
+      <h2>پیستون روی گوشی شما</h2>
     </div>
-    <div class="tour reveal" data-tour>
+    <div class="tour" data-tour>
       <div class="tabs" role="tablist" aria-label="صفحه‌های برنامه">
         {% for key, label, title, bullets in tour %}
         <button type="button" role="tab" id="tab-{{ key }}" aria-controls="panel-{{ key }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ label }}</button>
@@ -105,7 +70,6 @@
       <div class="panel{% if forloop.first %} on{% endif %}" role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}">
         <div class="panel-phone"><div class="phone"><img src="{% static 'site/img/'|add:key|add:'.jpg' %}" alt="{{ label }} در پیستون" loading="lazy" width="600" height="1350"></div></div>
         <div class="panel-text">
-          <span class="kicker">{{ label }}</span>
           <h3>{{ title }}</h3>
           <ul class="bul">{% for b in bullets %}<li>{% icon "check" %}{{ b }}</li>{% endfor %}</ul>
         </div>
@@ -115,17 +79,66 @@
   </div>
 </section>
 
+<section class="section soft" id="features">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">امکانات پیستون</span>
+      <h2>برای کارهای روزمرهٔ تعمیرگاه شما</h2>
+    </div>
+    <div class="features">
+      {% for ic, title, text in features %}
+      <div class="feature"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section dark" id="sms">
+  <div class="wrap sms-show">
+    <div class="sms-text">
+      <span class="kicker light">پیامک خودکار</span>
+      <h2>پیگیری تعمیر با یک پیامک</h2>
+      <p class="lead">با فعال کردن بستهٔ پیامک، پیستون خبرهای هر تعمیر را با نام تعمیرگاه شما برای مشتری می‌فرستد.</p>
+      <ul class="bul">
+        <li>{% icon "check" %}پیامک پذیرش با شماره کار و لینک پیگیری</li>
+        <li>{% icon "check" %}«آماده تحویل» با مبلغ و فاکتور آنلاین</li>
+        <li>{% icon "check" %}یادآوری سرویس بعدی بر اساس کیلومتر و تاریخ</li>
+        <li>{% icon "check" %}امکان ارسال از گوشی خودتان، بدون خرید بسته</li>
+      </ul>
+    </div>
+    <div class="sms-phone" aria-label="نمونه پیامک‌هایی که مشتری می‌گیرد">
+      <div class="sms-from"><span class="av">پ</span><div><b>تعمیرگاه نمونه</b><small>پیامک‌های یک مشتری</small></div></div>
+      <div class="bubble"><span class="tag">پذیرش</span>سلام علی<br>موتور هوندا ۱۲۵ در تعمیرگاه نمونه پذیرش شد.<br>شماره کار: ۱۲۴<br>پیگیری: <span class="lnk">pistonlabs.ir/j/…</span><small>۱۰:۱۲</small></div>
+      <div class="bubble"><span class="tag">آماده تحویل</span>سلام علی<br>هوندا ۱۲۵ شما آماده تحویل است.<br>مبلغ قابل پرداخت: ۸۵۰٬۰۰۰ تومان<small>۱۶:۴۰</small></div>
+      <div class="bubble"><span class="tag">یادآوری سرویس</span>سلام علی<br>وقت تعویض روغن موتور برای هوندا ۱۲۵ رسیده.<br>کد شما: ۴۸۲<small>۲ ماه بعد</small></div>
+    </div>
+  </div>
+</section>
+
+<section class="section soft" id="how">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">نحوهٔ کار</span>
+      <h2>سه قدم، از پذیرش تا تحویل</h2>
+    </div>
+    <ol class="steps">
+      {% for ic, title, text in steps %}
+      <li class="step"><span class="num">{{ forloop.counter|fa }}</span><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+
 <section class="section soft" id="learn">
   <div class="wrap">
-    <div class="head reveal">
-      <span class="kicker">آموزش</span>
+    <div class="head">
       <h2>آموزش‌های کوتاه</h2>
-      <p class="lead">هر کدام کمتر از ۱۵ ثانیه.</p>
+      <p class="lead">هر ویدیو کمتر از ۱۵ ثانیه است.</p>
     </div>
     <div class="lessons">
       {% for file, title in lessons %}
-      <figure class="lesson reveal">
-        <video controls muted playsinline preload="none" poster="{% static 'site/video/'|add:file|add:'.jpg' %}">
+      <figure class="lesson">
+        <video aria-label="{{ title }}" controls muted playsinline preload="none" poster="{% static 'site/video/'|add:file|add:'.jpg' %}">
           <source src="{% static 'site/video/'|add:file|add:'.mp4' %}" type="video/mp4">
         </video>
         <figcaption>{% icon "zap" %}{{ title }}</figcaption>
@@ -137,24 +150,29 @@
 
 <section class="section" id="faq">
   <div class="wrap narrow">
-    <div class="head reveal"><span class="kicker">سؤال‌ها</span><h2>سؤال‌های رایج</h2></div>
+    <div class="head"><h2>سؤال‌های رایج</h2></div>
     <div class="faq">
       {% for q, a in faq %}
-      <details class="qa reveal"{% if forloop.first %} open{% endif %}><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>
+      <details class="qa"{% if forloop.first %} open{% endif %}><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>
       {% endfor %}
+      {% if signup_open and trial_days %}
+      <details class="qa"><summary>می‌توانم قبل از خرید پیستون را امتحان کنم؟<span class="pm" aria-hidden="true"></span></summary>
+        <p>بله. از روز ثبت‌نام، {{ trial_days|fa }} روز فرصت دارید پیستون را رایگان امتحان کنید. نیازی به وارد کردن اطلاعات کارت بانکی ندارید.</p>
+      </details>
+      {% endif %}
     </div>
   </div>
 </section>
 
 <section class="section final" id="contact">
   <div class="wrap narrow">
-    <div class="final-card reveal">
-      <h2>تعمیرگاهتون رو مرتب کنید</h2>
+    <div class="final-card">
+      <h2>{% if signup_open %}اولین موتور را در پیستون پذیرش کنید{% else %}با ما در تماس باشید{% endif %}</h2>
       {% if signup_open %}
-      <p class="lead">چند دقیقه برای ثبت‌نام؛ تعمیرگاه شما همان لحظه روی آدرس خودش آماده است{% if trial_days %} و {{ trial_days|fa }} روز اول رایگان است{% endif %}.</p>
-      <div class="contacts"><a class="btn white lg" href="/register/">{% icon "zap" %}شروع رایگان</a><a class="btn ghost-light lg" href="/pricing/">{% icon "tag" %}دیدن تعرفه</a></div>
+      <p class="lead">بعد از ثبت‌نام، آدرس اختصاصی تعمیرگاهتان آماده می‌شود.{% if trial_days %} {{ trial_days|fa }} روز اول رایگان است.{% endif %}</p>
+      <div class="contacts"><a class="btn white lg" href="/register/">{% if trial_days %}شروع رایگان{% else %}ثبت‌نام{% endif %}</a><a class="btn ghost-light lg" href="/pricing/">{% icon "tag" %}دیدن تعرفه</a></div>
       {% else %}
-      <p class="lead">پیام بدید؛ تعمیرگاه شما رو راه می‌اندازیم و به همه سؤال‌ها جواب می‌دیم.</p>
+      <p class="lead">برای راه‌اندازی پیستون در تعمیرگاهتان پیام بدهید.</p>
       {% endif %}
       {% if has_contact %}
       <div class="contacts small-contacts">
@@ -169,4 +187,13 @@
     </div>
   </div>
 </section>
+</main>
+<dialog id="walkthrough" aria-labelledby="video-title">
+  <header>
+    <b id="video-title">{{ lessons.0.1 }}</b>
+    <form method="dialog"><button aria-label="بستن ویدیو">{% icon "x" %}</button></form>
+  </header>
+  <video aria-labelledby="video-title" controls playsinline muted preload="none"></video>
+</dialog>
 {% endblock %}
+{% block scripts %}<script src="{% static 'site/home.js' %}" defer></script>{% endblock %}
