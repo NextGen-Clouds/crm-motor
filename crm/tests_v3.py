@@ -906,16 +906,19 @@ class LandingSiteTests(TestCase):
         self.assertIn('href="#learn" data-watch', html)
         self.assertIn('id="learn"', html)
         self.assertIn("site/video/3-1-paziresh", html)
-        self.assertIn("site/img/garage-small", html)
+        self.assertIn("site/img/workshop-small", html)
+        self.assertRegex(html, r"site/img/workshop(?:\.[a-f0-9]+)?\.webp")
+        self.assertNotIn("site/img/garage", html)
         self.assertIn('fetchpriority="high"', html)
         screens = re.findall(r'data-screen="([^"]+)"', html)
-        self.assertEqual(screens, ["job", "close"])
+        self.assertEqual(set(screens), {"job", "close"})
+        self.assertIn('class="job-sample" href="#tour" data-screen="job"', html)
         for key in screens:
             self.assertIn(f'id="tab-{key}"', html)
             self.assertIn(f'id="panel-{key}"', html)
         for url in re.findall(r'(?:srcset|src)="(https?://[^"]+)"', html):
             self.assertTrue(url.startswith("https://trustseal.enamad.ir/"), url)
-        self.assertNotContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "site/img/garage")
+        self.assertNotContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "site/img/workshop")
 
     def test_other_paths_on_site_go_to_app(self):
         # ورود مرکزی روی خود سایت است؛ بقیه آدرس‌ها (لینک مشتری در پیامک‌های قدیمی) مال تعمیرگاه اصلی

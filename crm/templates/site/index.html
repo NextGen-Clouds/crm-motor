@@ -1,7 +1,7 @@
 {% extends "site/base.html" %}
 {% load static crm_tags %}
 {% block body_class %}home{% endblock %}
-{% block theme_color %}#101113{% endblock %}
+{% block theme_color %}#ffffff{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'site/home.css' %}">{% endblock %}
 {% block menu_toggle %}
     <button class="menu-toggle" type="button" aria-controls="site-links" aria-expanded="false" aria-label="فهرست">
@@ -15,15 +15,11 @@
 {% block content %}
 <main>
 <section class="hero" id="top" aria-labelledby="headline">
-  <picture class="garage">
-    <source media="(max-width: 700px)" srcset="{% static 'site/img/garage-small.webp' %}">
-    <img src="{% static 'site/img/garage.webp' %}" width="1536" height="1024" fetchpriority="high" alt="">
-  </picture>
   <div class="wrap hero-in">
     <div class="hero-text">
       <p class="overline">نرم‌افزار تخصصی تعمیرگاه موتورسیکلت</p>
-      <h1 id="headline">مدیریت تعمیرگاه،<br><span>توی جیب شما</span></h1>
-      <p class="intro">با پیستون، موتور را پذیرش کنید، دخل‌وخرج را ببینید و زمان سرویس بعدی را به مشتری پیامک کنید.</p>
+      <h1 id="headline">مدیریت تعمیرگاه،<br><span>از پذیرش تا تحویل</span></h1>
+      <p class="intro">روی گوشی کارت کار بسازید، اجرت و قطعه را ثبت کنید و یادآوری سرویس را به پیستون بسپارید.</p>
       <div class="cta">
         <a class="btn primary" href="{% if signup_open %}/register/{% else %}#contact{% endif %}">
           {% if signup_open %}{% if trial_days %}شروع رایگان {{ trial_days|fa }} روزه{% else %}ثبت‌نام تعمیرگاه{% endif %}{% else %}درخواست راه‌اندازی{% endif %}
@@ -31,7 +27,7 @@
         </a>
         <a class="btn ghost-light" href="#learn" data-watch>
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>
-          تماشای ویدیو
+          ویدیوی پذیرش
         </a>
       </div>
       <div class="assurances">
@@ -39,6 +35,22 @@
         {% if signup_open and trial_days %}<span>{% icon "check" %}بدون کارت بانکی</span>{% endif %}
         <a href="#trust">{% icon "shield" %}نماد اعتماد</a>
       </div>
+    </div>
+    {# عکس از Andrea Piacquadio با مجوز Pexels. نمونهٔ کارت کار ساختگی است. #}
+    <div class="workshop">
+      <picture class="garage">
+        <source media="(max-width: 700px)" srcset="{% static 'site/img/workshop-small.webp' %}">
+        <img src="{% static 'site/img/workshop.webp' %}" width="1440" height="960" fetchpriority="high"
+             alt="تعمیرکار در حال تنظیم قطعات یک موتورسیکلت در تعمیرگاه">
+      </picture>
+      <a class="job-sample" href="#tour" data-screen="job" aria-label="دیدن نمونه کارت کار در پیستون">
+        <span class="sample-top">
+          <span class="sample-icon">{% icon "wrench" %}</span>
+          <span><small>کارت کار ۱۲۴</small><b>هوندا ۱۲۵</b></span>
+          <span class="sample-status">در حال تعمیر</span>
+        </span>
+        <span class="sample-bottom">تعویض روغن و تنظیم زنجیر{% icon "chev-left" %}</span>
+      </a>
     </div>
   </div>
 </section>
