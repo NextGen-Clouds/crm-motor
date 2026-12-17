@@ -255,6 +255,25 @@ tech company. Zero starting capital, very small team.
     - Not done on purpose: reminders for jobs still in "received" (shops often don't update status); review's other
       items (oil-change flow, plate search, offsite backup, SMS queue, media auth) are later batches.
 
+21. **Codex "week 1" branch merged (Dec 2026).** The user ran an outside AI (Codex) on the repo; it pushed
+    `codex/bugfix-week1` on top of item 20. Reviewed line by line, 159 tests green, installed from a bundle on the
+    rehearsal server (photos, backups, offline update all checked). Merged fast-forward. Rollout notes: `docs/WEEK1.md`.
+    - Cancel: per part "used / return to stock" (`StockMove.return_for`, migration 0017); reopening undoes the returns.
+      Cancelling a paid job is owner-only (money stays as customer credit). Delivered/cancelled jobs are locked for
+      workers (`_locked_job`); payments on delivered jobs still allowed.
+    - Double submits: hidden `submission_id` (UUID, unique) on intake/quick visit and payments.
+    - Media is no longer served by nginx: `/media/...` → `views_extra.private_image` (login + same shop; purchase and
+      expense photos owner-only), customer page photos → `/j/<uuid>/photo/<pk>/` (`public_image`). Never add an
+      nginx `/media` alias back.
+    - Worker dashboard does not compute money data. Reminders only for delivered jobs (`VisitItemQuerySet.open`).
+    - Backups: `deploy/snapshot.py` (stdlib; integrity check, all DBs + site.json/account.json/disabled, publishes only
+      complete sets) for nightly (`backups/daily/`, 30) and pre-update (`backups/pre-update/`, 5); optional GPG export
+      to a mounted volume via `/etc/piston/backup.json`. `deploy/test-safety.sh` tests the bundle guard and backup gate.
+    - Tenant creation reserves the folder atomically (`.creating` marker; `tenancy.exists` ignores it).
+    - Changed after review (owner's decision): Codex reset the approval and moved the job back to "awaiting approval" on
+      ANY line change. Now only a higher total needs re-approval, the status never changes by itself, and the approve
+      POST must carry the current `quote_digest` (a stale page cannot approve).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

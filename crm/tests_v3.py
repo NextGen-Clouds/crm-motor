@@ -2097,21 +2097,31 @@ class WeekOneTests(Base):
         self.client.post(reverse("crm:job_line_add", args=[visit.pk]),
                          {"kind": "part", "part": self.pad.pk, "qty": "1"})
         visit.refresh_from_db()
+        # مبلغ بیشتر شد: تأیید دوباره لازم است، ولی وضعیت کار خودکار عوض نمی‌شود
         self.assertEqual(visit.approved_total, 200000)
-        self.assertIsNone(visit.approved_at)
-        self.assertEqual(visit.status, Visit.STATUS_WAITING_APPROVAL)
-        self.assertNotContains(self.client.get(page), "شما این هزینه را")
+        self.assertTrue(visit.approval_changed)
+        self.assertEqual(visit.status, Visit.STATUS_IN_PROGRESS)
+        public = self.client.get(page)
+        self.assertContains(public, "هزینه تعمیر تغییر کرده است")
+        self.assertNotContains(public, "تأیید کردید")
+        # صفحه‌ای که مشتری قبل از تغییر باز کرده بود، تأیید را ثبت نمی‌کند
+        self.client.post(approve, {"quote": old})
+        visit.refresh_from_db()
+        self.assertEqual(visit.approved_total, 200000)
         self.client.post(approve, {"quote": visit.quote_digest()})
         visit.refresh_from_db()
         self.assertEqual(visit.approved_total, 420000)
-        self.assertTrue(visit.approved_at)
+        self.assertTrue(visit.approval_ok)
         self.client.post(reverse("crm:job_update", args=[visit.pk]), {"discount": "۵۰۰"})
         visit.refresh_from_db()
         self.assertTrue(visit.approval_ok)
+        # عوض شدن توضیح یا ردیف رایگان تأیید دوباره نمی‌خواهد و وضعیت هم عوض نمی‌شود
         visit.lines.filter(kind="part").update(description="قطعه جایگزین")
+        JobLine.objects.create(visit=visit, kind="labor", description="تنظیم زنجیر", unit_price=0)
         visit.recalc()
         visit.refresh_from_db()
-        self.assertIsNone(visit.approved_at)
+        self.assertTrue(visit.approval_ok)
+        self.assertEqual(visit.status, Visit.STATUS_IN_PROGRESS)
 
     def test_integer_toman_or_form_error(self):
         from django.http import QueryDict

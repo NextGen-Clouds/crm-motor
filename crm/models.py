@@ -623,8 +623,13 @@ class Visit(models.Model):
 
     @property
     def approval_changed(self):
-        return self.approved_total is not None and (
-            not self.approved_at or (self.total_price or 0) > self.approved_total)
+        """مشتری تأیید کرده بود ولی جمع کار بعدش از مبلغ تأییدشده بیشتر شده؛ تأیید دوباره لازم است.
+
+        قانون پیستون (تصمیم صاحب پروژه، دی ۱۴۰۵): فقط «بیشتر شدن مبلغ» تأیید دوباره می‌خواهد. ردیف رایگان،
+        عوض شدن توضیح یا کم شدن مبلغ نه؛ و وضعیت کار هم خودکار عوض نمی‌شود (تعمیرکار وسط کار گیج نشود).
+        از جمع ذخیره‌شده (total_price) تا فهرست کارها کوئری اضافه نزند.
+        """
+        return bool(self.approved_at) and self.approved_total is not None and (self.total_price or 0) > self.approved_total
 
     @property
     def approval_ok(self):
@@ -642,17 +647,9 @@ class Visit(models.Model):
         """جمع کل را از ردیف‌ها حساب می‌کند و خدمات دوره‌ای را همگام می‌کند."""
         self.total_price = self.grand_total
         if save:
-            fields = {"total_price": self.total_price}
-            # A larger discount on identical work keeps the approval, per shop policy.
-            if self.approved_at and (self.approval_changed or (
-                self.approved_digest and self.approved_digest != self.quote_digest(include_discount=False)
-            )):
-                # Keep the original value and the audit log, but never endorse the revised quote.
-                self.approved_at = None
-                fields["approved_at"] = None
-                if self.status == self.STATUS_IN_PROGRESS and not self.warranty_covered:
-                    self.set_status(self.STATUS_WAITING_APPROVAL)
-            Visit.objects.filter(pk=self.pk).update(**fields)
+            # تأیید مشتری این‌جا پاک نمی‌شود: approval_changed با بیشتر شدن جمع خودش «تأیید دوباره لازم» می‌شود
+            # و با برگشتن جمع به مبلغ تأییدشده دوباره معتبر است. approved_digest فقط سابقه همان نسخه تأییدشده است.
+            Visit.objects.filter(pk=self.pk).update(total_price=self.total_price)
         self.sync_service_items()
 
     def sync_service_items(self):
