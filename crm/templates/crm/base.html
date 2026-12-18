@@ -32,20 +32,16 @@
       {% if user.is_staff %}<a class="nav-item {% if nav == 'suppliers' %}active{% endif %}" href="{% url 'crm:suppliers' %}">{% icon "truck" %}خرید و فروشنده‌ها</a>{% endif %}
       <a class="nav-item {% if nav == 'shopping' %}active{% endif %}" href="{% url 'crm:shopping' %}">{% icon "cart" %}لیست خرید{% if badges.low %}<span class="badge">{{ badges.low|fa }}</span>{% endif %}</a>
     </div>
+    {% if user.is_staff %}
     <div class="nav-group">
       <div class="title">حساب و کتاب</div>
-      {% if user.is_staff %}
       <a class="nav-item {% if nav == 'money' %}active{% endif %}" href="{% url 'crm:money' %}">{% icon "wallet" %}صندوق و بانک</a>
       <a class="nav-item {% if nav == 'expenses' %}active{% endif %}" href="{% url 'crm:expenses' %}">{% icon "receipt" %}هزینه‌ها</a>
-      {% endif %}
       <a class="nav-item {% if nav == 'debtors' %}active{% endif %}" href="{% url 'crm:debtors' %}">{% icon "card" %}بدهکاران</a>
-      {% if user.is_staff %}
       <a class="nav-item {% if nav == 'techs' %}active{% endif %}" href="{% url 'crm:technicians' %}">{% icon "user" %}حساب تعمیرکاران</a>
       <a class="nav-item {% if nav == 'report' %}active{% endif %}" href="{% url 'crm:report' %}">{% icon "chart" %}گزارش و سود</a>
       <a class="nav-item {% if nav == 'activity' %}active{% endif %}" href="{% url 'crm:activity' %}">{% icon "history" %}چه کسی چه کرد{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
-      {% endif %}
     </div>
-    {% if user.is_staff %}
     <div class="nav-group">
       <a class="nav-item {% if nav == 'settings' %}active{% endif %}" href="{% url 'crm:settings' %}">{% icon "sliders" %}تنظیمات</a>
     </div>

@@ -20,7 +20,7 @@
   <div class="chips" style="margin-top:.8rem">
     {% if customer.sms_consent %}<span class="pill c-green">{% icon "check" %}اجازه پیامک دارد</span>{% else %}<span class="pill c-gray">پیامک نمی‌خواهد</span>{% endif %}
     {% if customer.is_control and shop.experiment_enabled %}<span class="pill c-gray" title="برای اندازه‌گیری اثر پیامک، به این مشتری پیامک یادآوری نمی‌رود">گروه کنترل</span>{% endif %}
-    {% if balance > 0 %}<a class="pill c-rose" href="{% url 'crm:debtors' %}">بدهکار: {{ balance|money }} تومان</a>{% endif %}
+    {% if user.is_staff and balance > 0 %}<a class="pill c-rose" href="{% url 'crm:debtors' %}">بدهکار: {{ balance|money }} تومان</a>{% endif %}
     {% for a in appointments %}<span class="pill c-teal">{% icon "calendar" %}نوبت {{ a.date|jday }}{% if a.time %} {{ a.time|time:"H:i"|fa }}{% endif %}</span>{% endfor %}
   </div>
   {% if customer.notes %}<p class="note" style="margin-top:.75rem">{{ customer.notes|linebreaksbr }}</p>{% endif %}

@@ -365,11 +365,11 @@ class LaunchSafetyTests(Base):
         for name, args in [
             ("crm:money", []), ("crm:expenses", []), ("crm:technicians", []), ("crm:report", []),
             ("crm:suppliers", []), ("crm:supplier_detail", [supplier.pk]), ("crm:purchase_new", []),
-            ("crm:purchase_detail", [invoice.pk]), ("crm:sales", []),
+            ("crm:purchase_detail", [invoice.pk]), ("crm:sales", []), ("crm:debtors", []),
         ]:
             self.assertRedirects(self.client.get(reverse(name, args=args)), reverse("crm:dashboard"), msg_prefix=name)
         # کار روزانه باز است
-        for name in ("crm:dashboard", "crm:jobs_board", "crm:sale_new", "crm:parts_list", "crm:debtors", "crm:shopping"):
+        for name in ("crm:dashboard", "crm:jobs_board", "crm:sale_new", "crm:parts_list", "crm:shopping"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
         home = self.client.get(reverse("crm:dashboard")).content.decode()
         self.assertNotIn("موجودی صندوق", home)
@@ -383,6 +383,20 @@ class LaunchSafetyTests(Base):
         # مدیر همه‌چیز را می‌بیند
         self.client.force_login(self.user)
         self.assertContains(self.client.get(reverse("crm:dashboard")), "موجودی صندوق")
+
+    def test_debtors_summary_and_links_are_owner_only(self):
+        visit = self.job(status=Visit.STATUS_DELIVERED)
+        debtors = reverse("crm:debtors")
+        pages = [reverse("crm:dashboard"), reverse("crm:more"),
+                 reverse("crm:customer_detail", args=[self.customer.pk])]
+        self.assertContains(self.client.get(debtors), "جمع طلب از مشتریان")
+        for path in pages:
+            self.assertContains(self.client.get(path), debtors)
+        self.client.force_login(self.worker)
+        self.assertRedirects(self.client.get(debtors), reverse("crm:dashboard"))
+        for path in pages:
+            self.assertNotContains(self.client.get(path), debtors)
+        self.assertEqual(self.client.get(reverse("crm:job_detail", args=[visit.pk])).status_code, 200)
 
     def test_login_locks_after_repeated_wrong_passwords(self):
         self.client.logout()

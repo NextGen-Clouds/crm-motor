@@ -903,7 +903,7 @@ def part_detail(request, pk):
 # بدهکاران و منو
 
 
-@login_required
+@owner_required
 def debtors(request):
     shop = ShopSettings.load()
     rows = [

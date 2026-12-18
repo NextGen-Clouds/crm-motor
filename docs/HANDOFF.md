@@ -311,6 +311,9 @@ tech company. Zero starting capital, very small team.
     remaining SMS credit and renewal history. Duplicates are flagged by mobile only. Nothing is preselected.
     The existing archive mechanism is unchanged. No schema migration.
 
+26. **Debt overview.** The shop-wide debtor list and totals are owner-only. Workers can still open customer
+    records, check individual balances, and record payments on jobs.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
