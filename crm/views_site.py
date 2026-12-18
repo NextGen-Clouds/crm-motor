@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 
 from . import sitecfg, subscription, tenancy
 from .auth import SHOP_COOKIE
+from .utils import normalize_phone
 
 FEATURES = [
     ("wrench", "کارت کار دیجیتال", "مدل موتور، ایرادها و عکس‌های قبل و بعد از تعمیر را یک‌جا نگه دارید."),
@@ -114,6 +115,19 @@ def _shop_target(request, raw):
     return None
 
 
+def _shops_for_phone(request, phone):
+    from .models import ShopAccount
+
+    if tenancy.current() != tenancy.PLATFORM:
+        return []
+    out = []
+    for slug, name in ShopAccount.objects.filter(phone=phone).values_list("slug", "shop_name"):
+        if tenancy.exists(slug) and not tenancy.is_disabled(slug):
+            out.append({"slug": slug, "name": name, "host": tenancy.host_for(slug),
+                        "url": f"{request.scheme}://{tenancy.host_for(slug)}/login/"})
+    return out
+
+
 def _shop_name(slug):
     try:
         with tenancy.using(None if slug == tenancy.main_slug() else slug):
@@ -127,8 +141,17 @@ def _shop_name(slug):
 def shop_login(request):
     """ورود مرکزی: آدرس تعمیرگاه را می‌پرسد و به صفحه ورود همان تعمیرگاه می‌برد."""
     value = request.GET.get("shop", "")
-    error = ""
-    if value:
+    error, found = "", []
+    phone = normalize_phone(value) if value else ""
+    if phone:
+        # شماره موبایل مدیر به جای آدرس (برای کسی که آدرس تعمیرگاهش را یادش نیست). فقط آدرس نشان داده می‌شود؛
+        # ورود همچنان رمز می‌خواهد.
+        found = _shops_for_phone(request, phone)
+        if len(found) == 1:
+            return redirect(found[0]["url"])
+        if not found:
+            error = "با این شماره تعمیرگاهی پیدا نشد. آدرس تعمیرگاه را بنویسید یا ثبت‌نام کنید."
+    elif value:
         target = _shop_target(request, value)
         if target:
             return redirect(target)
@@ -141,7 +164,7 @@ def shop_login(request):
             remembered = {"slug": saved, "name": _shop_name(saved), "url": target,
                           "host": target.split("://", 1)[-1].split("/", 1)[0]}
     return render(request, "site/login.html", {
-        "value": value, "error": error, "remembered": remembered, **_billing_ctx(),
+        "value": value, "error": error, "remembered": remembered, "found": found, **_billing_ctx(),
         "domain": settings.TENANT_DOMAIN, "contact": _contact(),
     })
 
@@ -189,9 +212,26 @@ def register(request):
 
             activity.record(request, activity.SETTINGS,
                             f"ثبت‌نام تعمیرگاه تازه: «{form.cleaned_data['shop_name']}» ({tenancy.host_for(slug)})")
-            return redirect(f"{request.scheme}://{tenancy.host_for(slug)}/welcome/{token}/")
+            # اول همین‌جا (pistonlabs.ir که برایش باز شده) بگوییم تعمیرگاه ساخته شد؛ اگر آدرس تازه باز نشد
+            # (مثلاً با فیلترشکن)، کاربر فکر نکند ثبت‌نام نشده و دوباره تعمیرگاه نسازد.
+            request.session["signup_done"] = {
+                "slug": slug, "token": token, "name": form.cleaned_data["shop_name"], "phone": form.cleaned_data["phone"],
+            }
+            return redirect("site_register_done")
     return render(request, "site/register.html", {
         "form": form, "domain": settings.TENANT_DOMAIN, "contact": _contact(), **_billing_ctx(),
+    })
+
+
+def register_done(request):
+    """«تعمیرگاه شما ساخته شد»، روی همان دامنه‌ای که ثبت‌نام در آن انجام شد."""
+    done = request.session.get("signup_done")
+    if not done or not tenancy.exists(done.get("slug", "")):
+        return redirect("site_register")
+    host = tenancy.host_for(done["slug"])
+    return render(request, "site/register_done.html", {
+        **done, "host": host, "welcome_url": f"{request.scheme}://{host}/welcome/{done['token']}/",
+        "login_url": f"{request.scheme}://{host}/login/", "contact": _contact(), **_billing_ctx(),
     })
 
 

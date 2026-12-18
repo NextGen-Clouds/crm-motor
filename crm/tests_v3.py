@@ -1864,9 +1864,16 @@ class SignupSubscriptionTests(PlatformBase):
         self.assertFalse(check("ab")["ok"])
         self.assertTrue(check("newshop")["ok"])
         resp = self.signup()
-        self.assertEqual(resp.status_code, 302, resp.content[:300])
-        self.assertTrue(resp["Location"].startswith("http://newshop.pistonlabs.ir/welcome/"))
+        self.assertRedirects(resp, "/register/done/", fetch_redirect_response=False)
         self.assertTrue(self.tenancy.exists("newshop"))
+        # «ساخته شد» روی همان pistonlabs.ir، با آدرس و نام کاربری و لینک ورود یک‌بارمصرف
+        done = self.client.get("/register/done/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(done, "newshop.pistonlabs.ir")
+        self.assertContains(done, "دوباره ثبت‌نام نکنید")
+        welcome = done.context["welcome_url"]
+        self.assertTrue(welcome.startswith("http://newshop.pistonlabs.ir/welcome/"))
+        self.assertRedirects(Client().get("/register/done/", HTTP_HOST="pistonlabs.ir"), "/register/",
+                             fetch_redirect_response=False)
         with self.platform():
             acc = ShopAccount.objects.get(slug="newshop")
             self.assertEqual((acc.phone, acc.owner_name, acc.city), ("09121112233", "رضا نوری", "تهران"))
@@ -1879,7 +1886,7 @@ class SignupSubscriptionTests(PlatformBase):
             self.assertEqual((owner.first_name, ShopSettings.load().name), ("رضا نوری", "رضا موتور"))
             self.assertFalse(ShopAccount.objects.exists())  # حساب‌ها فقط در دیتابیس پلتفرم
         # لینک یک‌بارمصرف ورود
-        path = resp["Location"].split("pistonlabs.ir", 1)[1]
+        path = welcome.split("pistonlabs.ir", 1)[1]
         shop = Client()
         self.assertRedirects(shop.get(path, HTTP_HOST="newshop.pistonlabs.ir"), "/settings/", fetch_redirect_response=False)
         self.assertEqual(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
@@ -1895,9 +1902,10 @@ class SignupSubscriptionTests(PlatformBase):
         self.assertTrue(self.signup(password="123").context["form"].errors.get("password"))
         self.assertTrue(self.signup(slug="www").context["form"].errors.get("slug"))
         self.assertEqual(self.signup(slug="newshop").status_code, 302)
-        self.assertEqual(self.signup(slug="other", ip="5.5.5.5").status_code, 302)
-        # هر موبایل حداکثر دو تعمیرگاه
-        self.assertTrue(self.signup(slug="third", ip="6.6.6.6").context["form"].errors.get("phone"))
+        # هر موبایل یک تعمیرگاه (ثبت‌نام دوباره با همان شماره، تعمیرگاه تکراری نمی‌سازد)
+        again = self.signup(slug="other", ip="5.5.5.5")
+        self.assertIn("دوباره ثبت‌نام لازم نیست", str(again.context["form"].errors.get("phone")))
+        self.assertFalse(self.tenancy.exists("other"))
         # هر آی‌پی حداکثر سه ثبت‌نام در روز
         cache.set("signup:9.9.9.9", 3)
         resp = self.signup(slug="third", phone="09125554433", ip="9.9.9.9")
@@ -2615,3 +2623,51 @@ class ControlGroupMigrationTests(TestCase):
         migration = importlib.import_module("crm.migrations.0016_control_group_off")
         migration.turn_off(global_apps, type("E", (), {"connection": connection})())
         self.assertFalse(ShopSettings.load().experiment_enabled)
+
+
+class SignupDuplicatesTests(PlatformBase):
+    def panel(self):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        return c
+
+    def test_central_login_finds_the_shop_by_phone(self):
+        self.signup()
+        resp = self.client.get("/login/", {"shop": "۰۹۱۲۱۱۱۲۲۳۳"}, HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(resp, "http://newshop.pistonlabs.ir/login/", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/login/", {"shop": "09120000000"}, HTTP_HOST="pistonlabs.ir"),
+                            "با این شماره تعمیرگاهی پیدا نشد")
+        # با آدرس هم مثل قبل
+        self.assertEqual(self.client.get("/login/", {"shop": "newshop"}, HTTP_HOST="pistonlabs.ir").status_code, 302)
+
+    def test_panel_removes_empty_duplicate_shops_only(self):
+        from django.conf import settings
+
+        from .models import Customer, ShopAccount
+
+        self.signup()
+        with self.platform():  # ثبت‌نام‌های قدیمیِ همان نفر، از وقتی محدودیت دو تا بود
+            ShopAccount.objects.create(slug="shop2", shop_name="تکراری", phone="09121112233", source="signup")
+            ShopAccount.objects.filter(slug="shop2").update(created_at=timezone.now() - datetime.timedelta(days=1))
+        panel = self.panel()
+        page = panel.get("/panel/empty-shops/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "newshop")
+        rows = {r["slug"]: r for r in page.context["rows"]}
+        self.assertTrue(rows["shop2"]["duplicate"])  # قدیمی‌تر
+        self.assertFalse(rows["newshop"]["duplicate"])  # تازه‌ترین نگه داشته می‌شود
+        # تعمیرگاهی که مشتری دارد حذف نمی‌شود
+        with self.tenancy.using("newshop"):
+            Customer.objects.create(phone="09125550000", first_name="سارا")
+        panel.post("/panel/empty-shops/", {"slug": ["shop2", "newshop"]}, HTTP_HOST="pistonlabs.ir")
+        self.assertFalse(self.tenancy.exists("shop2"))
+        self.assertTrue(self.tenancy.exists("newshop"))
+        trash = list((settings.TENANTS_DIR.parent / "deleted").glob("shop2-*/tenant/db.sqlite3"))
+        self.assertEqual(len(trash), 1)  # پاک نشده، کنار گذاشته شده
+        with self.platform():
+            self.assertFalse(ShopAccount.objects.filter(slug="shop2").exists())
+        self.assertEqual(Client().get("/", HTTP_HOST="shop2.pistonlabs.ir").status_code, 404)
+        # آدرس دوباره آزاد است
+        self.assertTrue(self.client.get("/register/check/", {"slug": "shop2"}, HTTP_HOST="pistonlabs.ir").json()["ok"])
+        self.assertEqual(panel.post("/panel/shops/_main/delete/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+        self.assertEqual(Client().post("/panel/shops/newshop/delete/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+        self.assertTrue(self.tenancy.exists("newshop"))

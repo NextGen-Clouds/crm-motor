@@ -18,7 +18,7 @@ from .forms import JalaliDateField
 from .models import Plan, RenewalRequest, ShopAccount
 from .permissions import is_owner
 
-WELCOME_TTL = 10 * 60
+WELCOME_TTL = 30 * 60  # وقت کافی برای خاموش کردن فیلترشکن و دوباره زدن لینک
 
 
 def welcome_key(slug, token):

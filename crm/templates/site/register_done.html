@@ -1,0 +1,59 @@
+{% extends "site/base.html" %}
+{% load static crm_tags %}
+{% block title %}تعمیرگاه شما ساخته شد | پیستون{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/join.css' %}">{% endblock %}
+{% block content %}
+<main class="join signup">
+  <div class="wrap">
+    <div class="signup-layout done-layout">
+      <div class="form-pane">
+        <p class="done-badge">{% icon "check-circle" %}ثبت‌نام انجام شد</p>
+        <h1>{{ name }} <span>آماده است</span></h1>
+        <p class="signup-intro">حساب شما ساخته شد. لطفاً دوباره ثبت‌نام نکنید؛ هر بار ثبت‌نام یک تعمیرگاه تازه و خالی می‌سازد.</p>
+
+        <dl class="done-info">
+          <dt>آدرس تعمیرگاه شما</dt>
+          <dd><bdi dir="ltr" id="shop-host">{{ host }}</bdi>
+            <button type="button" class="btn outline small copy-host" data-copy="{{ host }}">{% icon "copy" %}کپی</button></dd>
+          <dt>نام کاربری</dt>
+          <dd><bdi dir="ltr">{{ phone|fa }}</bdi> <span class="hint">(همان شماره موبایل)</span></dd>
+          <dt>رمز</dt>
+          <dd>همان رمزی که الان انتخاب کردید</dd>
+        </dl>
+
+        <a class="btn primary submit" href="{{ welcome_url }}">ورود به تعمیرگاه{% icon "chev-left" %}</a>
+
+        <div class="done-help" role="note">
+          <strong>{% icon "alert" %}اگر صفحه باز نشد:</strong>
+          <ol>
+            <li>فیلترشکن (VPN) را خاموش کنید و دوباره «ورود به تعمیرگاه» را بزنید.</li>
+            <li>اگر داخل اینستاگرام هستید، این صفحه را در مرورگر گوشی (کروم) باز کنید.</li>
+            <li>هر وقت خواستید، آدرس <bdi dir="ltr">{{ host }}</bdi> را در مرورگر بزنید و با شماره موبایل و رمزتان وارد شوید.
+              از <a href="/login/">pistonlabs.ir/login</a> هم با شماره موبایل می‌شود تعمیرگاهتان را پیدا کرد.</li>
+          </ol>
+        </div>
+        {% if contact.whatsapp %}<p class="login-link">مشکلی بود؟ <a href="{{ contact.whatsapp }}" rel="noopener">در واتس‌اپ پیام بدهید</a></p>{% endif %}
+      </div>
+      <aside class="signup-photo" aria-label="تعمیرگاه شما در پیستون">
+        <div class="shop-example">
+          <span class="overline">تعمیرگاه شما</span>
+          <div class="shop-id">
+            <span class="shop-mark">{% icon "store" %}</span>
+            <div><strong>{{ name }}</strong><bdi dir="ltr">{{ host }}</bdi></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll(".copy-host").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var t = b.dataset.copy, done = function () { b.lastChild.textContent = "کپی شد ✓"; };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () {}); else done();
+  });
+});
+</script>
+{% endblock %}

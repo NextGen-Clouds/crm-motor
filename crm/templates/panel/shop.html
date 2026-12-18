@@ -107,4 +107,13 @@
   </div>
   {% else %}<p class="empty">کاربری نیست.</p>{% endif %}
 </div>
+{% if not s.main and not s.demo and not s.error and not s.customers and not s.jobs %}
+<div class="card" style="margin-top:1rem;border-color:var(--rose-100)">
+  <div class="card-head"><h3>{% icon "trash" %}حذف تعمیرگاه خالی</h3></div>
+  <p class="muted small">این تعمیرگاه هیچ مشتری و کاری ندارد (مثلاً ثبت‌نام تکراری). با حذف، آدرسش آزاد می‌شود و پوشه‌اش برای احتیاط در data/deleted روی سرور می‌ماند.</p>
+  <form method="post" action="/panel/shops/{{ s.key }}/delete/" data-confirm="تعمیرگاه «{{ s.slug }}» حذف شود؟">{% csrf_token %}
+    <button class="btn danger" type="submit">{% icon "trash" %}حذف این تعمیرگاه</button>
+  </form>
+</div>
+{% endif %}
 {% endblock %}

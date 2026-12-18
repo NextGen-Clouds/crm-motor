@@ -8,6 +8,7 @@
 import datetime
 import logging
 import secrets
+import shutil
 from functools import wraps
 from io import StringIO
 from pathlib import Path
@@ -283,6 +284,82 @@ def site_settings(request):
         "v": shown, "errors": errors, "saved": saved, "nav": "site", "b": bill, "b_errors": bill_errors,
         "wildcard": settings.WILDCARD_HOSTS,
     })
+
+
+def _delete_empty_shop(request, slug):
+    """(حذف شد؟, پیام). فقط تعمیرگاه بدون مشتری و کار و بدون پرداخت. پوشه به data/deleted/ می‌رود، پاک نمی‌شود."""
+    if not slug or slug in (tenancy.DEMO, tenancy.main_slug()) or not tenancy.exists(slug):
+        return False, f"«{slug}» پیدا نشد."
+    info = shop_info(request, slug)
+    acc = info["account"]
+    if info.get("error") or info.get("customers") or info.get("jobs"):
+        return False, f"«{slug}» مشتری یا کار دارد؛ حذف نمی‌شود. غیرفعالش کنید."
+    if acc and acc.renewals.exclude(status=RenewalRequest.REJECTED).exists():
+        return False, f"«{slug}» پرداخت یا درخواست تمدید دارد؛ حذف نمی‌شود. غیرفعالش کنید."
+    stamp = timezone.now().strftime("%Y%m%d-%H%M%S")
+    trash = Path(settings.TENANTS_DIR).parent / "deleted" / f"{slug}-{stamp}"
+    trash.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(tenancy.db_path(slug).parent), str(trash / "tenant"))
+    media = tenancy.media_root(slug)
+    if media.exists():
+        shutil.move(str(media), str(trash / "media"))
+    if acc:
+        acc.delete()
+    _log(request, f"تعمیرگاه خالی «{slug}» حذف شد (پوشه در {trash})")
+    return True, f"«{slug}» حذف شد."
+
+
+@panel_required
+@require_POST
+def shop_delete(request, key):
+    from django.contrib import messages
+
+    ok, text = _delete_empty_shop(request, _slug_from_key(key))
+    if not ok:
+        messages.error(request, text)
+        return redirect("panel_shop", key=key)
+    messages.success(request, text + " آدرسش دوباره آزاد است.")
+    return redirect("panel_home")
+
+
+@panel_required
+def empty_shops(request):
+    """تعمیرگاه‌های خالی (بدون مشتری و کار)، برای پاک کردن ثبت‌نام‌های تکراری با هم."""
+    from django.contrib import messages
+
+    if request.method == "POST":
+        done = failed = 0
+        for slug in request.POST.getlist("slug"):
+            ok, text = _delete_empty_shop(request, slug)
+            if ok:
+                done += 1
+            else:
+                failed += 1
+                messages.error(request, text)
+        if done:
+            messages.success(request, f"{done} تعمیرگاه خالی حذف شد.")
+        return redirect("panel_empty_shops")
+    accounts = {a.slug: a for a in ShopAccount.objects.all()}
+    rows = []
+    for slug in tenancy.all_slugs():
+        if slug in (tenancy.DEMO, tenancy.main_slug()):
+            continue
+        info = shop_info(request, slug, account=accounts.get(slug))
+        if info.get("error") or info.get("customers") or info.get("jobs"):
+            continue
+        acc = info["account"]
+        rows.append({"slug": slug, "name": info.get("name", slug), "acc": acc,
+                     "who": (acc.phone if acc and acc.phone else "") or (acc.owner_name if acc else "") or slug,
+                     "created": acc.created_at if acc else None, "last_login": info.get("last_login")})
+    # از هر نفر (همان موبایل) تازه‌ترین را نگه دار؛ بقیه پیش‌فرض تیک می‌خورند
+    rows.sort(key=lambda r: (r["who"], r["created"] or timezone.now()), reverse=True)
+    seen = set()
+    for r in rows:
+        r["duplicate"] = r["who"] in seen and bool(r["acc"])
+        seen.add(r["who"])
+    rows.sort(key=lambda r: (r["who"], r["created"] or timezone.now()))
+    return _render(request, "panel/empty_shops.html", {"rows": rows, "nav": "shops",
+                                                         "dupes": sum(r["duplicate"] for r in rows)})
 
 
 # ---------- اشتراک، پلن‌ها و تمدید ----------

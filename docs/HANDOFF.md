@@ -284,6 +284,19 @@ tech company. Zero starting capital, very small team.
       Prices edited in the panel are never touched. `subscription.plan_options` adds days and savings for pricing
       and `/account/`.
 
+23. **Instagram rush: duplicate signups (Dec 2026).** Reels brought many signups, but new shop addresses often did not
+    open for people (Instagram users in Iran are usually on a VPN, and the server has been on Iran-only internet), so
+    they thought signup failed and signed up again → many empty duplicate shops.
+    - Signup now ends on `pistonlabs.ir/register/done/` (the domain that already loaded): "your shop is ready", address,
+      username (phone), one-time login link (TTL 30 min) and "if it does not open: turn off the VPN / open in Chrome;
+      do not sign up again". One shop per phone (`SHOPS_PER_PHONE = 1`).
+    - Central login accepts the owner's mobile number and finds the shop(s) (`_shops_for_phone`).
+    - Panel: `/panel/empty-shops/` lists shops with no customers and no jobs, pre-ticks duplicates (same phone, keeps
+      the newest); delete moves the folder to `data/deleted/<slug>-<time>/` (never erased) and removes the account.
+      Shops with data or payments are refused. Panel pages now show Django messages.
+    - Not solvable in code: reachability for VPN users. Options: the host opens international inbound on 443, or put
+      the site behind ArvanCloud CDN (records proxied, including `*`).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

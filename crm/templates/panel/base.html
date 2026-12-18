@@ -26,6 +26,7 @@
   </nav>
 </header>
 <main class="container">
+{% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
 <script>

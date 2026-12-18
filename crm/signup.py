@@ -26,7 +26,7 @@ from .models import ShopAccount
 from .utils import normalize_phone, to_en_digits
 
 SIGNUPS_PER_IP = 3
-SHOPS_PER_PHONE = 2
+SHOPS_PER_PHONE = 1  # بعد از ریلزهای اینستاگرام: هر نفر چند تعمیرگاه تکراری می‌ساخت
 BLOCKED_SLUGS = {"pistonlabs", "piston", "support", "test", "shop", "mail", "www2", "dev", "staging"}
 
 
@@ -90,7 +90,8 @@ class SignupForm(forms.Form):
         if not phone:
             raise ValidationError("شماره موبایل را درست بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.")
         if ShopAccount.objects.filter(phone=phone).count() >= SHOPS_PER_PHONE:
-            raise ValidationError("با این شماره قبلاً ثبت‌نام شده. از «ورود» وارد شوید یا با پشتیبانی تماس بگیرید.")
+            raise ValidationError("با این شماره قبلاً تعمیرگاه ساخته شده و حسابتان آماده است. "
+                                  "از «ورود» با همین شماره موبایل وارد شوید؛ دوباره ثبت‌نام لازم نیست.")
         return phone
 
     def clean_slug(self):
