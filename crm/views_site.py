@@ -10,7 +10,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 
 from . import sitecfg, subscription, tenancy
 from .auth import SHOP_COOKIE
-from .utils import normalize_phone
+from .utils import normalize_phone, to_en_digits
 
 FEATURES = [
     ("wrench", "کارت کار دیجیتال", "مدل موتور، ایرادها و عکس‌های قبل و بعد از تعمیر را یک‌جا نگه دارید."),
@@ -140,11 +140,15 @@ def _shop_name(slug):
         return ""
 
 
+@never_cache
+@sensitive_post_parameters("shop")
 def shop_login(request):
     """ورود مرکزی: آدرس تعمیرگاه را می‌پرسد و به صفحه ورود همان تعمیرگاه می‌برد."""
-    value = request.GET.get("shop", "")
+    source = request.POST if request.method == "POST" else request.GET
+    value = source.get("shop", "").strip()
     error, found = "", []
-    phone = normalize_phone(value) if value else ""
+    # آدرس‌هایی که بخشی از نامشان عدد است، شماره موبایل نیستند.
+    phone = normalize_phone(value) if re.fullmatch(r"\+?[0-9 ()\-]+", to_en_digits(value)) else None
     if phone:
         # شماره موبایل مدیر به جای آدرس (برای کسی که آدرس تعمیرگاهش را یادش نیست). فقط آدرس نشان داده می‌شود؛
         # ورود همچنان رمز می‌خواهد.
@@ -204,6 +208,8 @@ def register(request):
     if request.method == "POST" and form.is_valid():
         try:
             slug, token = signup.create_shop(form)
+        except signup.SignupConflict as exc:
+            form.add_error(None, str(exc))
         except Exception as exc:  # noqa: BLE001 - نیمه‌کاره نماند
             import logging
 
@@ -232,9 +238,14 @@ def register_done(request):
     done = request.session.get("signup_done")
     if not done or not tenancy.exists(done.get("slug", "")):
         return redirect("site_register")
+    from django.core.cache import cache
+
+    from .views_account import welcome_key
+
     host = tenancy.host_for(done["slug"])
+    available = cache.get(welcome_key(done["slug"], done["token"])) is not None
     return render(request, "site/register_done.html", {
-        **done, "host": host, "welcome_url": f"{request.scheme}://{host}/welcome/{done['token']}/",
+        **done, "host": host, "welcome_url": f"{request.scheme}://{host}/welcome/{done['token']}/" if available else "",
         "login_url": f"{request.scheme}://{host}/login/", "contact": _contact(), **_billing_ctx(),
     })
 

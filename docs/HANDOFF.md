@@ -303,6 +303,14 @@ tech company. Zero starting capital, very small team.
     No schema change. Welcome tickets bind to the account password in a new cache namespace and require an atomic first login. At rollout,
     old unused welcome links redirect to password login. The normal shop URL, existing passwords and lockout remain.
 
+25. **Signup, renewals and cleanup review.** On a single server, Django file locks under the platform directory
+    serialize signup by mobile/address/IP and coordinate renewals and cleanup by shop. Busy requests show a retry
+    message. All pending requests remain visible even after ten newer decisions. The central login form posts the
+    phone, and signup confirmation can copy the permanent login URL and username without copying a welcome ticket.
+    Empty-shop cleanup now excludes inventory, financial activity, other users, business records, uploaded files,
+    remaining SMS credit and renewal history. Duplicates are flagged by mobile only. Nothing is preselected.
+    The existing archive mechanism is unchanged. No schema migration.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

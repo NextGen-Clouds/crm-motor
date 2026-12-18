@@ -15,13 +15,15 @@ import contextvars
 import os
 import re
 import threading
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from django.conf import settings
+from django.core.files import locks
 from django.core.files.storage import FileSystemStorage
 from django.db import connections
 from django.db.utils import load_backend
+from django.utils.crypto import salted_hmac
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$")
 RESERVED = {"www", "app", "api", "admin", "mail", "smtp", "ftp", "static", "media", "ns1", "ns2", "blog", "help", "panel"}
@@ -51,6 +53,25 @@ def media_root(slug):
 
 def platform_ready():
     return Path(settings.PLATFORM_DB).is_file()
+
+
+@contextmanager
+def platform_lock(*keys):
+    """قفل کوتاه بین پردازه‌های همین سرور، بدون قفل کردن کل دیتابیس پلتفرم."""
+    if current() != PLATFORM:
+        raise RuntimeError("Platform database required")
+    root = db_path(PLATFORM).parent / ".locks"
+    root.mkdir(exist_ok=True)
+    with ExitStack() as stack:
+        for scope, value in keys:
+            # تعداد نام‌ها محدود است و شماره و آی‌پی در نام فایل نمی‌آیند.
+            # فایل را حذف نکنید؛ بستن آن قفل سیستم عامل را آزاد می‌کند.
+            bucket = salted_hmac(f"platform.{scope}", value).hexdigest()[:4]
+            handle = stack.enter_context((root / f"{scope}-{bucket}").open("a+b"))
+            if not locks.lock(handle, locks.LOCK_EX | locks.LOCK_NB):
+                yield False
+                return
+        yield True
 
 
 def exists(slug):

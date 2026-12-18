@@ -91,13 +91,15 @@ def account(request):
     with tenancy.using(tenancy.PLATFORM):
         acc = ShopAccount.objects.filter(slug=slug).first()
         offers = list(Plan.objects.filter(is_active=True))
-        renewals = list(acc.renewals.all()[:10]) if acc else []
+        if acc is not None:
+            waiting = list(acc.renewals.filter(status=RenewalRequest.PENDING))
+            history = acc.renewals.exclude(status=RenewalRequest.PENDING)
+            renewals = waiting + list(history[:max(0, 10 - len(waiting))])
     if acc is None:
         return render(request, "crm/account.html", {"no_account": True})
     plans = subscription.plan_options(offers)
     packs = [p for p in offers if p.kind == Plan.KIND_SMS]
-    pending = {k for k in (Plan.KIND_PLAN, Plan.KIND_SMS)
-               if any(r.status == RenewalRequest.PENDING and r.kind == k for r in renewals)}
+    pending = {r.kind for r in waiting}
     form, form_kind = None, None
     if request.method == "POST":
         form_kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
@@ -107,9 +109,19 @@ def account(request):
             return redirect("crm:account")
         if form.is_valid():
             d, plan = form.cleaned, form.cleaned["plan"]
-            with tenancy.using(tenancy.PLATFORM):
+            with tenancy.using(tenancy.PLATFORM), tenancy.platform_lock(("shop", slug)) as acquired:
+                if not acquired:
+                    messages.info(request, "درخواست دیگری در حال ثبت است. چند لحظه بعد وضعیت را بررسی کنید.")
+                    return redirect("crm:account")
+                # فرم ممکن است هم‌زمان از دو گوشی فرستاده شود. وضعیت را زیر قفل دوباره بخوانید.
+                current = ShopAccount.objects.filter(pk=acc.pk, slug=slug).first()
+                if current is None:
+                    raise Http404
+                if current.renewals.filter(kind=plan.kind, status=RenewalRequest.PENDING).exists():
+                    messages.info(request, "درخواست شما قبلاً ثبت شده و منتظر تأیید است.")
+                    return redirect("crm:account")
                 RenewalRequest.objects.create(
-                    account=ShopAccount.objects.get(pk=acc.pk), kind=plan.kind, plan_name=plan.name,
+                    account=current, kind=plan.kind, plan_name=plan.name,
                     months=plan.months, sms_count=plan.sms_count, amount=plan.price, ref_code=d["ref_code"],
                     payer=d["payer"], paid_on=d["paid_on"], requested_by=request.user.get_username(),
                 )

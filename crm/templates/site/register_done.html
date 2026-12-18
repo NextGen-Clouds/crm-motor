@@ -9,27 +9,38 @@
       <div class="form-pane">
         <p class="done-badge">{% icon "check-circle" %}ثبت‌نام انجام شد</p>
         <h1>{{ name }} <span>آماده است</span></h1>
-        <p class="signup-intro">حساب شما ساخته شد. لطفاً دوباره ثبت‌نام نکنید؛ هر بار ثبت‌نام یک تعمیرگاه تازه و خالی می‌سازد.</p>
+        <p class="signup-intro">حسابتان ساخته شد. آدرس و نام کاربری را ذخیره کنید و دوباره ثبت‌نام نکنید.</p>
 
         <dl class="done-info">
           <dt>آدرس تعمیرگاه شما</dt>
           <dd><bdi dir="ltr" id="shop-host">{{ host }}</bdi>
-            <button type="button" class="btn outline small copy-host" data-copy="{{ host }}">{% icon "copy" %}کپی</button></dd>
+            <button type="button" class="btn outline small copy-host" hidden data-copy="{{ host }}">{% icon "copy" %}کپی</button></dd>
           <dt>نام کاربری</dt>
           <dd><bdi dir="ltr">{{ phone|fa }}</bdi> <span class="hint">(همان شماره موبایل)</span></dd>
           <dt>رمز</dt>
           <dd>همان رمزی که الان انتخاب کردید</dd>
         </dl>
 
-        <a class="btn primary submit" href="{{ welcome_url }}">ورود به تعمیرگاه{% icon "chev-left" %}</a>
+        {% if welcome_url %}
+          <a class="btn primary submit" href="{{ welcome_url }}">ورود به تعمیرگاه{% icon "chev-left" %}</a>
+        {% else %}
+          <a class="btn primary submit" href="{{ login_url }}">ورود با موبایل و رمز{% icon "chev-left" %}</a>
+        {% endif %}
+        <button type="button" class="btn outline copy-host" hidden
+                data-copy="آدرس ورود&#10;{{ login_url }}&#10;نام کاربری&#10;{{ phone }}">{% icon "copy" %}کپی اطلاعات ورود بدون رمز</button>
+        <div id="copy-fallback" hidden>
+          <label for="copy-text">کپی خودکار ممکن نشد. متن زیر را انتخاب و کپی کنید.</label>
+          <textarea id="copy-text" readonly rows="4" dir="auto" style="width:100%"></textarea>
+        </div>
 
         <div class="done-help" role="note">
           <strong>{% icon "alert" %}اگر صفحه باز نشد:</strong>
           <ol>
-            <li>فیلترشکن (VPN) را خاموش کنید و دوباره «ورود به تعمیرگاه» را بزنید.</li>
+            <li>فیلترشکن را خاموش کنید و دوباره امتحان کنید.</li>
             <li>اگر داخل اینستاگرام هستید، این صفحه را در مرورگر گوشی (کروم) باز کنید.</li>
             <li>هر وقت خواستید، آدرس <bdi dir="ltr">{{ host }}</bdi> را در مرورگر بزنید و با شماره موبایل و رمزتان وارد شوید.
               از <a href="/login/">pistonlabs.ir/login</a> هم با شماره موبایل می‌شود تعمیرگاهتان را پیدا کرد.</li>
+            <li>اگر آدرس باز نشد، فقط آدرس تعمیرگاه را به پشتیبانی بدهید. رمز یا لینک یک‌بارمصرف را نفرستید.</li>
           </ol>
         </div>
         {% if contact.whatsapp %}<p class="login-link">مشکلی بود؟ <a href="{{ contact.whatsapp }}" rel="noopener">در واتس‌اپ پیام بدهید</a></p>{% endif %}
@@ -50,9 +61,22 @@
 {% block scripts %}
 <script>
 document.querySelectorAll(".copy-host").forEach(function (b) {
-  b.addEventListener("click", function () {
-    var t = b.dataset.copy, done = function () { b.lastChild.textContent = "کپی شد ✓"; };
-    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () {}); else done();
+  b.hidden = false;
+  const label = b.lastChild.textContent;
+  b.addEventListener("click", async function () {
+    const fallback = document.getElementById("copy-fallback");
+    const text = document.getElementById("copy-text");
+    fallback.hidden = true;
+    b.lastChild.textContent = label;
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy);
+      b.lastChild.textContent = "کپی شد ✓";
+    } catch {
+      fallback.hidden = false;
+      text.value = b.dataset.copy;
+      text.focus();
+      text.select();
+    }
   });
 });
 </script>

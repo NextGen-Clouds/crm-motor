@@ -119,8 +119,30 @@ class SignupForm(forms.Form):
         return data
 
 
+class SignupConflict(Exception):
+    """پیام قابل نمایش وقتی دو درخواست هم‌زمان از بررسی اولیه عبور کرده‌اند."""
+
+
 def create_shop(form):
     """تعمیرگاه، حساب اشتراک و لینک ورود یک‌بارمصرف. خروجی: (slug, token)"""
+    d = form.cleaned_data
+    keys = [("mobile", d["phone"]), ("shop", d["slug"])]
+    if form.ip:
+        keys.append(("signup-ip", form.ip))
+    with tenancy.platform_lock(*keys) as acquired:
+        if not acquired:
+            raise SignupConflict("ثبت‌نام در حال انجام است. کمی صبر کنید و از «ورود» با موبایل بررسی کنید.")
+        if ShopAccount.objects.filter(phone=d["phone"]).count() >= SHOPS_PER_PHONE:
+            raise SignupConflict("با این موبایل قبلاً ثبت‌نام شده است. از «ورود» وارد شوید.")
+        if form.ip and cache.get(f"signup:{form.ip}", 0) >= SIGNUPS_PER_IP:
+            raise SignupConflict("سقف ثبت‌نام امروز از این اینترنت پر شده است.")
+        problem = slug_problem(d["slug"])
+        if problem:
+            raise SignupConflict(problem)
+        return _create_shop(form)
+
+
+def _create_shop(form):
     d = form.cleaned_data
     call_command(
         "create_tenant", d["slug"], name=d["shop_name"], password=d["password"], username=d["phone"],

@@ -23,7 +23,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.signing import Signer
 from django.db import connection
-from django.db.models import Max
+from django.db.models import Exists, Max
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -35,7 +35,10 @@ from django.views.decorators.http import require_POST
 from . import activity, sitecfg, sms, subscription, tenancy
 from .auth import ThrottledLoginView, check_password_edges
 from .forms import JalaliDateField
-from .models import ActivityLog, Customer, Plan, RenewalRequest, ShopAccount, ShopSettings, Visit
+from .models import (
+    ActivityLog, Appointment, CashClosing, CashMove, Customer, Expense, Part, Plan, PurchaseInvoice,
+    RenewalRequest, Sale, ShopAccount, ShopSettings, ShortLink, Supplier, Technician, Visit,
+)
 from .sitecfg import PERSIAN_DIGITS
 from .version import app_version
 
@@ -115,7 +118,20 @@ def _reset_signature(key, uid, username, encoded):
 _UNSET = object()
 
 
-def shop_info(request, slug, users=False, account=_UNSET):
+def _unused_shop(slug):
+    """فقط داخل دیتابیس همان تعمیرگاه و بعد از بررسی مشتری و کارت کار."""
+    # یک پرس‌وجو برای هر دیتابیس، حتی اگر مغازه فقط از انبار یا فروش نقدی شروع کرده باشد.
+    used = Exists(ActivityLog.objects.exclude(area=activity.LOGIN))
+    for model in (Part, Supplier, PurchaseInvoice, Sale, Expense, CashMove, CashClosing, Technician, Appointment):
+        used |= Exists(model.objects.all())
+    users = User.objects.annotate(used=used).values_list("is_superuser", "used")[:2]
+    if list(users) != [(True, False)]:
+        return False
+    media = tenancy.media_root(slug)
+    return not media.exists() or not any(media.iterdir())
+
+
+def shop_info(request, slug, users=False, account=_UNSET, check_empty=False):
     """آمار یک تعمیرگاه از دیتابیس خودش. خراب بودن یک تعمیرگاه، پنل را از کار نمی‌اندازد."""
     info = {
         "key": slug or MAIN, "slug": slug, "main": slug is None, "demo": slug == tenancy.DEMO,
@@ -125,6 +141,13 @@ def shop_info(request, slug, users=False, account=_UNSET):
         "sub": subscription.state(slug),
     }
     try:
+        candidate = (users or check_empty) and slug and slug not in (tenancy.DEMO, tenancy.main_slug())
+        acc = info["account"]
+        if candidate:
+            # داده‌های پرداخت و لینک کوتاه فقط در پلتفرم هستند.
+            candidate = not (
+                (acc and (acc.sms_credit or acc.renewals.exists())) or ShortLink.objects.filter(slug=slug).exists()
+            )
         with tenancy.using(slug):
             month_ago = timezone.localdate() - datetime.timedelta(days=30)
             db = connection.settings_dict["NAME"]
@@ -138,6 +161,7 @@ def shop_info(request, slug, users=False, account=_UNSET):
                 last_login=User.objects.aggregate(d=Max("last_login"))["d"],
                 size_mb=round(size / 1048576, 1),
             )
+            info["can_remove"] = bool(candidate and not info["customers"] and not info["jobs"] and _unused_shop(slug))
             if users:
                 info["users"] = []
                 for row in User.objects.order_by("-is_superuser", "-is_staff", "username").values(
@@ -343,13 +367,21 @@ def _delete_empty_shop(request, slug):
     """(حذف شد؟, پیام). فقط تعمیرگاه بدون مشتری و کار و بدون پرداخت. پوشه به data/deleted/ می‌رود، پاک نمی‌شود."""
     if not slug or slug in (tenancy.DEMO, tenancy.main_slug()) or not tenancy.exists(slug):
         return False, f"«{slug}» پیدا نشد."
-    info = shop_info(request, slug)
+    with tenancy.platform_lock(("shop", slug)) as acquired:
+        if not acquired:
+            return False, f"«{slug}» در حال تغییر است. بعداً بررسی کنید."
+        return _archive_if_unused(request, slug)
+
+
+def _archive_if_unused(request, slug):
+    # به فهرستی که قبل‌تر در مرورگر دیده شده اتکا نکن.
+    if not tenancy.exists(slug):
+        return False, f"«{slug}» پیدا نشد."
+    info = shop_info(request, slug, check_empty=True)
+    if info.get("error") or not info.get("can_remove"):
+        return False, f"خالی بودن «{slug}» تأیید نشد. حذف انجام نشد."
     acc = info["account"]
-    if info.get("error") or info.get("customers") or info.get("jobs"):
-        return False, f"«{slug}» مشتری یا کار دارد؛ حذف نمی‌شود. غیرفعالش کنید."
-    if acc and acc.renewals.exclude(status=RenewalRequest.REJECTED).exists():
-        return False, f"«{slug}» پرداخت یا درخواست تمدید دارد؛ حذف نمی‌شود. غیرفعالش کنید."
-    stamp = timezone.now().strftime("%Y%m%d-%H%M%S")
+    stamp = timezone.now().strftime("%Y%m%d-%H%M%S-%f")
     trash = Path(settings.TENANTS_DIR).parent / "deleted" / f"{slug}-{stamp}"
     trash.mkdir(parents=True, exist_ok=True)
     shutil.move(str(tenancy.db_path(slug).parent), str(trash / "tenant"))
@@ -393,19 +425,21 @@ def empty_shops(request):
     for slug in tenancy.all_slugs():
         if slug in (tenancy.DEMO, tenancy.main_slug()):
             continue
-        info = shop_info(request, slug, account=accounts.get(slug))
-        if info.get("error") or info.get("customers") or info.get("jobs"):
+        info = shop_info(request, slug, account=accounts.get(slug), check_empty=True)
+        if info.get("error") or not info.get("can_remove"):
             continue
         acc = info["account"]
         rows.append({"slug": slug, "name": info.get("name", slug), "acc": acc,
                      "who": (acc.phone if acc and acc.phone else "") or (acc.owner_name if acc else "") or slug,
                      "created": acc.created_at if acc else None, "last_login": info.get("last_login")})
-    # از هر نفر (همان موبایل) تازه‌ترین را نگه دار؛ بقیه پیش‌فرض تیک می‌خورند
+    # نام مشابه دلیل تکراری بودن نیست. هیچ موردی پیشاپیش برای حذف انتخاب نمی‌شود.
     rows.sort(key=lambda r: (r["who"], r["created"] or timezone.now()), reverse=True)
     seen = set()
     for r in rows:
-        r["duplicate"] = r["who"] in seen and bool(r["acc"])
-        seen.add(r["who"])
+        phone = r["acc"].phone if r["acc"] else ""
+        r["duplicate"] = bool(phone and phone in seen)
+        if phone:
+            seen.add(phone)
     rows.sort(key=lambda r: (r["who"], r["created"] or timezone.now()))
     return _render(request, "panel/empty_shops.html", {"rows": rows, "nav": "shops",
                                                          "dupes": sum(r["duplicate"] for r in rows)})

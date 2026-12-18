@@ -2784,6 +2784,160 @@ class SignupDuplicatesTests(PlatformBase):
         # با آدرس هم مثل قبل
         self.assertEqual(self.client.get("/login/", {"shop": "newshop"}, HTTP_HOST="pistonlabs.ir").status_code, 302)
 
+    def test_login_form_keeps_phone_out_of_browser_address(self):
+        self.signup()
+        host = "pistonlabs.ir"
+        client = Client(enforce_csrf_checks=True)
+        page = client.get("/login/", HTTP_HOST=host)
+        self.assertContains(page, 'method="post" action="/login/"')
+        self.assertIn("no-store", page.headers["Cache-Control"])
+        post = {"shop": "۰۹۱۲۱۱۱۲۲۳۳"}
+        self.assertEqual(client.post("/login/", post, HTTP_HOST=host).status_code, 403)
+        post["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
+        self.assertRedirects(client.post("/login/", post, HTTP_HOST=host),
+                             "http://newshop.pistonlabs.ir/login/", fetch_redirect_response=False)
+        # رقمی که بخشی از آدرس است نباید جست‌وجوی موبایل شود.
+        post["shop"] = "motor09121112233.pistonlabs.ir"
+        self.assertContains(client.post("/login/", post, HTTP_HOST=host), "با این آدرس پیدا نشد")
+
+    def test_signup_rechecks_phone_after_parallel_validation(self):
+        from . import signup
+
+        def form(slug, mobile):
+            f = signup.SignupForm({
+                "owner_name": "رضا", "phone": mobile, "shop_name": "نمونه",
+                "slug": slug, "password": "Shop-Access-445", "accept": "on",
+            })
+            self.assertTrue(f.is_valid(), f.errors)
+            return f
+
+        with self.platform():
+            first = form("newshop", "۰۹۱۲۱۱۱۲۲۳۳")
+            second = form("other", "09121112233")
+            signup.create_shop(first)
+            with self.assertRaises(signup.SignupConflict):
+                signup.create_shop(second)
+        self.assertTrue(self.tenancy.exists("newshop"))
+        self.assertFalse(self.tenancy.exists("other"))
+
+    def test_busy_signup_shows_message_and_releases_lock(self):
+        with self.platform(), self.tenancy.platform_lock(("mobile", "09121112233")) as acquired:
+            self.assertTrue(acquired)
+            response = self.signup()
+            self.assertContains(response, "ثبت‌نام در حال انجام است")
+            self.assertNotContains(response, "Kavir-Motor-1405")
+            self.assertFalse(self.tenancy.exists("newshop"))
+        self.assertEqual(self.signup().status_code, 302)
+
+    def test_done_page_copies_only_permanent_details_and_handles_expired_ticket(self):
+        from django.core.cache import cache
+
+        self.signup()
+        page = self.client.get("/register/done/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "کپی اطلاعات ورود بدون رمز")
+        copied = re.findall(r'data-copy="([^"]*)"', page.content.decode())
+        self.assertIn("http://newshop.pistonlabs.ir/login/", copied[-1])
+        self.assertIn("09121112233", copied[-1])
+        self.assertNotIn("/welcome/", "".join(copied))
+        self.assertNotContains(page, "Kavir-Motor-1405")
+        cache.clear()
+        retry = self.client.get("/register/done/", HTTP_HOST="pistonlabs.ir")
+        self.assertNotContains(retry, "/welcome/")
+        self.assertContains(retry, 'href="http://newshop.pistonlabs.ir/login/"')
+
+    def test_pending_request_not_hidden_by_ten_later_decisions(self):
+        from .models import Plan, RenewalRequest, ShopAccount
+
+        self.signup()
+        shop = self.shop_client()
+        host = "newshop.pistonlabs.ir"
+        with self.platform():
+            plan = Plan.objects.filter(kind=Plan.KIND_PLAN).first()
+            acc = ShopAccount.objects.get(slug="newshop")
+            for n in range(11):
+                RenewalRequest.objects.create(
+                    account=acc, plan_name=plan.name, months=1, amount=plan.price,
+                    paid_on=timezone.localdate(), ref_code=str(12000+n),
+                    status=RenewalRequest.REJECTED if n else RenewalRequest.PENDING,
+                )
+        page = shop.get("/account/", HTTP_HOST=host)
+        self.assertTrue(page.context["pending"])
+        self.assertFalse(page.context["pending_sms"])
+        self.assertContains(page, "12000")
+        self.assertEqual(len(page.context["renewals"]), 10)
+        shop.post("/account/", {"plan": plan.pk, "ref_code": "345678",
+                                "paid_on": jalali_str(timezone.localdate())}, HTTP_HOST=host)
+        with self.platform():
+            self.assertEqual(acc.renewals.filter(status=RenewalRequest.PENDING).count(), 1)
+
+    def test_busy_renewal_never_claims_payment_or_writes_twice(self):
+        from .models import Plan, RenewalRequest
+
+        self.signup()
+        shop = self.shop_client()
+        host = "newshop.pistonlabs.ir"
+        with self.platform(), self.tenancy.platform_lock(("shop", "newshop")) as acquired:
+            self.assertTrue(acquired)
+            data = {"plan": Plan.objects.filter(kind="plan").first().pk, "ref_code": "623701",
+                    "paid_on": jalali_str(timezone.localdate())}
+            shop.post("/account/", data, HTTP_HOST=host)
+        with self.platform():
+            self.assertFalse(RenewalRequest.objects.exists())
+        shop.post("/account/", data, HTTP_HOST=host)
+        with self.platform():
+            self.assertEqual(RenewalRequest.objects.count(), 1)
+
+    def test_empty_check_rechecks_stock_on_detail_and_bulk_post(self):
+        host = "pistonlabs.ir"
+        panel = self.panel()
+        self.assertContains(panel.get("/panel/empty-shops/", HTTP_HOST=host), 'value="shop2"')
+        with self.tenancy.using("shop2"):
+            Part.objects.create(name="لنت جلو", buy_price=120000)
+        self.assertNotContains(panel.get("/panel/empty-shops/", HTTP_HOST=host), 'value="shop2"')
+        self.assertNotContains(panel.get("/panel/shops/shop2/", HTTP_HOST=host), "/shop2/delete/")
+        panel.post("/panel/empty-shops/", {"slug": ["shop2"]}, HTTP_HOST=host)
+        panel.post("/panel/shops/shop2/delete/", HTTP_HOST=host)
+        self.assertTrue(self.tenancy.exists("shop2"))
+        with self.tenancy.using("shop2"):
+            self.assertEqual(Part.objects.get().buy_price, 120000)
+
+    def test_cleanup_protects_accounts_money_staff_and_media(self):
+        from .models import ShopAccount
+
+        panel = self.panel()
+        def protected():
+            response = panel.get("/panel/shops/shop2/", HTTP_HOST="pistonlabs.ir")
+            self.assertFalse(response.context["s"].get("error"))
+            self.assertFalse(response.context["s"]["can_remove"])
+
+        with self.platform():
+            acc = ShopAccount.objects.create(slug="shop2", sms_credit=50)
+        protected()
+        with self.platform():
+            ShopAccount.objects.filter(pk=acc.pk).update(sms_credit=0)
+        with self.tenancy.using("shop2"):
+            User.objects.create_user("worker")
+        protected()
+        with self.tenancy.using("shop2"):
+            User.objects.filter(username="worker").delete()
+            Sale.objects.create()
+        protected()
+        with self.tenancy.using("shop2"):
+            Sale.objects.all().delete()
+        (self.tenancy.media_root("shop2") / "sample.txt").write_text("sample")
+        protected()
+
+    def test_matching_names_without_a_phone_are_not_duplicates(self):
+        from .models import ShopAccount
+
+        self.signup()
+        with self.platform():
+            ShopAccount.objects.filter(slug="newshop").update(phone="")
+            ShopAccount.objects.create(slug="shop2", owner_name="رضا نوری")
+        page = self.panel().get("/panel/empty-shops/", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(len(page.context["rows"]), 2)
+        self.assertEqual(page.context["dupes"], 0)
+
     def test_panel_removes_empty_duplicate_shops_only(self):
         from django.conf import settings
 
@@ -2798,6 +2952,8 @@ class SignupDuplicatesTests(PlatformBase):
         self.assertContains(page, "newshop")
         rows = {r["slug"]: r for r in page.context["rows"]}
         self.assertTrue(rows["shop2"]["duplicate"])  # قدیمی‌تر
+        self.assertNotRegex(page.content.decode(), r'<input[^>]*type="checkbox"[^>]* checked')
+        self.assertContains(page, "شمارهٔ تکراری")
         self.assertFalse(rows["newshop"]["duplicate"])  # تازه‌ترین نگه داشته می‌شود
         # تعمیرگاهی که مشتری دارد حذف نمی‌شود
         with self.tenancy.using("newshop"):

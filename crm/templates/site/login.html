@@ -15,17 +15,26 @@
   {% for s in found %}<a class="btn lg block" style="margin-bottom:.4rem" href="{{ s.url }}">{% icon "store" %}{{ s.name|default:s.host }}</a>{% endfor %}
   <div class="or-line">یا</div>
 {% endif %}
-<form method="get" action="" class="form-grid">
+<form method="post" action="/login/" class="form-grid">{% csrf_token %}
   <div class="field">
     <label for="shop">آدرس تعمیرگاه یا شماره موبایل مدیر</label>
     <div class="addr-input">
       <input type="text" id="shop" name="shop" value="{{ value }}" placeholder="rezamotor یا ۰۹۱۲..." autocapitalize="none"
              autocorrect="off" spellcheck="false" required {% if not remembered %}autofocus{% endif %}>
-      {% if domain %}<span>.{{ domain }}</span>{% endif %}
+      {% if domain %}<span id="shop-domain">.{{ domain }}</span>{% endif %}
     </div>
   </div>
   <button class="btn {% if not remembered %}primary {% endif %}lg block" type="submit">ادامه</button>
 </form>
+<script>
+  const address = document.getElementById("shop");
+  const domain = document.getElementById("shop-domain");
+  function updateSuffix() {
+    if (domain) domain.hidden = /[.:/]|^\s*\+?[0-9۰-۹٠-٩ ()\-]+$/.test(address.value);
+  }
+  address.addEventListener("input", updateSuffix);
+  updateSuffix();
+</script>
 <p class="muted small" style="margin-top:1rem">آدرس را نمی‌دانید؟ مدیر تعمیرگاه می‌تواند شماره موبایلی را که با آن ثبت‌نام کرده بنویسد.</p>
 {% if signup_open %}<p class="small center" style="margin:.5rem 0 0">تعمیرگاه‌تان هنوز در پیستون نیست؟ <a href="/register/"><b>ثبت‌نام رایگان</b></a></p>{% endif %}
 <p class="small center" style="margin:.4rem 0 0"><a href="/">صفحه اصلی پیستون</a></p>

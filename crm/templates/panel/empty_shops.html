@@ -2,7 +2,7 @@
 {% block title %}تعمیرگاه‌های خالی{% endblock %}
 {% block content %}
 <div class="page-head"><h1>{% icon "trash" %}تعمیرگاه‌های خالی</h1><a class="btn" href="/panel/">{% icon "chev-right" %}همه تعمیرگاه‌ها</a></div>
-<p class="muted">تعمیرگاه‌هایی که هیچ مشتری و کاری ندارند. ثبت‌نام‌های تکراری هر نفر (همان شماره موبایل) از پیش تیک خورده‌اند و تازه‌ترین ثبت‌نام او نگه داشته می‌شود. پوشه‌ی حذف‌شده‌ها برای احتیاط در data/deleted روی سرور می‌ماند.</p>
+<p class="muted">فقط تعمیرگاه‌های بدون سابقهٔ کار، انبار یا پرداخت اینجا دیده می‌شوند. اگر یک موبایل چند ثبت‌نام داشته باشد، مورد قدیمی‌تر مشخص می‌شود. آدرس و آخرین ورود را بررسی کنید و فقط موارد اضافی را انتخاب کنید.</p>
 {% if rows %}
 <form method="post" data-confirm="تعمیرگاه‌های تیک‌خورده حذف شوند؟">{% csrf_token %}
 <div class="card">
@@ -10,15 +10,26 @@
     <thead><tr><th></th><th>تعمیرگاه</th><th>موبایل / صاحب</th><th>ثبت</th><th>آخرین ورود</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr{% if r.duplicate %} style="background:var(--rose-50)"{% endif %}>
-        <td><input type="checkbox" name="slug" value="{{ r.slug }}" {% if r.duplicate %}checked{% endif %} aria-label="حذف {{ r.slug }}"></td>
-        <td><a href="/panel/shops/{{ r.slug }}/"><b>{{ r.name }}</b></a><br><span class="muted small ltr">{{ r.slug }}</span></td>
+        <td><input type="checkbox" name="slug" value="{{ r.slug }}" aria-label="حذف {{ r.slug }}"></td>
+        <td><a href="/panel/shops/{{ r.slug }}/"><b>{{ r.name }}</b></a>{% if r.duplicate %} <span class="pill c-rose">شمارهٔ تکراری</span>{% endif %}<br><span class="muted small ltr">{{ r.slug }}</span></td>
         <td class="ltr" style="text-align:right">{{ r.who|fa }}</td>
         <td>{% if r.created %}{{ r.created|jdate }}{% else %}—{% endif %}</td>
         <td>{% if r.last_login %}{{ r.last_login|jdate }}{% else %}هرگز{% endif %}</td>
       </tr>{% endfor %}</tbody>
   </table></div>
 </div>
-<button class="btn danger lg" type="submit" style="margin-top:1rem">{% icon "trash" %}حذف تیک‌خورده‌ها</button>
+<button class="btn danger lg" type="submit" id="remove-checked" style="margin-top:1rem">{% icon "trash" %}حذف انتخاب‌شده‌ها</button>
+<script>
+  const removeChecked = document.getElementById("remove-checked");
+  function updateSelection() {
+    const count = removeChecked.form.querySelectorAll('input[name="slug"]:checked').length;
+    removeChecked.disabled = !count;
+    removeChecked.form.dataset.confirm = "حذف " + count.toLocaleString("fa-IR") + " تعمیرگاه انتخاب‌شده را تأیید می‌کنید؟";
+  }
+  removeChecked.form.addEventListener("change", updateSelection);
+  window.addEventListener("pageshow", updateSelection);
+  updateSelection();
+</script>
 <span class="muted small">{{ dupes|fa }} ثبت‌نام تکراری پیدا شد.</span>
 </form>
 {% else %}<div class="card"><p class="empty">{% icon "check-circle" %}تعمیرگاه خالی‌ای نیست.</p></div>{% endif %}
