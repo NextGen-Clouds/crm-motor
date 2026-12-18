@@ -84,7 +84,7 @@ def account(request):
         renewals = list(acc.renewals.all()[:10]) if acc else []
     if acc is None:
         return render(request, "crm/account.html", {"no_account": True})
-    plans = [p for p in offers if p.kind == Plan.KIND_PLAN]
+    plans = subscription.plan_options(offers)
     packs = [p for p in offers if p.kind == Plan.KIND_SMS]
     pending = {k for k in (Plan.KIND_PLAN, Plan.KIND_SMS)
                if any(r.status == RenewalRequest.PENDING and r.kind == k for r in renewals)}

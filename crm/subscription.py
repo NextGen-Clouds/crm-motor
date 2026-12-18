@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from . import tenancy
 
+DAYS_PER_MONTH = 30
 GRACE_DAYS = 3
 WARN_DAYS = 5
 STATE_FILE = "account.json"
@@ -75,8 +76,21 @@ def is_open_path(path):
     return path == "/favicon.ico" or path.startswith(OPEN_WHEN_EXPIRED)
 
 
+def plan_options(offers):
+    """Compare the active offers fetched from the platform, without reading a shop database."""
+    from .models import Plan
+
+    plans = [p for p in offers if p.kind == Plan.KIND_PLAN and p.is_active]
+    monthly = min((p.price for p in plans if p.months == 1), default=0)
+    for plan in plans:
+        plan.days = DAYS_PER_MONTH * plan.months
+        plan.savings = max(0, monthly * plan.months - plan.price)
+        plan.approximate = bool(plan.months and plan.price % plan.months)
+    return plans
+
+
 def extended(current, months, today=None):
     """اشتراک تازه بعد از تمدید: از امروز، یا اگر هنوز وقت دارد از آخرین روزش. هر ماه ۳۰ روز."""
     today = today or timezone.localdate()
     base = max(today, current) if current else today
-    return base + datetime.timedelta(days=30 * months)
+    return base + datetime.timedelta(days=DAYS_PER_MONTH * months)

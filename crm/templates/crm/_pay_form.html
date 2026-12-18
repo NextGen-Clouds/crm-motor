@@ -4,7 +4,8 @@
     {% for p in items %}<label class="plan-card"><input type="radio" name="plan" value="{{ p.pk }}" {% if f.data.plan == p.pk|stringformat:"s" or not f and forloop.first %}checked{% endif %}>
       <div class="p-name">{{ p.name }}</div>
       <div class="p-price">{{ p.price|money }} <small class="muted">تومان</small></div>
-      <div class="p-sub">{% if kind == "sms" %}{{ p.sms_count|fa }} پیامک{% else %}{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی {{ p.per_month|money }}{% endif %}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</div>
+      <div class="p-sub">{% if kind == "sms" %}{{ p.sms_count|fa }} پیامک{% else %}{{ p.days|fa }} روز{% if p.months > 1 %} · ماهی {% if p.approximate %}حدود {% endif %}{{ p.per_month|money }} تومان{% endif %}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</div>
+      {% if p.savings %}<div class="p-saving">{{ p.savings|money }} تومان تخفیف نسبت به تمدید ماهانه</div>{% endif %}
     </label>{% endfor %}
   </div>
   {% if f.errors.plan %}<div class="errors">{{ f.errors.plan }}</div>{% endif %}

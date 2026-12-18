@@ -18,7 +18,7 @@
         {% if p.note %}<p class="plan-note">{{ p.note }}</p>{% endif %}
         {% endwith %}
       {% elif plans %}
-        <p>امکانات همهٔ اشتراک‌ها یکسان است. فقط مدت استفاده را انتخاب می‌کنید.</p>
+        <p>مبلغ هر دوره را یکجا می‌پردازید. هر ماه اشتراک ۳۰ روز است.</p>
       {% else %}
         <p>قیمت اشتراک‌ها به‌زودی اعلام می‌شود.</p>
       {% endif %}
@@ -33,7 +33,8 @@
           {% if p.pk == best_plan_id %}<span>کمترین هزینهٔ ماهانه</span>{% endif %}
         </div>
         <div class="price"><strong>{{ p.price|money }}</strong> تومان</div>
-        <p class="equivalent">{% icon "calendar" %}{{ p.months|fa }} ماه{% if p.months > 1 %} · ماهی حدود {{ p.per_month|money }} تومان{% endif %}</p>
+        <p class="equivalent">{% icon "calendar" %}{{ p.days|fa }} روز{% if p.months > 1 %} · ماهی {% if p.approximate %}حدود {% endif %}{{ p.per_month|money }} تومان{% endif %}</p>
+        {% if p.savings %}<p class="plan-saving">{{ p.savings|money }} تومان تخفیف نسبت به تمدید ماهانه</p>{% endif %}
         {% if p.note %}<p class="plan-note">{{ p.note }}</p>{% endif %}
       </article>
       {% endfor %}

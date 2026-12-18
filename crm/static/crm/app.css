@@ -790,6 +790,7 @@ details.fold > summary::-webkit-details-marker { display: none; }
 .plan-card .p-name { font-weight: 700; }
 .plan-card .p-price { font-size: 1.3rem; font-weight: 700; margin-top: .2rem; }
 .plan-card .p-sub { color: var(--muted); font-size: .82rem; }
+.plan-card .p-saving { margin-top: .3rem; font-size: .82rem; color: #06734e; font-weight: 700; }
 .pay-to { background: var(--navy); color: #e2e8f0; border-radius: 16px; padding: 1rem 1.2rem; }
 .pay-to .no { font-size: 1.25rem; font-weight: 700; letter-spacing: 1px; direction: ltr; text-align: right; color: #fff; }
 .nav-badge { display: inline-grid; place-items: center; min-width: 1.2rem; height: 1.2rem; border-radius: 999px; background: var(--brand); color: #fff; font-size: .72rem; padding: 0 .3rem; }

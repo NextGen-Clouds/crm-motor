@@ -63,6 +63,7 @@
 .price strong { color: var(--night); font-size: 2.1rem; line-height: 1.55; margin-inline-end: 4px; }
 .equivalent { display: flex; gap: 7px; color: var(--subtle); font-size: .9rem; align-items: center; }
 .equivalent .i { color: var(--orange); width: 17px; }
+.plan-saving { margin-top: 12px; color: #06734e; font-weight: 700; font-size: .86rem; }
 .plan-note { margin-top: 14px; color: var(--ink-2); font-size: .9rem; }
 .sms-packs { margin: 44px auto 0; max-width: 1080px; display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; gap: 48px; }
 .sms-packs h2 { margin: 7px 0; }

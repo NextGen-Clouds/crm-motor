@@ -6,7 +6,7 @@ from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 
-from . import sitecfg, tenancy
+from . import sitecfg, subscription, tenancy
 from .auth import SHOP_COOKIE
 
 FEATURES = [
@@ -150,7 +150,7 @@ def pricing(request):
     from .models import Plan
 
     offers = list(Plan.objects.filter(is_active=True)) if tenancy.current() == tenancy.PLATFORM else []
-    plans = [p for p in offers if p.kind == Plan.KIND_PLAN]
+    plans = subscription.plan_options(offers)
     # Compare exact monthly rates independently of display order and rounding.
     rates = {p.pk: Fraction(p.price, p.months) for p in plans if p.months}
     best = None
