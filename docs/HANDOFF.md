@@ -274,6 +274,16 @@ tech company. Zero starting capital, very small team.
       ANY line change. Now only a higher total needs re-approval, the status never changes by itself, and the approve
       POST must carry the current `quote_digest` (a stale page cannot approve).
 
+22. **Codex site redesign merged (Dec 2026).** Branch `codex/homepage-redesign` (5 commits on top of item 21), reviewed
+    with screenshots on desktop and phone, 168 tests green, merged fast-forward.
+    - Light design for home, pricing and register (`site/home.css`, `site/join.css`, `home.js`, `signup.js`), mobile
+      menu, video dialog, sample job card over a workshop photo. Photos are from Pexels (free licence), sources in
+      `docs/HOMEPAGE-PHOTO.md`; served locally as WebP. Copy is now formal Persian.
+    - Prices: migrations 0018/0019 create, in the platform DB only and only when no active plan exists, monthly
+      2,300,000 / 3-month 6,300,000 / yearly 21,600,000 toman (based on USD 8 at 288,900 toman, 27 Azar 1405).
+      Prices edited in the panel are never touched. `subscription.plan_options` adds days and savings for pricing
+      and `/account/`.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
