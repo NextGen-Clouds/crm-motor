@@ -1,7 +1,14 @@
 """ورود با محدودیت رمز اشتباه، تا کسی نتواند رمزها را پشت سر هم امتحان کند."""
+import re
+
 from django.conf import settings
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+
+from .utils import normalize_phone, to_en_digits
 
 # آخرین تعمیرگاهی که از این دستگاه وارد شده؛ صفحه ورود مرکزی (pistonlabs.ir/login) همان را پیشنهاد می‌دهد.
 # فقط نام آدرس تعمیرگاه است، نه هیچ اطلاعات ورود.
@@ -26,7 +33,24 @@ def client_ip(request):
     return request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR", "")
 
 
+def check_password_edges(value):
+    if value != value.strip():
+        raise ValidationError("فاصلهٔ اول یا آخر رمز را بردارید و دوباره وارد کنید.")
+
+
+class ShopLoginForm(AuthenticationForm):
+    def clean_username(self):
+        username = self.cleaned_data["username"]
+        # فقط شمارهٔ موبایل، نه نام کاربری دلخواهی که در آن عدد هست.
+        if re.fullmatch(r"\+?[0-9 ()\-]+", to_en_digits(username)):
+            phone = normalize_phone(username)
+            if phone and phone != username and not User.objects.filter(username=username).exists():
+                return phone
+        return username
+
+
 class ThrottledLoginView(LoginView):
+    authentication_form = ShopLoginForm
     template_name = "crm/login.html"
 
     def _key(self):

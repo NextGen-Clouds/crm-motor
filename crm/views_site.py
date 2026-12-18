@@ -5,6 +5,8 @@ from fractions import Fraction
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 
 from . import sitecfg, subscription, tenancy
 from .auth import SHOP_COOKIE
@@ -189,6 +191,7 @@ def pricing(request):
     })
 
 
+@sensitive_post_parameters("password")
 def register(request):
     from django.core.management.base import CommandError
 
@@ -223,6 +226,7 @@ def register(request):
     })
 
 
+@never_cache
 def register_done(request):
     """«تعمیرگاه شما ساخته شد»، روی همان دامنه‌ای که ثبت‌نام در آن انجام شد."""
     done = request.session.get("signup_done")

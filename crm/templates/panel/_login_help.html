@@ -1,0 +1,60 @@
+{% load crm_tags %}
+<section class="card" id="login-help" style="margin-top:1rem;scroll-margin-top:11rem;overflow-wrap:anywhere">
+  <div class="card-head"><h3>{% icon "users" %}ورود و رمز کاربران</h3></div>
+  {% if login_url %}
+    <div class="actions">
+      <bdi dir="ltr" id="shop-login-url">{{ login_url }}</bdi>
+      <button type="button" class="btn sm" data-copy="shop-login-url">{% icon "copy" %}کپی لینک ورود</button>
+    </div>
+  {% endif %}
+  {% if s.disabled %}<p class="note warn">تعمیرگاه غیرفعال است. تغییر رمز به‌تنهایی راه ورود را باز نمی‌کند.</p>{% endif %}
+  {% if not s.demo and s.users %}
+    <p class="muted small">اول آدرس و نام کاربری را بررسی کنید. بعد از {{ max_failures|fa }} تلاش ناموفق، ورود از همان اینترنت تا {{ lock_minutes|fa }} دقیقه بسته می‌شود. تغییر رمز این زمان را کوتاه نمی‌کند.</p>
+    <p class="note warn">فقط بعد از احراز هویت کاربر رمز را عوض کنید. با تغییر رمز، کاربر باید در همهٔ دستگاه‌ها دوباره وارد شود.</p>
+  {% endif %}
+  {% for u in s.users %}
+    <div style="padding:1rem 0;border-top:1px solid var(--line)">
+      <div class="actions">
+        <strong><bdi dir="ltr" id="login-{{ u.id }}">{{ u.username }}</bdi></strong>
+        {% if u.is_staff %}<span class="pill c-amber">مدیر</span>{% else %}<span class="pill">شاگرد</span>{% endif %}
+        {% if not u.is_active %}<span class="pill c-rose">غیرفعال</span>{% endif %}
+        <span>{{ u.first_name }} {{ u.last_name }}</span>
+      </div>
+      <p class="small muted">آخرین ورود {% if u.last_login %}{{ u.last_login|jdate }} ساعت {{ u.last_login|time:"H:i"|fa }}{% else %}ثبت نشده{% endif %}</p>
+      {% if u.is_active and not s.demo %}
+        <div class="actions">
+          <button type="button" class="btn sm" data-copy="login-{{ u.id }}">{% icon "copy" %}کپی نام کاربری</button>
+          <form method="post" action="/panel/shops/{{ s.key }}/password/"
+                data-confirm="برای «{{ u.username }}» در «{{ s.address|default:s.key }}» رمز تصادفی بسازم؟ رمز فعلی دیگر کار نمی‌کند.">
+            {% csrf_token %}
+            <input type="hidden" name="user" value="{{ u.id }}">
+            <input type="hidden" name="target" value="{{ u.target }}">
+            <input type="hidden" name="mode" value="random">
+            <button type="submit" class="btn sm">{% icon "lock" %}ساخت رمز تصادفی</button>
+          </form>
+        </div>
+        <details style="margin-top:.7rem">
+          <summary class="btn primary sm">تعیین رمز دلخواه</summary>
+          <form method="post" class="form-grid" action="/panel/shops/{{ s.key }}/password/" style="max-width:28rem;margin-top:.8rem"
+                data-confirm="رمز «{{ u.username }}» در «{{ s.address|default:s.key }}» عوض شود؟ رمز فعلی دیگر کار نمی‌کند.">
+            {% csrf_token %}
+            <input type="hidden" name="user" value="{{ u.id }}">
+            <input type="hidden" name="target" value="{{ u.target }}">
+            <input type="hidden" name="mode" value="manual">
+            <div class="field">
+              <label for="p1-{{ u.id }}">رمز تازه برای {{ u.username }} (حداقل ۸ نویسه)</label>
+              <input id="p1-{{ u.id }}" name="new_password1" type="password" dir="auto" minlength="8" autocomplete="new-password" required>
+            </div>
+            <div class="field">
+              <label for="p2-{{ u.id }}">تکرار رمز تازه</label>
+              <input id="p2-{{ u.id }}" name="new_password2" type="password" dir="auto" minlength="8" autocomplete="new-password" required>
+            </div>
+            <button class="btn primary" type="submit">{% icon "check" %}ثبت رمز جدید</button>
+          </form>
+        </details>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p class="empty">کاربری پیدا نشد.</p>
+  {% endfor %}
+</section>

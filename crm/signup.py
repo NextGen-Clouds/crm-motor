@@ -14,6 +14,7 @@ from io import StringIO
 
 from django import forms
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -21,7 +22,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from . import sitecfg, subscription, tenancy
-from .auth import client_ip
+from .auth import check_password_edges, client_ip
 from .models import ShopAccount
 from .utils import normalize_phone, to_en_digits
 
@@ -62,7 +63,10 @@ class SignupForm(forms.Form):
         label="آدرس تعمیرگاه", max_length=30,
         widget=forms.TextInput(attrs={"autocapitalize": "none", "spellcheck": "false", "autocomplete": "off", "dir": "ltr"}),
     )
-    password = forms.CharField(label="رمز عبور", min_length=8, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    password = forms.CharField(
+        label="رمز عبور", min_length=8, strip=False, validators=[check_password_edges],
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
     accept = forms.BooleanField(
         label="قوانین استفاده را قبول دارم",
         error_messages={"required": "برای ساخت حساب، این گزینه را تأیید کنید."},
@@ -135,7 +139,10 @@ def create_shop(form):
     token = secrets.token_urlsafe(24)
     from .views_account import WELCOME_TTL, welcome_key
 
-    cache.set(welcome_key(d["slug"], token), d["phone"], WELCOME_TTL)
+    with tenancy.using(d["slug"]):
+        owner = User.objects.get(username=d["phone"])
+        ticket = (owner.username, owner.get_session_auth_hash())
+    cache.set(welcome_key(d["slug"], token), ticket, WELCOME_TTL)
     return d["slug"], token
 
 

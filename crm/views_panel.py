@@ -15,20 +15,25 @@ from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import views as auth_views
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.core.signing import Signer
 from django.db import connection
 from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 
 from . import activity, sitecfg, sms, subscription, tenancy
-from .auth import ThrottledLoginView
+from .auth import ThrottledLoginView, check_password_edges
 from .forms import JalaliDateField
 from .models import ActivityLog, Customer, Plan, RenewalRequest, ShopAccount, ShopSettings, Visit
 from .sitecfg import PERSIAN_DIGITS
@@ -102,6 +107,11 @@ def _url(request, slug, path="/"):
     return f"{request.scheme}://{host}{path}" if host else ""
 
 
+def _reset_signature(key, uid, username, encoded):
+    # شناسه‌ها در دیتابیس‌های جدا تکرار می‌شوند. فرم کهنه بعد از تغییر رمز هم معتبر نیست.
+    return Signer(salt="crm.panel.reset").signature(f"{key}:{uid}:{username}:{encoded}")
+
+
 _UNSET = object()
 
 
@@ -117,6 +127,8 @@ def shop_info(request, slug, users=False, account=_UNSET):
     try:
         with tenancy.using(slug):
             month_ago = timezone.localdate() - datetime.timedelta(days=30)
+            db = connection.settings_dict["NAME"]
+            size = 0 if connection.creation.is_in_memory_db(db) else Path(db).stat().st_size
             info.update(
                 name=ShopSettings.objects.filter(pk=1).values_list("name", flat=True).first() or (slug or ""),
                 customers=Customer.objects.count(),
@@ -124,15 +136,16 @@ def shop_info(request, slug, users=False, account=_UNSET):
                 jobs_month=Visit.objects.filter(date__gte=month_ago).count(),
                 last_job=Visit.objects.aggregate(d=Max("date"))["d"],
                 last_login=User.objects.aggregate(d=Max("last_login"))["d"],
-                size_mb=round(Path(connection.settings_dict["NAME"]).stat().st_size / 1048576, 1),
+                size_mb=round(size / 1048576, 1),
             )
             if users:
-                info["users"] = list(
-                    User.objects.order_by("-is_superuser", "-is_staff", "username").values(
-                        "id", "username", "first_name", "last_name", "is_staff", "is_superuser",
-                        "is_active", "last_login",
-                    )
-                )
+                info["users"] = []
+                for row in User.objects.order_by("-is_superuser", "-is_staff", "username").values(
+                    "id", "username", "first_name", "last_name", "is_staff", "is_superuser",
+                    "is_active", "last_login", "password",
+                ):
+                    row["target"] = _reset_signature(info["key"], row["id"], row["username"], row.pop("password"))
+                    info["users"].append(row)
     except Exception as exc:  # noqa: BLE001
         info["error"] = str(exc)[:200]
     return info
@@ -173,10 +186,13 @@ def _log(request, text):
 
 
 @panel_required
+@never_cache
 def shop_detail(request, key):
     slug = _slug_from_key(key)
     return _render(request, "panel/shop.html", {
         "s": shop_info(request, slug, users=True), "nav": "shops", "trial_days": sitecfg.billing()["trial_days"],
+        "login_url": _url(request, slug, "/login/"), "lock_minutes": settings.LOGIN_LOCK_SECONDS // 60,
+        "max_failures": settings.LOGIN_MAX_FAILURES,
     })
 
 
@@ -196,27 +212,63 @@ def shop_toggle(request, key):
     return redirect("panel_shop", key=key)
 
 
+class PanelSetPasswordForm(SetPasswordForm):
+    def clean_new_password1(self):
+        value = self.cleaned_data["new_password1"]
+        check_password_edges(value)
+        return value
+
+
 @panel_required
 @require_POST
+@never_cache
+@sensitive_post_parameters()
+@sensitive_variables()
 def shop_password(request, key):
     slug = _slug_from_key(key)
     if slug == tenancy.DEMO:
-        raise Http404  # رمز دمو برای همه یکی است و هر شب از نو ساخته می‌شود
-    try:
-        user_id = int(request.POST.get("user", ""))
-    except ValueError:
         raise Http404
-    password = secrets.token_urlsafe(9)
+    raw_id = request.POST.get("user", "")
+    if not raw_id.isascii() or not raw_id.isdecimal() or len(raw_id) > 18:
+        raise Http404
+    mode = request.POST.get("mode")
+    stale = "اطلاعات کاربر تغییر کرده یا فرم قدیمی است. صفحه را دوباره بررسی کنید."
+    error = ""
     with tenancy.using(slug):
-        user = User.objects.filter(pk=user_id, is_active=True).first()
+        user = User.objects.filter(pk=int(raw_id), is_active=True).first()
         if user is None:
             raise Http404
-        user.set_password(password)
-        user.save(update_fields=["password"])
-        username = user.username
-        # در گزارش «چه کسی چه کرد» خود تعمیرگاه هم دیده شود
-        activity.record(None, activity.SETTINGS, f"رمز کاربر «{username}» را پشتیبانی پیستون عوض کرد")
+        username, previous = user.username, user.password
+        target = _reset_signature(key, user.pk, username, previous)
+        if not constant_time_compare(target, request.POST.get("target", "")):
+            error = stale
+        elif mode == "manual":
+            form = PanelSetPasswordForm(user, request.POST)
+            if form.is_valid():
+                form.save(commit=False)
+            else:
+                error = " ".join(message for field in form.errors.values() for message in field)
+        elif mode == "random":
+            password = secrets.token_urlsafe(12)
+            user.set_password(password)
+        else:
+            error = "روش تغییر رمز را انتخاب کنید."
+        if not error:
+            # یک درخواست هم‌زمان یا ارسال مجدد نباید رمز جدیدتر را بازنویسی کند.
+            changed = User.objects.filter(
+                pk=user.pk, username=username, is_active=True, password=previous,
+            ).update(password=user.password)
+            if changed:
+                activity.record(None, activity.SETTINGS, f"رمز کاربر «{username}» را پشتیبانی پیستون عوض کرد")
+            else:
+                error = stale
+    if error:
+        messages.error(request, f"رمز عوض نشد. {error}")
+        return redirect("panel_shop", key=key)
     _log(request, f"رمز کاربر «{username}» در تعمیرگاه «{slug or tenancy.main_host()}» عوض شد")
+    if mode == "manual":
+        messages.success(request, f"رمز «{username}» تغییر کرد. از کاربر بخواهید با رمز جدید وارد شود.")
+        return redirect("panel_shop", key=key)
     return _render(request, "panel/password.html", {
         "s": shop_info(request, slug), "username": username, "password": password,
         "login_url": _url(request, slug, "/login/"), "nav": "shops",
@@ -224,6 +276,7 @@ def shop_password(request, key):
 
 
 @panel_required
+@never_cache
 def shop_new(request):
     data, error = {"slug": "", "name": ""}, ""
     if request.method == "POST":
@@ -312,8 +365,6 @@ def _delete_empty_shop(request, slug):
 @panel_required
 @require_POST
 def shop_delete(request, key):
-    from django.contrib import messages
-
     ok, text = _delete_empty_shop(request, _slug_from_key(key))
     if not ok:
         messages.error(request, text)
@@ -325,8 +376,6 @@ def shop_delete(request, key):
 @panel_required
 def empty_shops(request):
     """تعمیرگاه‌های خالی (بدون مشتری و کار)، برای پاک کردن ثبت‌نام‌های تکراری با هم."""
-    from django.contrib import messages
-
     if request.method == "POST":
         done = failed = 0
         for slug in request.POST.getlist("slug"):
@@ -391,8 +440,6 @@ def shop_subscription(request, key):
         try:
             acc.paid_until = JalaliDateField(allow_future=True).clean(request.POST.get("until", ""))
         except ValidationError:
-            from django.contrib import messages
-
             messages.error(request, "تاریخ را به شکل ۱۴۰۵/۰۹/۲۰ بنویسید.")
             return redirect("panel_shop", key=key)
     elif action == "unlimited":
@@ -526,7 +573,6 @@ def _signed_int(value):
 @require_POST
 def shop_sms(request, key):
     """افزودن (یا با عدد منفی، کم کردن) اعتبار پیامک یک تعمیرگاه."""
-    from django.contrib import messages
     from django.db.models import F
     from django.db.models.functions import Greatest
 

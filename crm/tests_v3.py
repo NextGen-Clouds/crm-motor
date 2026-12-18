@@ -1240,26 +1240,89 @@ class PlatformPanelTests(TestCase):
                                           HTTP_HOST="pistonlabs.ir").status_code, 404)
         self.assertEqual(self.client.get("/panel/shops/../", HTTP_HOST="pistonlabs.ir").status_code, 404)
 
+    def reset_data(self, key, uid):
+        page = self.client.get(f"/panel/shops/{key}/", HTTP_HOST="pistonlabs.ir")
+        self.assertIn("no-store", page.headers["Cache-Control"])
+        row = next(u for u in page.context["s"]["users"] if u["id"] == uid)
+        self.assertNotIn("password", row)
+        self.assertContains(page, f'name="target" value="{row["target"]}"')
+        return {"user": uid, "mode": "random", "target": row["target"]}
+
     def test_new_password_for_a_shop_user(self):
         from .models import ActivityLog
 
         self.panel_login()
         uid = self.shop_user("shop2").pk
-        resp = self.client.post("/panel/shops/shop2/password/", {"user": uid}, HTTP_HOST="pistonlabs.ir")
+        data = self.reset_data("shop2", uid)
+        resp = self.client.post("/panel/shops/shop2/password/", data, HTTP_HOST="pistonlabs.ir")
+        self.assertIn("no-store", resp.headers["Cache-Control"])
         password = resp.context["password"]
+        # Refresh after a reset must not generate a second password.
+        self.client.post("/panel/shops/shop2/password/", data, HTTP_HOST="pistonlabs.ir")
         self.assertTrue(self.shop_user("shop2").check_password(password))
         self.assertFalse(self.shop_user("shop2").check_password("pass-12345"))
         with self.tenancy.using("shop2"):
             self.assertTrue(ActivityLog.objects.filter(text__contains="پشتیبانی پیستون").exists())
         # تعمیرگاه اصلی هم از پنل رمز تازه می‌گیرد، ولی فقط در دیتابیس خودش
         brother = User.objects.get(username="brother")
-        self.client.post("/panel/shops/_main/password/", {"user": brother.pk}, HTTP_HOST="pistonlabs.ir")
+        self.client.post("/panel/shops/_main/password/", self.reset_data("_main", brother.pk), HTTP_HOST="pistonlabs.ir")
         brother.refresh_from_db()
         self.assertFalse(brother.check_password("brother-pass-1"))
         self.assertTrue(self.shop_user("shop2").check_password(password))
         # کاربر ناموجود
         self.assertEqual(self.client.post("/panel/shops/shop2/password/", {"user": 9999},
                                           HTTP_HOST="pistonlabs.ir").status_code, 404)
+
+    def test_reset_requires_platform_admin_csrf_and_matching_target(self):
+        from io import StringIO
+
+        url, host = "/panel/shops/shop2/password/", "pistonlabs.ir"
+        self.panel_login()
+        admin = self.shop_user("shop2")
+        data = self.reset_data("shop2", admin.pk)
+        self.assertEqual(self.client.get(url, HTTP_HOST=host).status_code, 405)
+        self.assertEqual(Client().post(url, data, HTTP_HOST=host).status_code, 302)
+        strict = Client(enforce_csrf_checks=True)
+        strict.cookies = self.client.cookies.copy()
+        self.assertEqual(strict.post(url, data, HTTP_HOST=host).status_code, 403)
+        with self.tenancy.using(self.tenancy.PLATFORM):
+            staff = User.objects.create_user("helper", is_staff=True)
+            helper = Client()
+            helper.force_login(staff)
+        self.assertEqual(helper.post(url, data, HTTP_HOST=host).status_code, 302)
+        other = User.objects.get(username="brother")
+        self.assertEqual(other.pk, admin.pk)
+        self.client.post("/panel/shops/_main/password/", data, HTTP_HOST=host)
+        other.refresh_from_db()
+        self.assertTrue(other.check_password("brother-pass-1"))
+        self.call("create_tenant", "demo", demo=True, stdout=StringIO())
+        self.assertEqual(self.client.post("/panel/shops/demo/password/", data, HTTP_HOST=host).status_code, 404)
+        for bad in ({"user": "9" * 100}, {"user": "invalid"}):
+            self.assertEqual(self.client.post(url, {**data, **bad}, HTTP_HOST=host).status_code, 404)
+        for bad in ({**data, "target": ""}, {**data, "mode": "unknown"}, {"user": admin.pk}):
+            self.client.post(url, bad, HTTP_HOST=host)
+        with self.tenancy.using("shop2"):
+            User.objects.filter(pk=admin.pk).update(is_active=False)
+        self.assertEqual(self.client.post(url, data, HTTP_HOST=host).status_code, 404)
+        self.assertEqual(self.shop_user("shop2").password, admin.password)
+
+    def test_bad_password_cannot_fall_back_to_random_or_change_another_user(self):
+        self.panel_login()
+        admin = self.shop_user("shop2")
+        with self.tenancy.using("shop2"):
+            worker = User.objects.create_user("worker")
+        url, host = "/panel/shops/shop2/password/", "pistonlabs.ir"
+        data = {**self.reset_data("shop2", admin.pk), "mode": "manual"}
+        for password, confirm in (("too", "too"), ("Strong-new-83", "different"), ("password", "password"),
+                                  (" Strong-new-83", " Strong-new-83"), ("", "")):
+            resp = self.client.post(url, {**data, "new_password1": password, "new_password2": confirm},
+                                    HTTP_HOST=host, follow=True)
+            self.assertContains(resp, "رمز عوض نشد")
+            if len(password) > 10:
+                self.assertNotContains(resp, password)
+        self.client.post(url, {**data, "mode": "random", "user": worker.pk}, HTTP_HOST=host)
+        self.assertEqual(self.shop_user("shop2", "worker").password, worker.password)
+        self.assertEqual(self.shop_user("shop2").password, admin.password)
 
     def test_site_contacts_from_panel(self):
         self.panel_login()
@@ -1694,6 +1757,87 @@ class PlatformBase(TestCase):
 
         subscription.write_state(slug, timezone.localdate() + datetime.timedelta(days=days))
 
+
+
+class ShopLoginHelpTests(PlatformBase):
+    def test_mobile_login_after_signup_keeps_password_exact(self):
+        password = "Kavir-۱۲۳-Bike"
+        self.assertEqual(self.signup(phone="۰۹۱۲۱۱۱۲۲۳۳", password=password).status_code, 302)
+        for username in ("۰۹۱۲۱۱۱۲۲۳۳", "٠٩١٢١١١٢٢٣٣", "+98 912-111-2233", "9121112233", "09121112233"):
+            with self.subTest(username=username):
+                self.shop_client(user=username, password=password)
+        for username, wrong in (("۰۹۱۲۱۱۱۲۲۳۳", "Kavir-123-Bike"), ("a09121112233", password)):
+            resp = Client().post("/login/", {"username": username, "password": wrong}, HTTP_HOST="newshop.pistonlabs.ir")
+            self.assertContains(resp, "نام کاربری یا رمز عبور درست نیست")
+            self.assertNotContains(resp, wrong)
+
+    def test_exact_existing_username_wins_over_mobile_alias(self):
+        self.signup()
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("۰۹۱۲۱۱۱۲۲۳۳", password="worker-Bike-238")
+        c = self.shop_client(user="۰۹۱۲۱۱۱۲۲۳۳", password="worker-Bike-238")
+        self.assertFalse(c.get("/", HTTP_HOST="newshop.pistonlabs.ir").wsgi_request.user.is_staff)
+        self.shop_client()
+
+    def test_welcome_is_only_for_first_login_even_if_cache_returns_ticket_twice(self):
+        from django.core.cache import cache
+        from .views_account import welcome_key
+
+        self.signup()
+        done = self.client.get("/register/done/", HTTP_HOST="pistonlabs.ir")
+        path = done.context["welcome_url"].split("pistonlabs.ir", 1)[1]
+        host = "newshop.pistonlabs.ir"
+        key = welcome_key("newshop", path.split("/")[2])
+        ticket = cache.get(key)
+        self.assertRedirects(Client().get(path, HTTP_HOST=host), "/settings/", fetch_redirect_response=False)
+        cache.set(key, ticket, 60)
+        self.assertRedirects(Client().get(path, HTTP_HOST=host), "/login/", fetch_redirect_response=False)
+
+    def test_reset_before_first_login_revokes_welcome(self):
+        self.signup()
+        done = self.client.get("/register/done/", HTTP_HOST="pistonlabs.ir")
+        path = done.context["welcome_url"].split("pistonlabs.ir", 1)[1]
+        with self.tenancy.using("newshop"):
+            owner = User.objects.get(username="09121112233")
+            self.assertIsNone(owner.last_login)
+            owner.set_password("Changed-Password-372")
+            owner.save(update_fields=["password"])
+        self.assertRedirects(Client().get(path, HTTP_HOST="newshop.pistonlabs.ir"), "/login/", fetch_redirect_response=False)
+
+    def test_manual_reset_invalidates_existing_session_and_unused_welcome_link(self):
+        host, tenant = "pistonlabs.ir", "newshop.pistonlabs.ir"
+        self.signup()
+        welcome = self.client.get("/register/done/", HTTP_HOST=host).context["welcome_url"].split(host, 1)[1]
+        old_session = self.shop_client()
+        self.client.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST=host)
+        page = self.client.get("/panel/shops/newshop/", HTTP_HOST=host)
+        self.assertContains(page, "newshop.pistonlabs.ir/login/")
+        self.assertContains(page, "تعیین رمز دلخواه")
+        row = page.context["s"]["users"][0]
+        password = "New-۹۴۲-bike"
+        data = {"user": row["id"], "target": row["target"], "mode": "manual",
+                "new_password1": password, "new_password2": password}
+        result = self.client.post("/panel/shops/newshop/password/", data, HTTP_HOST=host, follow=True)
+        self.assertContains(result, "تغییر کرد")
+        self.assertNotContains(result, password)
+        for scope in (self.tenancy.PLATFORM, "newshop"):
+            with self.tenancy.using(scope):
+                self.assertFalse(ActivityLog.objects.filter(text__contains=password).exists())
+                self.assertTrue(ActivityLog.objects.filter(text__contains="عوض شد" if scope == self.tenancy.PLATFORM
+                                                           else "پشتیبانی پیستون").exists())
+        self.assertRedirects(Client().get(welcome, HTTP_HOST=tenant), "/login/", fetch_redirect_response=False)
+        self.assertRedirects(old_session.get("/", HTTP_HOST=tenant), "/login/?next=/", fetch_redirect_response=False)
+        old = Client().post("/login/", {"username": "09121112233", "password": "Kavir-Motor-1405"}, HTTP_HOST=tenant)
+        self.assertContains(old, "نام کاربری یا رمز عبور درست نیست")
+        self.shop_client(user="۰۹۱۲۱۱۱۲۲۳۳", password=password)
+        self.shop_client(host="shop2.pistonlabs.ir", user="admin", password="pass-12345")
+
+    def test_signup_never_silently_trims_a_password(self):
+        for password in (" Bike-Number-72", "Bike-Number-72 "):
+            resp = self.signup(password=password)
+            self.assertContains(resp, "اول یا آخر رمز")
+            self.assertNotContains(resp, password)
+            self.assertFalse(self.tenancy.exists("newshop"))
 
 
 class SignupSubscriptionTests(PlatformBase):

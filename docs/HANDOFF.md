@@ -297,6 +297,12 @@ tech company. Zero starting capital, very small team.
     - Not solvable in code: reachability for VPN users. Options: the host opens international inbound on 443, or put
       the site behind ArvanCloud CDN (records proxied, including `*`).
 
+24. **Shop login and panel support.** Shop login accepts Iranian phone formats, preserving exact usernames and
+    passwords. The platform panel can filter by shop or phone, copy login details and reset a single active account
+    by random or user-confirmed custom password. Signed targets and conditional writes reject duplicate or stale forms.
+    No schema change. Welcome tickets bind to the account password in a new cache namespace and require an atomic first login. At rollout,
+    old unused welcome links redirect to password login. The normal shop URL, existing passwords and lockout remain.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

@@ -11,6 +11,8 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 
 from . import activity, sitecfg, sms, subscription, tenancy
 from .auth import remember_shop
@@ -22,7 +24,7 @@ WELCOME_TTL = 30 * 60  # وقت کافی برای خاموش کردن فیلتر
 
 
 def welcome_key(slug, token):
-    return f"welcome:{slug}:{token}"
+    return f"welcome:v2:{slug}:{token}"
 
 
 def welcome(request, token):
@@ -31,10 +33,18 @@ def welcome(request, token):
     if not slug or not token.replace("-", "").replace("_", "").isalnum():
         raise Http404
     key = welcome_key(slug, token)
-    username = cache.get(key)
-    cache.delete(key)
-    user = User.objects.filter(username=username, is_active=True).first() if username else None
-    if user is None:
+    ticket = cache.get(key)
+    claimed = False
+    if ticket and cache.delete(key):
+        username, auth_hash = ticket
+        user = User.objects.filter(username=username, is_active=True).first()
+        if user and constant_time_compare(auth_hash, user.get_session_auth_hash()):
+            # لینک فقط برای اولین ورود است. حتی اگر دو worker هم‌زمان کش را بخوانند،
+            # تنها یک UPDATE می‌تواند اولین ورود حساب با همان رمز را ثبت کند.
+            claimed = User.objects.filter(
+                pk=user.pk, username=username, password=user.password, is_active=True, last_login__isnull=True,
+            ).update(last_login=timezone.now())
+    if not claimed:
         messages.info(request, "این لینک دیگر معتبر نیست. با نام کاربری و رمز وارد شوید.")
         return redirect("login")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")

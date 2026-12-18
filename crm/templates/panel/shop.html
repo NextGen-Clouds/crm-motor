@@ -6,6 +6,7 @@
   <h1>{{ s.name|default:s.key }}
     {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>{% elif s.main %}<span class="pill c-blue">اصلی</span>{% elif s.demo %}<span class="pill c-violet">دمو</span>{% else %}<span class="pill c-green">فعال</span>{% endif %}
   </h1>
+  {% if s.users %}<a class="btn primary" href="#login-help">{% icon "lock" %}ورود و رمز کاربران</a>{% endif %}
   {% if s.url %}<a class="btn" href="{{ s.url }}" target="_blank" rel="noopener">{% icon "link" %}باز کردن</a>{% endif %}
 </div>
 {% if s.error %}<ul class="messages"><li class="error">{% icon "alert" %}خطا در خواندن دیتابیس: {{ s.error }}</li></ul>{% endif %}
@@ -81,32 +82,7 @@
 </div>
 {% endif %}
 
-<div class="card" style="margin-top:1rem">
-  <div class="card-head"><h3>{% icon "users" %}کاربرها</h3></div>
-  {% if s.users %}
-  <div class="table-wrap">
-    <table class="data">
-      <thead><tr><th>نام کاربری</th><th>نام</th><th>نقش</th><th>آخرین ورود</th><th></th></tr></thead>
-      <tbody>
-      {% for u in s.users %}
-        <tr>
-          <td class="ltr" style="text-align:right">{{ u.username }}</td>
-          <td>{{ u.first_name }} {{ u.last_name }}</td>
-          <td>{% if not u.is_active %}<span class="pill">غیرفعال</span>{% elif u.is_staff %}<span class="pill c-amber">مدیر</span>{% else %}<span class="pill">کارمند</span>{% endif %}</td>
-          <td>{% if u.last_login %}{{ u.last_login|jdate }}{% else %}—{% endif %}</td>
-          <td>{% if u.is_active and not s.demo %}
-            <form method="post" action="/panel/shops/{{ s.key }}/password/" data-confirm="رمز «{{ u.username }}» عوض شود؟ رمز فعلی دیگر کار نمی‌کند.">{% csrf_token %}
-              <input type="hidden" name="user" value="{{ u.id }}">
-              <button class="btn sm" type="submit">{% icon "lock" %}رمز تازه</button>
-            </form>{% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}<p class="empty">کاربری نیست.</p>{% endif %}
-</div>
+{% include "panel/_login_help.html" %}
 {% if not s.main and not s.demo and not s.error and not s.customers and not s.jobs %}
 <div class="card" style="margin-top:1rem;border-color:var(--rose-100)">
   <div class="card-head"><h3>{% icon "trash" %}حذف تعمیرگاه خالی</h3></div>

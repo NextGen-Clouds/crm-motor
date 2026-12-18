@@ -1,6 +1,22 @@
 {% extends "panel/base.html" %}{% load crm_tags %}
 {% block title %}تعمیرگاه‌ها{% endblock %}
 {% block content %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const field = document.getElementById("find-shop");
+    const clean = s => s.toLowerCase().replace(/[۰-۹٠-٩]/g, c => c.charCodeAt(0) % 16)
+      .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\s‌\-()]/g, "");
+    const shops = Array.from(document.querySelectorAll("#shop-list tbody tr"), row => ({
+      row, text: clean(row.cells[0].textContent)
+    }));
+    document.getElementById("shop-search").hidden = false;
+    field.addEventListener("input", () => {
+      const query = clean(field.value).replace(/^(?:\+98|0098)(?=9)/, "0");
+      for (const shop of shops) shop.row.hidden = !shop.text.includes(query);
+      document.getElementById("no-shop").hidden = shops.some(shop => !shop.row.hidden);
+    });
+  });
+</script>
 <div class="page-head">
   <h1>{% icon "store" %}تعمیرگاه‌ها</h1>
   <div class="actions"><a class="btn" href="/panel/empty-shops/">{% icon "trash" %}تعمیرگاه‌های خالی</a>
@@ -16,13 +32,20 @@
 <p class="note warn" style="margin-bottom:1rem">گواهی همه زیرآدرس‌ها (deploy/https-arvan.sh) هنوز نصب نیست؛ تعمیرگاه تازه بعد از ساخت، با یک بار اجرای نصب روی سرور فعال می‌شود.</p>
 {% endif %}
 <div class="card">
+  <div class="field" id="shop-search" hidden style="margin-bottom:1rem">
+    <label for="find-shop">پیدا کردن تعمیرگاه</label>
+    <input type="search" id="find-shop" placeholder="نام تعمیرگاه، آدرس یا موبایل" autocomplete="off">
+    <span class="muted small" role="status" id="no-shop" hidden>موردی پیدا نشد.</span>
+  </div>
   <div class="table-wrap">
-    <table class="data">
+    <table class="data" id="shop-list">
       <thead><tr><th>تعمیرگاه</th><th>اشتراک</th><th class="num">مشتری</th><th class="num">کار ۳۰ روز</th><th>آخرین کار</th><th>آخرین ورود</th><th class="num">حجم</th><th>وضعیت</th></tr></thead>
       <tbody>
       {% for s in shops %}
         <tr>
-          <td><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a>{% if s.account.phone %}<div class="muted small ltr" style="text-align:right">{{ s.account.phone|fa }}</div>{% endif %}</td>
+          <td><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a>{% if s.account.phone %}<div class="muted small ltr" style="text-align:right">{{ s.account.phone|fa }}</div>{% endif %}
+            {% if not s.error and not s.demo %}<a class="btn sm" href="/panel/shops/{{ s.key }}/#login-help">{% icon "lock" %}ورود و رمز</a>{% endif %}
+          </td>
           <td>{% include "panel/_sub_pill.html" with sub=s.sub %}</td>
           {% if s.error %}
             <td colspan="5" class="muted">خطا در خواندن دیتابیس: {{ s.error }}</td>
