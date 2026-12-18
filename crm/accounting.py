@@ -251,9 +251,10 @@ def technician_accounts(start=None, end=None):
 
 def supplier_rows():
     rows = []
-    for s in Supplier.objects.prefetch_related("invoices__lines"):
+    suppliers = Supplier.objects.annotate(payment_sum=Sum("payments__amount")).prefetch_related("invoices__lines")
+    for s in suppliers:
         bought = sum(inv.total for inv in s.invoices.all())
-        paid = s.payments.aggregate(t=Sum("amount"))["t"] or 0
+        paid = s.payment_sum or 0
         rows.append({"supplier": s, "bought": bought, "paid": paid, "balance": bought - paid})
     rows.sort(key=lambda r: (-r["balance"], r["supplier"].name))
     return rows

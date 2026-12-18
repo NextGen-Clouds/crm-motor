@@ -314,6 +314,9 @@ tech company. Zero starting capital, very small team.
 26. **Debt overview.** The shop-wide debtor list and totals are owner-only. Workers can still open customer
     records, check individual balances, and record payments on jobs.
 
+27. **Accounting review.** Manual subscription changes conditionally update the previous paid-until date
+    without saving a stale SMS credit. Supplier summaries aggregate payments separately from prefetched invoices.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

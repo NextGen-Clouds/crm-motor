@@ -78,6 +78,22 @@ class PurchaseTests(Base):
         self.client.post(reverse("crm:purchase_delete", args=[invoice.pk]))
         self.assertEqual((stock(self.part), stock(self.pad)), (0, 0))
 
+    def test_supplier_totals_use_three_queries_and_do_not_multiply_payments(self):
+        for i in range(6):
+            supplier = Supplier.objects.create(name=f"فروشنده {i}")
+            for _ in range(2):
+                invoice = PurchaseInvoice.objects.create(supplier=supplier)
+                invoice.lines.create(part=self.pad, unit_cost=200000, qty=Decimal("1.50"))
+            if i:
+                for amount in (100000, 50000):
+                    SupplierPayment.objects.create(supplier=supplier, amount=amount)
+        with self.assertNumQueries(3):
+            rows = accounting.supplier_rows()
+        self.assertEqual(len(rows), 6)
+        self.assertEqual((rows[0]["paid"], rows[0]["balance"]), (0, 600000))
+        for row in rows[1:]:
+            self.assertEqual((row["bought"], row["paid"], row["balance"]), (600000, 150000, 450000))
+
     def test_cash_purchase_without_supplier_is_paid_in_full(self):
         self.client.post(reverse("crm:purchase_new"), {
             "date": self.jtoday, "account": "cash",
@@ -2154,6 +2170,49 @@ class SignupSubscriptionTests(PlatformBase):
         panel.post(f"/panel/renewals/{second.pk}/", {"action": "reject", "note": "واریزی پیدا نشد"}, HTTP_HOST="pistonlabs.ir")
         self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "واریزی پیدا نشد")
         self.assertEqual(subscription.read_until("newshop"), expected)
+
+    def test_manual_extension_preserves_sms_debit_and_detects_concurrent_date_change(self):
+        from django.db.models import F
+
+        from . import subscription
+        from .models import ShopAccount
+
+        self.signup()
+        host = "pistonlabs.ir"
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST=host)
+        url = "/panel/shops/newshop/subscription/"
+        data = {"action": "extend", "months": "1"}
+        with self.platform():
+            acc = ShopAccount.objects.get(slug="newshop")
+            ShopAccount.objects.filter(pk=acc.pk).update(sms_credit=50)
+        extended = subscription.extended
+
+        def debit(current, months):
+            ShopAccount.objects.filter(pk=acc.pk).update(sms_credit=F("sms_credit") - 1)
+            return extended(current, months)
+
+        with mock.patch.object(subscription, "extended", side_effect=debit):
+            panel.post(url, data, HTTP_HOST=host)
+        with self.platform():
+            acc.refresh_from_db()
+            self.assertEqual(acc.sms_credit, 49)
+        self.assertEqual(acc.paid_until, subscription.read_until("newshop"))
+
+        other = extended(acc.paid_until, 3)
+
+        def concurrent(current, months):
+            ShopAccount.objects.filter(pk=acc.pk).update(paid_until=other)
+            subscription.write_state("newshop", other)
+            return extended(current, months)
+
+        with mock.patch.object(subscription, "extended", side_effect=concurrent):
+            result = panel.post(url, data, HTTP_HOST=host, follow=True)
+        self.assertContains(result, "اشتراک هم‌زمان تغییر کرد")
+        with self.platform():
+            acc.refresh_from_db()
+            self.assertEqual(acc.paid_until, other)
+        self.assertEqual(subscription.read_until("newshop"), other)
 
     def test_pricing_and_panel_subscription_controls(self):
         from . import subscription

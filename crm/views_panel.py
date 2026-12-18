@@ -454,6 +454,7 @@ def shop_subscription(request, key):
     if slug is None or slug == tenancy.DEMO:
         raise Http404  # تعمیرگاه اصلی و دمو اشتراک ندارند
     acc = ShopAccount.objects.filter(slug=slug).first()
+    previous = acc.paid_until if acc else None
     action = request.POST.get("action")
     if acc is None:
         if action != "start":
@@ -480,7 +481,14 @@ def shop_subscription(request, key):
         acc.paid_until = None
     else:
         raise Http404
-    acc.save()
+    if acc.pk is None:
+        acc.save(force_insert=True)
+    else:
+        # فقط تاریخ را بنویس تا برداشت هم‌زمان پیامک یا تمدید دیگری بازنویسی نشود.
+        changed = ShopAccount.objects.filter(pk=acc.pk, slug=slug, paid_until=previous).update(paid_until=acc.paid_until)
+        if not changed:
+            messages.error(request, "اشتراک هم‌زمان تغییر کرد. تاریخ تازه را بررسی کنید.")
+            return redirect("panel_shop", key=key)
     subscription.write_state(slug, acc.paid_until)
     until = acc.paid_until.isoformat() if acc.paid_until else "بدون محدودیت"
     _log(request, f"اشتراک «{slug}»: تا {until}")
