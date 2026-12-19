@@ -279,6 +279,18 @@ def short_link(request, code):
 
 
 def to_app(request):
+    # «pistonlabs.ir/terms» بدون / آخر: صفحه خود سایت است، نه تعمیرگاه اصلی (APPEND_SLASH این‌جا کار نمی‌کند،
+    # چون همین مسیر همه‌چیز را می‌گیرد)
+    if not request.path.endswith("/"):
+        from django.urls import Resolver404, resolve
+
+        try:
+            match = resolve(request.path + "/", urlconf=getattr(request, "urlconf", None))
+        except Resolver404:
+            match = None
+        if match is not None and match.func is not to_app:
+            query = request.META.get("QUERY_STRING", "")
+            return redirect(request.path + "/" + (f"?{query}" if query else ""))
     if not settings.APP_URL:
         raise Http404
     return redirect(settings.APP_URL + request.get_full_path())

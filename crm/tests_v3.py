@@ -2779,6 +2779,13 @@ class GatewayReadinessPagesTests(PlatformBase):
         self.assertContains(home, 'href="/terms/"')
         self.assertContains(home, 'href="/contact/"')
         self.assertContains(self.client.get("/terms/", HTTP_HOST="pistonlabs.ir"), "بازگشت وجه")
+        # بدون / آخر هم صفحه خود سایت است، نه تعمیرگاه اصلی
+        for path in ("/terms", "/contact", "/pricing", "/register", "/panel"):
+            self.assertRedirects(self.client.get(path, HTTP_HOST="pistonlabs.ir"), path + "/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/pricing", {"a": "1"}, HTTP_HOST="pistonlabs.ir"), "/pricing/?a=1",
+                             fetch_redirect_response=False)
+        old_link = self.client.get("/j/" + "a" * 32, HTTP_HOST="pistonlabs.ir")  # لینک پیامک قدیمی: همچنان تعمیرگاه اصلی
+        self.assertEqual(old_link["Location"], "https://kavir.pistonlabs.ir/j/" + "a" * 32)
         panel = Client()
         panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
         panel.post("/panel/site/", {"instagram": "piston.labs", "phone": "۰۲۱۱۲۳۴۵۶۷۸", "address": " تهران،   خیابان آزادی "},
