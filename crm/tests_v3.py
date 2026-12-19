@@ -2344,6 +2344,7 @@ class FarapayamakSmsTests(PlatformBase):
                              list(range(sms.var_count(kind))), kind)
             if kind in sms.LINK_VAR:
                 self.assertIn("{site}/j/{%d}" % sms.LINK_VAR[kind], text)
+            self.assertNotIn("کارت", text, kind)  # فراپیامک: شماره کارت/حساب در الگو ممنوع
         with self.ok() as urlopen, self.tenancy.using("shop2"):
             self.assertTrue(sms.can_send("ready"))
             self.assertFalse(sms.can_send("debt"))  # نه الگو دارد نه شماره خط
