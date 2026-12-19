@@ -1,0 +1,28 @@
+{% extends "site/base.html" %}
+{% load static crm_tags %}
+{% block title %}درباره ما و تماس | پیستون{% endblock %}
+{% block description %}پیستون، نرم‌افزار تعمیرگاه موتورسیکلت، ساخت Piston Labs. راه‌های تماس با پشتیبانی.{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/join.css' %}">{% endblock %}
+{% block content %}
+<main class="join">
+  <div class="wrap narrow">
+    <article class="legal">
+      <span class="overline">درباره ما</span>
+      <h1>پیستون، برای تعمیرگاه‌های موتور</h1>
+      <p>پیستون را <span dir="ltr">{{ brand.company }}</span> ساخته تا کار روزانه تعمیرگاه موتورسیکلت ساده شود: پذیرش موتور، کارت کار، پیامک خودکار به مشتری، انبار قطعه، صندوق و حساب‌وکتاب؛ روی گوشی و کامپیوتر، بدون نصب.</p>
+      <p>پیستون در یک تعمیرگاه واقعی موتور ساخته و آزموده شده و هر روز با پیشنهاد تعمیرکارها بهتر می‌شود.</p>
+
+      <h2>تماس با ما</h2>
+      <dl class="contact-list">
+        {% if contact.phone %}<dt>{% icon "phone" %}تلفن</dt><dd><a href="tel:{{ contact.phone }}" dir="ltr">{{ contact.phone|fa }}</a></dd>{% endif %}
+        {% if contact.whatsapp %}<dt>{% icon "message" %}واتس‌اپ</dt><dd><a href="{{ contact.whatsapp }}" rel="noopener">پیام در واتس‌اپ</a></dd>{% endif %}
+        {% if contact.instagram %}<dt>{% icon "camera" %}اینستاگرام</dt><dd><a href="{{ contact.instagram }}" rel="noopener" dir="ltr">@{{ contact.instagram_id }}</a></dd>{% endif %}
+        {% if contact.email %}<dt>{% icon "send" %}ایمیل</dt><dd><a href="mailto:{{ contact.email }}" dir="ltr">{{ contact.email }}</a></dd>{% endif %}
+        {% if contact.address %}<dt>{% icon "store" %}نشانی</dt><dd>{{ contact.address }}</dd>{% endif %}
+      </dl>
+      <p class="muted">پشتیبانی هیچ‌وقت رمز ورود یا رمز کارت بانکی شما را نمی‌پرسد.</p>
+      <p><a href="/terms/">قوانین، بازگشت وجه و حریم خصوصی</a> · <a href="/pricing/">تعرفه</a></p>
+    </article>
+  </div>
+</main>
+{% endblock %}

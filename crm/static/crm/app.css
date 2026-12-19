@@ -838,3 +838,10 @@ input.jdp-input { cursor: pointer; padding-left: 2.4rem;
 /* کیف پول پیامک */
 .wallet-balance { font-size: 2.4rem; font-weight: 800; line-height: 1.2; margin: .3rem 0 .6rem; color: var(--ink); }
 .wallet-balance small { font-size: 1rem; font-weight: 600; color: var(--muted); }
+
+/* پرداخت: کارت‌به‌کارت زیر دکمه درگاه */
+.pay-manual { border: 1px solid var(--line, #e5e9f2); border-radius: 14px; padding: .2rem 1rem; }
+.pay-manual[open] { padding-bottom: 1rem; }
+.pay-manual summary { cursor: pointer; padding: .7rem 0; font-weight: 700; color: var(--muted, #64748b); }
+.pay-manual[open] summary { margin-bottom: .6rem; }
+.pay-manual > * + * { margin-top: .8rem; }

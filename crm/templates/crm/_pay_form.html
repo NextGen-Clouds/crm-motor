@@ -9,6 +9,12 @@
     </label>{% endfor %}
   </div>
   {% if f.errors.plan %}<div class="errors">{{ f.errors.plan }}</div>{% endif %}
+  {% if online_pay %}
+  <button class="btn primary lg" type="submit" formaction="{% url 'crm:pay_start' %}" formnovalidate>{% icon "card" %}پرداخت آنلاین و {% if kind == "sms" %}شارژ فوری{% else %}تمدید فوری{% endif %}</button>
+  <p class="muted small">با کارت بانکی در درگاه امن پرداخت کنید؛ بعد از پرداخت، {% if kind == "sms" %}پیامک‌ها همان لحظه اضافه می‌شود{% else %}اشتراک همان لحظه تمدید می‌شود{% endif %}.</p>
+  <details class="pay-manual" {% if f %}open{% endif %}>
+    <summary>یا کارت‌به‌کارت و ثبت کد پیگیری</summary>
+  {% endif %}
   {% if billing.card_number %}
   <div class="pay-to">
     <div class="small" style="color:#94a3b8">مبلغ {% if kind == "sms" %}بسته{% else %}پلن{% endif %} را کارت‌به‌کارت کنید به{% if billing.bank_name %} (بانک {{ billing.bank_name }}){% endif %}:</div>
@@ -28,6 +34,7 @@
     <div class="field span-all"><label for="payer_{{ kind }}">نام واریزکننده یا ۴ رقم آخر کارت (اختیاری)</label>
       <input type="text" id="payer_{{ kind }}" name="payer" value="{{ f.data.payer|default:'' }}"></div>
   </div>
-  <button class="btn primary lg" type="submit">{% icon "check" %}{% if kind == "sms" %}ثبت درخواست خرید پیامک{% else %}ثبت درخواست تمدید{% endif %}</button>
+  <button class="btn {% if online_pay %}secondary{% else %}primary lg{% endif %}" type="submit">{% icon "check" %}{% if kind == "sms" %}ثبت درخواست خرید پیامک{% else %}ثبت درخواست تمدید{% endif %}</button>
   <p class="muted small">{% if kind == "sms" %}بعد از بررسی واریز در پیستون، پیامک‌ها به اعتبار شما اضافه می‌شود.{% else %}بعد از بررسی واریز در پیستون، اشتراک از {% if state and state.days_left > 0 %}روز آخر اشتراک فعلی{% else %}امروز{% endif %} تمدید می‌شود.{% endif %}</p>
+  {% if online_pay %}</details>{% endif %}
 </form>

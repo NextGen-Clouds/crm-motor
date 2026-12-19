@@ -29,6 +29,7 @@ urlpatterns = [
     path("recos/<int:pk>/", views_extra.reco_update, name="reco_update"),
     # صفحه عمومی مشتری
     path("account/", views_account.account, name="account"),
+    path("account/pay/", views_account.pay_start, name="pay_start"),
     path("wallet/", views_account.sms_wallet, name="sms_wallet"),
     path("welcome/<str:token>/", views_account.welcome, name="welcome"),
     path("j/<str:token>/", views.public_job, name="public_job"),

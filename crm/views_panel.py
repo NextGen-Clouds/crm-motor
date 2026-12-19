@@ -146,7 +146,8 @@ def shop_info(request, slug, users=False, account=_UNSET, check_empty=False):
         if candidate:
             # داده‌های پرداخت و لینک کوتاه فقط در پلتفرم هستند.
             candidate = not (
-                (acc and (acc.sms_credit or acc.renewals.exists())) or ShortLink.objects.filter(slug=slug).exists()
+                (acc and (acc.sms_credit or acc.renewals.exists() or acc.online_payments.exists()))
+                or ShortLink.objects.filter(slug=slug).exists()
             )
         with tenancy.using(slug):
             month_ago = timezone.localdate() - datetime.timedelta(days=30)
@@ -521,15 +522,7 @@ def renewal_decide(request, pk):
         req = RenewalRequest.objects.select_related("account").get(pk=pk)
         req.decided_by, req.decided_at = request.user.get_username(), timezone.now()
         if action == "approve":
-            acc = req.account
-            if req.kind == Plan.KIND_SMS:
-                from django.db.models import F
-
-                ShopAccount.objects.filter(pk=acc.pk).update(sms_credit=F("sms_credit") + req.sms_count)
-                acc.refresh_from_db(fields=["sms_credit"])
-            else:
-                acc.paid_until = subscription.extended(acc.paid_until, req.months)
-                acc.save(update_fields=["paid_until"])
+            req.account = subscription.apply_renewal(req)
             req.status = RenewalRequest.APPROVED
         elif action == "reject":
             req.status = RenewalRequest.REJECTED
@@ -630,6 +623,39 @@ def shop_sms(request, key):
     acc.refresh_from_db(fields=["sms_credit"])
     _log(request, f"اعتبار پیامک «{slug}»: {'+' if count > 0 else ''}{count}، مانده {acc.sms_credit}")
     return redirect("panel_shop", key=key)
+
+
+@panel_required
+@never_cache
+def gateway_settings(request):
+    """درگاه پرداخت آنلاین (زرین‌پال/زیبال) + پرداخت آزمایشی + فهرست پرداخت‌ها."""
+    from . import payments
+    from .models import OnlinePayment as Payment
+
+    cfg, errors = sitecfg.gateway(), {}
+    if request.method == "POST" and request.POST.get("action") == "test":
+        try:
+            url = payments.start(payments.callback_base(request), username=request.user.get_username())
+        except payments.PaymentError as exc:
+            messages.error(request, str(exc))
+            return redirect("/panel/payment/")
+        _log(request, f"پرداخت آزمایشی {payments.TEST_AMOUNT} تومانی با درگاه {payments.PROVIDERS[cfg['provider']]}")
+        return redirect(url)
+    if request.method == "POST":
+        cfg, errors = sitecfg.clean_gateway(request.POST, current=cfg)
+        if not errors:
+            sitecfg.save_gateway(cfg)
+            _log(request, f"تنظیم درگاه پرداخت عوض شد: {payments.PROVIDERS[cfg['provider']]}"
+                          + ("، آزمایشی" if cfg["sandbox"] else "") + ("، روشن" if cfg["enabled"] else "، خاموش"))
+            return redirect("/panel/payment/?saved=1")
+    shown = cfg["merchant"]
+    return _render(request, "panel/payment.html", {
+        "c": cfg, "providers": payments.PROVIDERS, "errors": errors, "saved": request.GET.get("saved"), "nav": "payment",
+        "merchant_hint": f"{shown[:4]}…{shown[-4:]}" if len(shown) > 10 else ("ذخیره شده" if shown else ""),
+        "live": payments.ready(cfg), "can_test": payments.can_test(cfg), "test_amount": payments.TEST_AMOUNT,
+        "site": payments.callback_base(request),
+        "payments": list(Payment.objects.select_related("account")[:60]),
+    })
 
 
 @panel_required

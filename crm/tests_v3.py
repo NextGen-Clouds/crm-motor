@@ -2534,6 +2534,261 @@ class FarapayamakSmsTests(PlatformBase):
         self.assertEqual(main.post("/wallet/", {"kind": "sms"}).status_code, 404)
 
 
+def gateway_reply(body):
+    """پاسخ ساختگی درگاه (زرین‌پال/زیبال) برای mock کردن urlopen"""
+    import io
+    import json
+
+    cm = mock.MagicMock()
+    cm.__enter__.return_value = io.BytesIO(json.dumps(body).encode())
+    return cm
+
+
+class OnlinePaymentTests(PlatformBase):
+    MERCHANT = "12345678-abcd-abcd-abcd-1234567890ab"
+    AUTHORITY = "A000000000000000000000000000000000123"
+
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+        from .models import Plan
+
+        self.sitecfg = sitecfg
+        sitecfg.save_gateway({"enabled": True, "provider": "zarinpal", "merchant": self.MERCHANT, "sandbox": False})
+        self.signup()
+        with self.platform():
+            self.monthly = Plan.objects.create(kind="plan", name="ماهانه", months=1, price=500000)
+            self.pack = Plan.objects.create(kind="sms", name="بسته ۵۰۰", months=0, sms_count=500, price=200000)
+        self.shop = self.shop_client()
+
+    def gateway(self, calls, verify=100, request_ok=True, zibal_amount=None, down=False):
+        import json
+        import urllib.error
+
+        def reply(req, timeout=None):
+            body = json.loads(req.data)
+            calls.append((req.full_url, body))
+            url = req.full_url
+            if down and url.endswith(("verify.json", "v1/verify")):
+                raise urllib.error.URLError("timed out")
+            if url.endswith("request.json"):
+                if not request_ok:
+                    return gateway_reply({"data": [], "errors": {"code": -10, "message": "bad merchant"}})
+                return gateway_reply({"data": {"code": 100, "message": "Success", "authority": self.AUTHORITY}, "errors": []})
+            if url.endswith("verify.json"):
+                if verify in (100, 101):
+                    return gateway_reply({"data": {"code": verify, "ref_id": 987654, "card_pan": "603799******1234"}, "errors": []})
+                return gateway_reply({"data": [], "errors": {"code": verify, "message": "failed"}})
+            if url.endswith("v1/request"):
+                return gateway_reply({"result": 100, "trackId": 555666, "message": "success"})
+            if url.endswith("v1/verify"):
+                return gateway_reply({"result": verify, "amount": 2000000 if zibal_amount is None else zibal_amount,
+                                      "refNumber": 112233, "cardNumber": "6219****5678", "status": 1})
+            raise AssertionError(url)
+
+        return mock.patch("urllib.request.urlopen", side_effect=reply)
+
+    def pay(self, plan, kind="plan"):
+        return self.shop.post("/account/pay/", {"kind": kind, "plan": plan.pk}, HTTP_HOST="newshop.pistonlabs.ir")
+
+    def last(self):
+        from .models import OnlinePayment
+
+        with self.platform():
+            return OnlinePayment.objects.select_related("account").latest("id")
+
+    def test_zarinpal_renewal_is_verified_and_applied_once(self):
+        from . import subscription
+        from .models import RenewalRequest, ShopAccount
+
+        page = self.shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, "پرداخت آنلاین")
+        self.assertContains(page, 'formaction="/account/pay/"')
+        with self.platform():
+            before = ShopAccount.objects.get(slug="newshop").paid_until
+        calls = []
+        with self.gateway(calls):
+            resp = self.pay(self.monthly)
+        self.assertRedirects(resp, "https://payment.zarinpal.com/pg/StartPay/" + self.AUTHORITY, fetch_redirect_response=False)
+        url, body = calls[0]
+        self.assertEqual(url, "https://payment.zarinpal.com/pg/v4/payment/request.json")
+        self.assertEqual((body["merchant_id"], body["amount"], body["currency"]), (self.MERCHANT, 5000000, "IRR"))
+        self.assertEqual(body["metadata"], {"mobile": "09121112233"})
+        pay = self.last()
+        self.assertEqual((pay.status, pay.token, pay.amount, pay.account.slug), ("pending", self.AUTHORITY, 500000, "newshop"))
+        self.assertTrue(body["callback_url"].endswith(f"pistonlabs.ir/pay/back/{pay.code}/"))
+        self.assertTrue(body["callback_url"].startswith("http://pistonlabs.ir/"))  # دامنه سایت، نه زیردامنه تعمیرگاه
+        back = f"/pay/back/{pay.code}/?Authority={self.AUTHORITY}&Status=OK"
+        calls.clear()
+        with self.gateway(calls):
+            done = self.client.get(back, HTTP_HOST="pistonlabs.ir")
+            again = self.client.get(back, HTTP_HOST="pistonlabs.ir")  # رفرش صفحه
+        self.assertContains(done, "تمدید شد")
+        self.assertContains(done, "۹۸۷۶۵۴")
+        self.assertContains(done, "newshop.pistonlabs.ir/account/")
+        self.assertContains(again, "تمدید شد")
+        self.assertEqual(len(calls), 1)  # بار دوم دوباره استعلام و تمدید نمی‌شود
+        self.assertEqual(calls[0][1], {"merchant_id": self.MERCHANT, "amount": 5000000, "authority": self.AUTHORITY})
+        with self.platform():
+            acc = ShopAccount.objects.get(slug="newshop")
+            req = RenewalRequest.objects.get(account=acc)
+        self.assertEqual(acc.paid_until, subscription.extended(before, 1))
+        self.assertEqual(subscription.read_until("newshop"), acc.paid_until)
+        self.assertEqual((req.status, req.ref_code, req.note, req.amount), ("approved", "987654", "پرداخت آنلاین", 500000))
+        self.assertEqual(self.last().renewal_id, req.pk)
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(panel.get("/panel/payment/", HTTP_HOST="pistonlabs.ir"), "پرداخت شد")
+        self.assertContains(panel.get("/panel/renewals/", HTTP_HOST="pistonlabs.ir"), "درگاه زرین‌پال")
+
+    def test_failed_cancelled_tampered_and_retried_payments(self):
+        from django.contrib.auth.models import User
+
+        from .models import OnlinePayment, RenewalRequest, ShopAccount
+
+        with self.platform():
+            before = ShopAccount.objects.get(slug="newshop").paid_until
+        calls = []
+        # لغو در درگاه: استعلامی هم نمی‌شود
+        with self.gateway(calls):
+            self.pay(self.monthly)
+            pay = self.last()
+            page = self.client.get(f"/pay/back/{pay.code}/?Authority={self.AUTHORITY}&Status=NOK", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "ناموفق")
+        self.assertEqual(self.last().status, "failed")
+        self.assertEqual(len(calls), 1)
+        # شناسه دست‌کاری‌شده
+        with self.gateway(calls):
+            self.pay(self.monthly)
+            pay = self.last()
+            self.client.get(f"/pay/back/{pay.code}/?Authority=A999&Status=OK", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.last().status, "failed")
+        # درگاه می‌گوید پرداخت نشده
+        with self.gateway(calls, verify=-51):
+            self.pay(self.monthly)
+            pay = self.last()
+            self.client.get(f"/pay/back/{pay.code}/?Authority={self.AUTHORITY}&Status=OK", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.last().status, "failed")
+        self.assertIn("ناموفق", self.last().error)
+        # درگاه جواب نداد: منتظر می‌ماند و با «دوباره بررسی کن» تمام می‌شود
+        with self.gateway(calls, down=True):
+            self.pay(self.monthly)
+            pay = self.last()
+            wait = self.client.get(f"/pay/back/{pay.code}/?Authority={self.AUTHORITY}&Status=OK", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(wait, "هنوز معلوم نیست")
+        self.assertEqual(self.last().status, "pending")
+        with self.platform():
+            self.assertFalse(RenewalRequest.objects.exists())
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, before)
+        with self.gateway(calls, verify=101):
+            self.client.get(f"/pay/back/{pay.code}/?Authority={self.AUTHORITY}&Status=OK", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.last().status, "paid")
+        with self.platform():
+            self.assertEqual(RenewalRequest.objects.count(), 1)
+        self.assertEqual(self.client.get("/pay/back/nosuchpaymentcode123456/", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        self.assertEqual(self.client.get("/pay/back/x/", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        # بسته پیامک با شناسه پلن اشتراک (یا برعکس) پذیرفته نمی‌شود
+        with self.platform():
+            count = OnlinePayment.objects.count()
+        with self.gateway(calls):
+            self.pay(self.pack, kind="plan")
+        with self.platform():
+            self.assertEqual(OnlinePayment.objects.count(), count)
+        # درگاه مرچنت را قبول نکرد
+        with self.gateway(calls, request_ok=False):
+            failed = self.pay(self.monthly)
+        self.assertRedirects(failed, "/account/", fetch_redirect_response=False)
+        self.assertEqual(self.last().status, "failed")
+        # شاگرد نمی‌تواند پرداخت را شروع کند
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("worker", password="pass-12345")
+        worker = self.shop_client(user="worker", password="pass-12345")
+        with self.gateway(calls):
+            denied = worker.post("/account/pay/", {"kind": "plan", "plan": self.monthly.pk}, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertFalse(denied.get("Location", "").startswith("https://"))
+        with self.platform():
+            self.assertEqual(OnlinePayment.objects.filter(requested_by="worker").count(), 0)
+        # حالت آزمایشی: تعمیرگاه‌ها دکمه را نمی‌بینند و نمی‌توانند پرداخت کنند
+        self.sitecfg.save_gateway({"enabled": True, "provider": "zarinpal", "merchant": self.MERCHANT, "sandbox": True})
+        self.assertNotContains(self.shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "پرداخت آنلاین")
+        self.assertEqual(self.pay(self.monthly).status_code, 404)
+
+    def test_zibal_sms_pack_and_panel_test_payment(self):
+        from .models import OnlinePayment, RenewalRequest, ShopAccount
+
+        self.sitecfg.save_gateway({"enabled": True, "provider": "zibal", "merchant": "mymerchant", "sandbox": False})
+        self.assertContains(self.shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir"), "شارژ فوری")
+        calls = []
+        with self.gateway(calls):
+            resp = self.pay(self.pack, kind="sms")
+        self.assertRedirects(resp, "https://gateway.zibal.ir/start/555666", fetch_redirect_response=False)
+        pay = self.last()
+        self.assertEqual(calls[0][0], "https://gateway.zibal.ir/v1/request")
+        self.assertEqual((calls[0][1]["merchant"], calls[0][1]["amount"], calls[0][1]["orderId"]), ("mymerchant", 2000000, pay.code))
+        with self.gateway(calls):
+            done = self.client.get(f"/pay/back/{pay.code}/?success=1&trackId=555666&orderId={pay.code}&status=2",
+                                   HTTP_HOST="pistonlabs.ir")
+        self.assertContains(done, "اضافه شد")
+        self.assertContains(done, "newshop.pistonlabs.ir/wallet/")
+        self.assertEqual(calls[-1][1], {"merchant": "mymerchant", "trackId": 555666})
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+            self.assertEqual(RenewalRequest.objects.get().kind, "sms")
+        # مبلغ برگشتی درگاه با سفارش یکی نیست → اعمال نمی‌شود
+        with self.gateway(calls, zibal_amount=10000):
+            self.pay(self.pack, kind="sms")
+            pay = self.last()
+            self.client.get(f"/pay/back/{pay.code}/?success=1&trackId=555666", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.last().status, "failed")
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+        # پنل: مرچنت خالی یعنی همان قبلی؛ پرداخت آزمایشی به حساب هیچ تعمیرگاهی چیزی اضافه نمی‌کند
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        bad = panel.post("/panel/payment/", {"provider": "zarinpal", "merchant": "short", "enabled": "1"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(bad, "۳۶ حرف")
+        panel.post("/panel/payment/", {"provider": "zibal", "merchant": "", "sandbox": "1"}, HTTP_HOST="pistonlabs.ir")
+        cfg = self.sitecfg.gateway()
+        self.assertEqual((cfg["provider"], cfg["merchant"], cfg["sandbox"], cfg["enabled"]), ("zibal", "mymerchant", True, False))
+        with self.gateway(calls):
+            start = panel.post("/panel/payment/", {"action": "test"}, HTTP_HOST="pistonlabs.ir")
+            self.assertEqual(start["Location"], "https://gateway.zibal.ir/start/555666")
+            test = self.last()
+            self.assertIsNone(test.account)
+            self.assertEqual(calls[-1][1]["amount"], 10000)
+            page = self.client.get(f"/pay/back/{test.code}/?success=1&trackId=555666", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "آزمایشی")
+        self.assertEqual(self.last().status, "failed")  # مبلغ ساختگی درگاه ۲٬۰۰۰٬۰۰۰ ریال است، نه ۱۰٬۰۰۰
+        with self.gateway(calls, zibal_amount=10000):
+            panel.post("/panel/payment/", {"action": "test"}, HTTP_HOST="pistonlabs.ir")
+            test = self.last()
+            page = self.client.get(f"/pay/back/{test.code}/?success=1&trackId=555666", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "موفق بود")
+        self.assertEqual(self.last().status, "paid")
+        with self.platform():
+            self.assertEqual(RenewalRequest.objects.count(), 1)
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+            self.assertEqual(OnlinePayment.objects.filter(account=None).count(), 2)
+
+
+class GatewayReadinessPagesTests(PlatformBase):
+    """درگاه پرداخت صفحه قوانین/بازگشت وجه و تماس با نشانی می‌خواهد."""
+
+    def test_terms_and_contact_pages_with_address(self):
+        home = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(home, 'href="/terms/"')
+        self.assertContains(home, 'href="/contact/"')
+        self.assertContains(self.client.get("/terms/", HTTP_HOST="pistonlabs.ir"), "بازگشت وجه")
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        panel.post("/panel/site/", {"instagram": "piston.labs", "phone": "۰۲۱۱۲۳۴۵۶۷۸", "address": " تهران،   خیابان آزادی "},
+                   HTTP_HOST="pistonlabs.ir")
+        page = self.client.get("/contact/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "تهران، خیابان آزادی")
+        self.assertContains(page, "tel:02112345678")
+        self.assertContains(page, "trustseal.enamad.ir")
+
+
 class CalendarPickerTests(Base):
     def test_date_fields_open_the_jalali_calendar(self):
         appointments = self.client.get("/appointments/").content.decode()

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-CONTACT_KEYS = ("instagram", "whatsapp", "phone", "email")
+CONTACT_KEYS = ("instagram", "whatsapp", "phone", "email", "address")
 PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -57,6 +57,8 @@ def clean_contact(data):
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         errors["email"] = "ایمیل درست نیست."
     out["email"] = email
+    # نشانی کسب‌وکار (برای صفحه «تماس با ما»؛ درگاه پرداخت و اینماد آن را می‌خواهند)
+    out["address"] = re.sub(r"\s+", " ", (data.get("address") or "")).strip()[:200]
     return out, errors
 
 
@@ -159,4 +161,49 @@ def clean_sms(data, kinds, current=None):
 def save_sms(values):
     data = _load()
     data["sms"] = {k: values.get(k, SMS_DEFAULTS[k]) for k in SMS_DEFAULTS}
+    _write(data)
+
+
+# ---------- درگاه پرداخت آنلاین (زرین‌پال یا زیبال) ----------
+
+GATEWAY_DEFAULTS = {"enabled": False, "provider": "zarinpal", "merchant": "", "sandbox": False}
+GATEWAY_PROVIDERS = ("zarinpal", "zibal")
+
+
+def gateway():
+    """تنظیم درگاه. مرچنت فقط روی سرور (site.json) است؛ در گیت نیست."""
+    saved = _load().get("gateway") or {}
+    out = dict(GATEWAY_DEFAULTS)
+    out.update({k: saved[k] for k in GATEWAY_DEFAULTS if k in saved})
+    if out["provider"] not in GATEWAY_PROVIDERS:
+        out["provider"] = GATEWAY_DEFAULTS["provider"]
+    out["enabled"], out["sandbox"] = bool(out["enabled"]), bool(out["sandbox"])
+    out["merchant"] = str(out["merchant"] or "")
+    return out
+
+
+def clean_gateway(data, current=None):
+    """فرم پنل → تنظیم درگاه. مرچنت خالی یعنی همان قبلی بماند."""
+    current = current or gateway()
+    out, errors = {}, {}
+    out["enabled"] = data.get("enabled") in ("1", "on", "true", True)
+    out["sandbox"] = data.get("sandbox") in ("1", "on", "true", True)
+    provider = data.get("provider")
+    out["provider"] = provider if provider in GATEWAY_PROVIDERS else GATEWAY_DEFAULTS["provider"]
+    merchant = (data.get("merchant") or "").strip().translate(PERSIAN_DIGITS)
+    if not merchant and out["provider"] == current.get("provider"):
+        merchant = current.get("merchant", "")
+    if out["provider"] == "zarinpal" and merchant and not re.fullmatch(r"[0-9A-Za-z-]{36}", merchant):
+        errors["merchant"] = "مرچنت زرین‌پال ۳۶ حرف است (مثل xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+    elif out["provider"] == "zibal" and merchant and not re.fullmatch(r"[0-9A-Za-z_-]{3,40}", merchant):
+        errors["merchant"] = "کد مرچنت زیبال درست نیست."
+    out["merchant"] = merchant
+    if out["enabled"] and not merchant and not (out["provider"] == "zibal" and out["sandbox"]):
+        errors["merchant"] = "برای روشن کردن درگاه، کد مرچنت لازم است."
+    return out, errors
+
+
+def save_gateway(values):
+    data = _load()
+    data["gateway"] = {k: values.get(k, GATEWAY_DEFAULTS[k]) for k in GATEWAY_DEFAULTS}
     _write(data)

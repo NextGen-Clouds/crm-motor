@@ -76,6 +76,7 @@ def _contact():
         "instagram_id": c.get("instagram", "").lstrip("@"),
         "phone": c.get("phone", ""),
         "email": c.get("email", ""),
+        "address": c.get("address", ""),
     }
 
 
@@ -98,7 +99,7 @@ def home(request):
 
 
 def robots(request):
-    return HttpResponse("User-agent: *\nDisallow: /panel/\nDisallow: /j/\nAllow: /\n", content_type="text/plain")
+    return HttpResponse("User-agent: *\nDisallow: /panel/\nDisallow: /j/\nDisallow: /pay/\nAllow: /\n", content_type="text/plain")
 
 
 def _shop_target(request, raw):
@@ -281,3 +282,33 @@ def to_app(request):
     if not settings.APP_URL:
         raise Http404
     return redirect(settings.APP_URL + request.get_full_path())
+
+
+@never_cache
+def pay_back(request, code):
+    """برگشت از درگاه پرداخت (زرین‌پال/زیبال). استعلام سرور به سرور؛ پارامترهای آدرس فقط شناسه‌اند."""
+    from . import payments
+
+    if tenancy.current() != tenancy.PLATFORM or not re.fullmatch(r"[A-Za-z0-9_-]{16,32}", code):
+        raise Http404
+    pay = payments.finish(code, request.GET)
+    if pay is None:
+        raise Http404
+    test = pay.account_id is None or pay.sandbox
+    back_url = ""
+    if pay.account_id is None:
+        back_url = "/panel/payment/"
+    elif tenancy.exists(pay.account.slug):
+        page = "/wallet/" if pay.kind == "sms" else "/account/"
+        back_url = f"{request.scheme}://{tenancy.host_for(pay.account.slug)}{page}"
+    return render(request, "site/pay_result.html", {"pay": pay, "test": test, "back_url": back_url, "contact": _contact()})
+
+
+def terms(request):
+    """قوانین، بازگشت وجه و حریم خصوصی (درگاه پرداخت و اینماد این صفحه را می‌خواهند)."""
+    return render(request, "site/terms.html", {**_billing_ctx(), "contact": _contact()})
+
+
+def contact_page(request):
+    """درباره ما و تماس."""
+    return render(request, "site/contact.html", {**_billing_ctx(), "contact": _contact()})

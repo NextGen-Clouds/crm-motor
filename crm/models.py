@@ -1550,3 +1550,43 @@ class RenewalRequest(models.Model):
         verbose_name = "درخواست تمدید"
         verbose_name_plural = "درخواست‌های تمدید"
         ordering = ["-created_at"]
+
+
+
+class OnlinePayment(models.Model):
+    """پرداخت آنلاین (درگاه زرین‌پال یا زیبال) برای تمدید اشتراک یا بسته پیامک؛ فقط در دیتابیس پلتفرم.
+
+    مبلغ همیشه از همین ردیف خوانده می‌شود، نه از چیزی که مرورگر برمی‌گرداند. account خالی = پرداخت آزمایشی پنل.
+    """
+
+    PENDING, PAID, FAILED = "pending", "paid", "failed"
+    STATUS_CHOICES = [(PENDING, "در انتظار"), (PAID, "پرداخت شد"), (FAILED, "ناموفق")]
+
+    account = models.ForeignKey(ShopAccount, on_delete=models.CASCADE, null=True, blank=True, related_name="online_payments",
+                                verbose_name="تعمیرگاه")
+    kind = models.CharField("نوع", max_length=4, choices=Plan.KIND_CHOICES, default=Plan.KIND_PLAN)
+    plan_name = models.CharField("پلن", max_length=60)
+    months = models.PositiveSmallIntegerField("مدت (ماه)", default=0)
+    sms_count = models.PositiveIntegerField("تعداد پیامک", default=0)
+    amount = models.PositiveBigIntegerField("مبلغ (تومان)")
+    provider = models.CharField("درگاه", max_length=10)
+    sandbox = models.BooleanField("آزمایشی", default=False)
+    code = models.CharField("کد برگشت", max_length=32, unique=True)
+    token = models.CharField("شناسه درگاه", max_length=64, blank=True, db_index=True)
+    status = models.CharField("وضعیت", max_length=8, choices=STATUS_CHOICES, default=PENDING, db_index=True)
+    ref_id = models.CharField("کد پیگیری بانک", max_length=40, blank=True)
+    card = models.CharField("کارت", max_length=30, blank=True)
+    error = models.CharField("خطا", max_length=200, blank=True)
+    requested_by = models.CharField("پرداخت‌کننده", max_length=150, blank=True)
+    renewal = models.OneToOneField(RenewalRequest, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="online_payment", verbose_name="تمدید ثبت‌شده")
+    created_at = models.DateTimeField("شروع", auto_now_add=True)
+    paid_at = models.DateTimeField("پرداخت", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "پرداخت آنلاین"
+        verbose_name_plural = "پرداخت‌های آنلاین"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.plan_name} ({self.get_status_display()})"

@@ -331,6 +331,24 @@ tech company. Zero starting capital, very small team.
       refusals); never for sends under the platform DB. A logging error never breaks a send.
     - Owner dashboard shows «اعتبار پیامک …» in «کارهای امروز» when panel SMS is on and credit <= 20 (`SMS_LOW`).
 
+29. **Online payment gateway (Dec 2026).** The user is getting a bank gateway. Built for both Zarinpal (v4 JSON API,
+    `payment.zarinpal.com` / `sandbox.zarinpal.com`, amounts sent in Rial with `currency: IRR`) and Zibal
+    (`gateway.zibal.ir/v1/request|verify`, test merchant `zibal`); chosen in `/panel/payment/` («درگاه»), merchant
+    stored in `site.json` (`sitecfg.gateway()`), never in git. Both are Iranian, so they work from the Iran-only server.
+    - Flow: shop owner picks a plan/pack in `/account/` or `/wallet/` → «پرداخت آنلاین» (`formaction` to
+      `/account/pay/`, `views_account.pay_start`, owner-only) → `OnlinePayment` row in the platform DB (amount from
+      `Plan`) → gateway → back to `https://pistonlabs.ir/pay/back/<code>/` (`views_site.pay_back`, the site domain
+      registered at the gateway) → `payments.finish()` verifies server-to-server and, once, creates an approved
+      `RenewalRequest` («پرداخت آنلاین», decided_by «درگاه …») and applies it via `subscription.apply_renewal()` (shared
+      with manual approval in the panel). Refreshing the page never applies twice (conditional update under
+      `platform_lock`). Gateway timeouts leave the payment pending; «دوباره بررسی کن» retries.
+    - Sandbox mode never adds anything to a shop and hides the button from shops; the panel's «پرداخت آزمایشی ۱٬۰۰۰
+      تومان» button tests the whole round trip (account=None, never applied). Card-to-card stays as a fallback.
+    - Gateways review the site: added `/terms/` (rules, refund, privacy; the refund wording is a draft the owner
+      should confirm) and `/contact/` (about + contact + business address, new `address` field in `/panel/site/`),
+      linked in the footer. `robots.txt` hides `/pay/`.
+    - The model is `OnlinePayment` (migration 0021): `Payment` is the existing job-payment model.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

@@ -144,6 +144,7 @@ SITE_CONTACT = {
     "instagram": env("SITE_INSTAGRAM", "piston.labs"),
     "phone": env("SITE_PHONE", ""),          # مثل 09121234567
     "email": env("SITE_EMAIL", ""),
+    "address": env("SITE_ADDRESS", ""),
 }
 STORAGES = {
     "default": {"BACKEND": "crm.tenancy.TenantFileSystemStorage"},

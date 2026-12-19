@@ -11,6 +11,10 @@ urlpatterns = [
     path("register/check/", views_site.register_check, name="site_register_check"),
     path("register/done/", views_site.register_done, name="site_register_done"),
     path("pricing/", views_site.pricing, name="site_pricing"),
+    path("terms/", views_site.terms, name="site_terms"),
+    path("contact/", views_site.contact_page, name="site_contact"),
+    # برگشت از درگاه پرداخت (دامنه ثبت‌شده در درگاه همین سایت است، نه زیردامنه تعمیرگاه)
+    path("pay/back/<str:code>/", views_site.pay_back, name="site_pay_back"),
     # پنل مدیریت پیستون (حساب‌های جدا در دیتابیس پلتفرم)
     path("panel/", views_panel.home, name="panel_home"),
     path("panel/login/", views_panel.panel_login, name="panel_login"),
@@ -27,6 +31,7 @@ urlpatterns = [
     path("panel/renewals/<int:pk>/", views_panel.renewal_decide, name="panel_renewal_decide"),
     path("panel/plans/", views_panel.plans, name="panel_plans"),
     path("panel/sms/", views_panel.sms_settings, name="panel_sms"),
+    path("panel/payment/", views_panel.gateway_settings, name="panel_payment"),
     path("panel/shops/<str:key>/sms/", views_panel.shop_sms, name="panel_shop_sms"),
     # لینک کوتاه پیامک (۸ حرف)؛ لینک‌های قدیمی /j/<۳۲ حرف>/ مثل قبل به تعمیرگاه اصلی می‌روند
     re_path(r"^j/(?P<code>[A-Za-z0-9]{6,12})/?$", views_site.short_link, name="site_short_link"),

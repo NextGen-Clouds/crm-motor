@@ -220,3 +220,19 @@
 .done-help .i { width: 18px; height: 18px; }
 .done-help ol { margin: 6px 0 0; padding-inline-start: 20px; }
 @media (max-width: 560px) { .done-info { grid-template-columns: 1fr; gap: 4px; } .done-info dd { margin-bottom: 8px; } }
+.done-badge.pay-bad { color: #b42318; background: #fdecea; }
+.done-badge.pay-wait { color: #9a5b00; background: #fff4e0; }
+
+/* صفحه‌های قوانین و تماس */
+.legal { padding: 40px 0 56px; }
+.legal h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.4; margin: .3rem 0 1rem; }
+.legal h2 { font-size: 1.15rem; margin: 1.8rem 0 .5rem; }
+.legal p, .legal li { color: var(--ink-2, #334155); }
+.legal ul { padding-inline-start: 1.2rem; margin: 0; }
+.legal li { margin: .3rem 0; }
+.legal a { color: #c2410c; }
+.contact-list { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; padding: 18px; margin: 0 0 1rem;
+  border: 1px solid #e3e5e8; border-radius: 14px; background: #fff; }
+.contact-list dt { display: flex; align-items: center; gap: 6px; color: var(--subtle, #5d6570); }
+.contact-list dt .i { width: 18px; height: 18px; }
+.contact-list dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }

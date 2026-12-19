@@ -18,6 +18,9 @@
       <input type="tel" id="phone" name="phone" value="{{ v.phone }}" placeholder="02112345678" class="ltr"></div>
     <div class="field"><label for="email">ایمیل</label>
       <input type="text" id="email" name="email" value="{{ v.email }}" placeholder="hello@pistonlabs.ir" class="ltr" autocapitalize="none"></div>
+    <div class="field"><label for="address">نشانی کسب‌وکار</label>
+      <input type="text" id="address" name="address" value="{{ v.address }}" placeholder="شهر، خیابان، پلاک" maxlength="200">
+      <div class="help">در صفحه «تماس با ما» دیده می‌شود. همان نشانی ثبت‌شده در اینماد را بنویسید.</div></div>
     <p class="muted small">خالی گذاشتن هر کدام، آن را از سایت برمی‌دارد.</p>
     <button class="btn primary lg" type="submit">{% icon "check" %}ذخیره</button>
   </form>

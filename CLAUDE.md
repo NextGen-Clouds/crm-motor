@@ -22,5 +22,7 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   never by an nginx `/media` alias. Backups go through `deploy/snapshot.py`.
 - SMS: always through `crm/sms.py` (Farapayamak account set in `/panel/sms/`, each shop pays from its own
   `ShopAccount.sms_credit`; main shop unlimited, demo never sends). Credentials stay in `site.json` on the server, never in git.
+- Online payment: always through `crm/payments.py` (Zarinpal or Zibal, set in `/panel/payment/`); the amount comes
+  from the database, the gateway is verified server-to-server, and a payment is applied once (`OnlinePayment`).
 - Cloud sessions cannot reach the server (SSH/IP blocked). Never claim the server was checked;
   the installed version is shown at the bottom of the app menu.

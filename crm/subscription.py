@@ -89,6 +89,28 @@ def plan_options(offers):
     return plans
 
 
+def apply_renewal(req):
+    """آنچه یک درخواست تأییدشده خریده را به حساب اضافه می‌کند (داخل transaction.atomic روی دیتابیس پلتفرم).
+
+    هم تأیید دستی پنل و هم درگاه آنلاین از همین استفاده می‌کنند. حساب تازه را برمی‌گرداند.
+    """
+    from django.db.models import F
+
+    from .models import Plan, ShopAccount
+
+    if req.kind == Plan.KIND_SMS:
+        ShopAccount.objects.filter(pk=req.account_id).update(sms_credit=F("sms_credit") + req.sms_count)
+    else:
+        for _attempt in range(5):  # تغییر هم‌زمان (پنل/درگاه) روی تاریخ قدیمی ننشیند
+            previous = ShopAccount.objects.filter(pk=req.account_id).values_list("paid_until", flat=True).first()
+            if ShopAccount.objects.filter(pk=req.account_id, paid_until=previous).update(
+                    paid_until=extended(previous, req.months)):
+                break
+        else:
+            raise RuntimeError("subscription changed concurrently")
+    return ShopAccount.objects.get(pk=req.account_id)
+
+
 def extended(current, months, today=None):
     """اشتراک تازه بعد از تمدید: از امروز، یا اگر هنوز وقت دارد از آخرین روزش. هر ماه ۳۰ روز."""
     today = today or timezone.localdate()

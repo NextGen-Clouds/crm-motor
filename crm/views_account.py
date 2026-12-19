@@ -13,8 +13,9 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
+from django.views.decorators.http import require_POST
 
-from . import activity, sitecfg, sms, subscription, tenancy
+from . import activity, payments, sitecfg, sms, subscription, tenancy
 from .auth import remember_shop
 from .forms import JalaliDateField
 from .models import Plan, RenewalRequest, ShopAccount
@@ -107,7 +108,7 @@ def account(request):
             return response
     return render(request, "crm/account.html", {
         "acc": acc, "state": state, "plans": plans, "packs": packs, "renewals": renewals if owner else [], "owner": owner,
-        "form": form, "form_kind": form_kind, "billing": sitecfg.billing(),
+        "form": form, "form_kind": form_kind, "billing": sitecfg.billing(), "online_pay": payments.ready(),
         "pending": Plan.KIND_PLAN in pending, "pending_sms": Plan.KIND_SMS in pending,
         "grace_days": subscription.GRACE_DAYS, "sms_mode": sms.mode(),
     })
@@ -153,6 +154,38 @@ def submit_purchase(request, slug, acc, choices, pending):
 
 
 @owner_required
+@require_POST
+def pay_start(request):
+    """«پرداخت آنلاین»: پلن یا بسته انتخاب‌شده → درگاه. مبلغ از دیتابیس پلتفرم است، نه از فرم."""
+    slug = getattr(request, "tenant", None)
+    kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
+    back = redirect("crm:sms_wallet" if kind == Plan.KIND_SMS else "crm:account")
+    if not slug or slug == tenancy.DEMO or not tenancy.platform_ready() or not payments.ready():
+        raise Http404
+    with tenancy.using(tenancy.PLATFORM):
+        acc = ShopAccount.objects.filter(slug=slug).first()
+        offers = list(Plan.objects.filter(is_active=True))
+        waiting = acc is not None and acc.renewals.filter(kind=kind, status=RenewalRequest.PENDING).exists()
+    if acc is None:
+        raise Http404
+    if waiting:
+        messages.info(request, "یک درخواست کارت‌به‌کارت منتظر تأیید دارید؛ کمی صبر کنید.")
+        return back
+    choices = subscription.plan_options(offers) if kind == Plan.KIND_PLAN else [p for p in offers if p.kind == kind]
+    plan = next((p for p in choices if str(p.pk) == (request.POST.get("plan") or "")), None)
+    if plan is None:
+        messages.error(request, "یک پلن انتخاب کنید.")
+        return back
+    try:
+        url = payments.start(payments.callback_base(request), plan, acc, request.user.get_username())
+    except payments.PaymentError as exc:
+        messages.error(request, str(exc))
+        return back
+    activity.record(request, activity.SETTINGS, f"رفتن به درگاه پرداخت: {plan.name}", amount=plan.price)
+    return redirect(url)
+
+
+@owner_required
 def sms_wallet(request):
     """کیف پول پیامک: موجودی، خرید بسته و سابقه پیامک‌هایی که از سرور برای مشتری‌ها رفته."""
     from django.db.models import Count, Sum
@@ -168,6 +201,7 @@ def sms_wallet(request):
         "mode": mode, "unlimited": slug is None, "demo": slug == tenancy.DEMO,
         "logs": list(SmsLog.objects.all()[:60]), "month_sent": month["n"] or 0, "month_parts": month["parts"] or 0,
         "acc": None, "packs": [], "pending_sms": False, "form": None, "form_kind": None, "billing": sitecfg.billing(),
+        "online_pay": payments.ready(),
     }
     if slug and slug != tenancy.DEMO and tenancy.platform_ready():
         with tenancy.using(tenancy.PLATFORM):

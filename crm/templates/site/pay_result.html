@@ -1,0 +1,40 @@
+{% extends "site/base.html" %}
+{% load static crm_tags %}
+{% block title %}نتیجه پرداخت | پیستون{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/join.css' %}">
+<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<main class="join signup">
+  <div class="wrap">
+    <div class="signup-layout done-layout">
+      <div class="form-pane">
+        {% if pay.status == "paid" %}
+          <p class="done-badge">{% icon "check-circle" %}پرداخت انجام شد</p>
+          <h1>{% if test %}پرداخت آزمایشی <span>موفق بود</span>{% elif pay.kind == "sms" %}{{ pay.sms_count|fa }} پیامک <span>اضافه شد</span>{% else %}اشتراک <span>تمدید شد</span>{% endif %}</h1>
+          <p class="signup-intro">{% if test %}درگاه درست کار می‌کند. این پرداخت آزمایشی بود و چیزی به حساب تعمیرگاهی اضافه نشد.{% elif pay.kind == "sms" %}اعتبار پیامک تعمیرگاه همین حالا بیشتر شد.{% else %}اشتراک پیستون تا {{ pay.account.paid_until|jdate }} فعال است.{% endif %}</p>
+        {% elif pay.status == "failed" %}
+          <p class="done-badge pay-bad">{% icon "alert" %}پرداخت انجام نشد</p>
+          <h1>پرداخت <span>ناموفق بود</span></h1>
+          <p class="signup-intro">{{ pay.error|default:"پرداخت انجام نشد." }} اگر مبلغی از حساب‌تان کم شده، بانک معمولاً تا ۷۲ ساعت آن را برمی‌گرداند.</p>
+        {% else %}
+          <p class="done-badge pay-wait">{% icon "clock" %}در حال بررسی</p>
+          <h1>نتیجه پرداخت <span>هنوز معلوم نیست</span></h1>
+          <p class="signup-intro">جواب درگاه هنوز نرسیده.{% if pay.error %} ({{ pay.error }}){% endif %} چند ثانیه بعد دوباره بررسی کنید. اگر مبلغ کم شده و تأیید نشد، بانک آن را برمی‌گرداند.</p>
+          <a class="btn primary submit" href="{{ request.get_full_path }}">دوباره بررسی کن{% icon "chev-left" %}</a>
+        {% endif %}
+
+        <dl class="done-info">
+          <dt>{% if test %}مورد{% else %}خرید{% endif %}</dt><dd>{{ pay.plan_name }}</dd>
+          {% if pay.account %}<dt>تعمیرگاه</dt><dd>{{ pay.account.shop_name }}</dd>{% endif %}
+          <dt>مبلغ</dt><dd>{{ pay.amount|money }} تومان</dd>
+          {% if pay.ref_id %}<dt>کد پیگیری بانک</dt><dd><bdi dir="ltr">{{ pay.ref_id|fa }}</bdi></dd>{% endif %}
+          {% if pay.card %}<dt>کارت</dt><dd><bdi dir="ltr">{{ pay.card|fa }}</bdi></dd>{% endif %}
+        </dl>
+
+        {% if back_url %}<a class="btn {% if pay.status == 'pending' %}outline{% else %}primary{% endif %} submit" href="{{ back_url }}">{% if test %}بازگشت به پنل{% else %}بازگشت به برنامه{% endif %}{% icon "chev-left" %}</a>{% endif %}
+        {% if contact.whatsapp and pay.status != "paid" %}<p class="login-link">سؤالی دارید؟ <a href="{{ contact.whatsapp }}" rel="noopener">در واتس‌اپ پیام بدهید</a></p>{% endif %}
+      </div>
+    </div>
+  </div>
+</main>
+{% endblock %}

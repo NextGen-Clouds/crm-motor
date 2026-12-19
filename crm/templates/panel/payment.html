@@ -1,0 +1,56 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}درگاه پرداخت{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "card" %}درگاه پرداخت آنلاین</h1>
+  <span class="pill {% if live %}c-green{% elif c.enabled and c.sandbox %}c-amber{% else %}c-gray{% endif %}">{% if live %}روشن برای تعمیرگاه‌ها{% elif c.enabled and c.sandbox %}حالت آزمایشی{% else %}خاموش{% endif %}</span>
+</div>
+{% if saved %}<ul class="messages"><li>{% icon "check" %}ذخیره شد.</li></ul>{% endif %}
+{% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">وقتی درگاه روشن باشد، صاحب تعمیرگاه در «اشتراک» و «کیف پول پیامک» دکمه «پرداخت آنلاین» می‌بیند. بعد از پرداخت موفق، تمدید یا پیامک خودکار اضافه می‌شود و در «تمدیدها» با عنوان «پرداخت آنلاین» ثبت می‌شود. کارت‌به‌کارت هم مثل قبل می‌ماند.</p>
+
+<div class="grid-2 even">
+  <div class="card">
+    <div class="card-head"><h3>{% icon "lock" %}حساب درگاه</h3></div>
+    <form method="post" class="form-grid">{% csrf_token %}
+      <div class="field"><label for="provider">درگاه</label>
+        <select id="provider" name="provider">{% for k, label in providers.items %}<option value="{{ k }}" {% if c.provider == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="merchant">کد مرچنت</label>
+        <input type="text" id="merchant" name="merchant" value="" class="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"
+               placeholder="{% if merchant_hint %}{{ merchant_hint }} — برای عوض کردن بنویسید{% else %}xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx{% endif %}">
+        <div class="help">از پنل زرین‌پال یا زیبال، بخش «درگاه‌ها». فقط روی سرور ذخیره می‌شود.</div></div>
+      <label class="check"><input type="checkbox" name="sandbox" value="1" {% if c.sandbox %}checked{% endif %}> حالت آزمایشی (پول واقعی جابه‌جا نمی‌شود؛ تعمیرگاه‌ها دکمه را نمی‌بینند)</label>
+      <label class="check"><input type="checkbox" name="enabled" value="1" {% if c.enabled %}checked{% endif %}> پرداخت آنلاین برای تعمیرگاه‌ها روشن باشد</label>
+      <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
+    </form>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>{% icon "send" %}امتحان درگاه</h3></div>
+    <p class="muted small">یک پرداخت {{ test_amount|money }} تومانی می‌سازد و به درگاه می‌رود. {% if c.sandbox %}در حالت آزمایشی پول واقعی کم نمی‌شود.{% else %}درگاه واقعی است و این مبلغ واقعاً پرداخت می‌شود (به حساب خودتان).{% endif %} چیزی به حساب هیچ تعمیرگاهی اضافه نمی‌شود.</p>
+    {% if can_test %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test">
+      <button class="btn" type="submit">{% icon "card" %}پرداخت آزمایشی {{ test_amount|money }} تومان</button></form>
+    {% else %}<p class="note warn">اول کد مرچنت را ذخیره کنید{% if c.provider == "zibal" %} (یا برای زیبال «حالت آزمایشی» را بزنید){% endif %}.</p>{% endif %}
+    <div class="section-title" style="margin-top:1rem">آدرس سایت برای درگاه</div>
+    <p class="small">در فرم درگاه، آدرس وب‌سایت را <b class="ltr">{{ site|default:"pistonlabs.ir" }}</b> بنویسید. بانک بعد از پرداخت به <span class="ltr">{{ site }}/pay/back/…</span> برمی‌گرداند.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h3>{% icon "history" %}پرداخت‌های آنلاین</h3><span class="muted small">۶۰ مورد آخر</span></div>
+  {% if payments %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>زمان</th><th>تعمیرگاه</th><th>خرید</th><th class="num">مبلغ</th><th>وضعیت</th><th>کد پیگیری / خطا</th></tr></thead>
+    <tbody>{% for p in payments %}
+      <tr>
+        <td>{{ p.created_at|jdate }} <span class="muted small">{{ p.created_at|time:"H:i"|fa }}</span></td>
+        <td>{% if p.account %}<a href="/panel/shops/{{ p.account.slug }}/">{{ p.account.shop_name }}</a>{% else %}<span class="muted">آزمایش پنل</span>{% endif %}</td>
+        <td>{{ p.plan_name }}{% if p.sandbox %} <span class="pill c-amber">آزمایشی</span>{% endif %}</td>
+        <td class="num">{{ p.amount|money }}</td>
+        <td><span class="pill {% if p.status == 'paid' %}c-green{% elif p.status == 'failed' %}c-rose{% else %}c-amber{% endif %}">{{ p.get_status_display }}</span></td>
+        <td class="small">{% if p.ref_id %}<span class="ltr">{{ p.ref_id }}</span>{% if p.card %} · <span class="ltr">{{ p.card }}</span>{% endif %}{% elif p.error %}<span class="muted">{{ p.error }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">هنوز پرداخت آنلاینی نشده.</p>{% endif %}
+</div>
+{% endblock %}
