@@ -2467,16 +2467,20 @@ class FarapayamakSmsTests(PlatformBase):
         pricing = self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
         self.assertContains(pricing, "بسته‌های پیامک")
         shop = self.shop_client()
-        page = shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "/wallet/")
+        page = shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir")
         self.assertContains(page, "۵۰۰ پیامک")
+        self.assertContains(page, "تمام شده")
         today = jalali_str(timezone.localdate())
         # بسته پیامک با فرم اشتراک (یا برعکس) قبول نمی‌شود
         shop.post("/account/", {"kind": "sms", "plan": plan.pk, "ref_code": "111111", "paid_on": today},
                   HTTP_HOST="newshop.pistonlabs.ir")
         with self.platform():
             self.assertFalse(RenewalRequest.objects.exists())
-        shop.post("/account/", {"kind": "sms", "plan": pack.pk, "ref_code": "222222", "paid_on": today},
-                  HTTP_HOST="newshop.pistonlabs.ir")
+        bought = shop.post("/wallet/", {"kind": "sms", "plan": pack.pk, "ref_code": "222222", "paid_on": today},
+                           HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertRedirects(bought, "/wallet/", fetch_redirect_response=False)
+        self.assertContains(shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir"), "منتظر تأیید")
         # تمدید اشتراک هم‌زمان مجاز است
         shop.post("/account/", {"kind": "plan", "plan": plan.pk, "ref_code": "333333", "paid_on": today},
                   HTTP_HOST="newshop.pistonlabs.ir")
@@ -2492,6 +2496,52 @@ class FarapayamakSmsTests(PlatformBase):
         with self.platform():
             self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, until)
         self.assertContains(shop.get("/settings/sms/", HTTP_HOST="newshop.pistonlabs.ir"), "۵۰۰")
+        wallet = shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(wallet, "۵۰۰ <small>پیامک</small>", html=False)
+        self.assertContains(wallet, "تأیید شد")
+
+    def test_wallet_logs_sends_and_is_owner_only(self):
+        from django.contrib.auth.models import User
+
+        from . import sms
+        from .models import SmsLog
+
+        args = ["علی", "هوندا", "۱۲۰٬۰۰۰", "Ab3dE9xQ", "تعمیرگاه دوم"]
+        with self.ok(), self.tenancy.using("shop2"):
+            self.assertTrue(sms.send("09121234567", "متن", "ready", args)[0])
+        self.set_credit(0)
+        with self.ok(), self.tenancy.using("shop2"):
+            self.assertEqual(sms.send("09127654321", "متن", "ready", args), (False, sms.NO_CREDIT))
+            logs = list(SmsLog.objects.order_by("id").values_list("phone", "kind", "ok"))
+            User.objects.create_user("worker", password="pass-12345")
+        self.assertEqual(logs, [("09121234567", "ready", True), ("09127654321", "ready", False)])
+        with self.tenancy.using(self.tenancy.PLATFORM):
+            self.assertFalse(SmsLog.objects.exists())  # سابقه در دیتابیس خود تعمیرگاه می‌ماند، نه پلتفرم
+        owner = self.shop_client("shop2.pistonlabs.ir", "admin", "pass-12345")
+        page = owner.get("/wallet/", HTTP_HOST="shop2.pistonlabs.ir")
+        self.assertContains(page, "آماده تحویل")
+        self.assertContains(page, "نرفت")
+        self.assertContains(page, "اعتبار تمام شده")
+        self.assertContains(owner.get("/", HTTP_HOST="shop2.pistonlabs.ir"), "اعتبار پیامک تمام شده")
+        self.assertContains(owner.get("/more/", HTTP_HOST="shop2.pistonlabs.ir"), "کیف پول پیامک")
+        worker = self.shop_client("shop2.pistonlabs.ir", "worker", "pass-12345")
+        self.assertNotEqual(worker.get("/wallet/", HTTP_HOST="shop2.pistonlabs.ir").status_code, 200)
+        self.assertNotContains(worker.get("/", HTTP_HOST="shop2.pistonlabs.ir"), "اعتبار پیامک")
+        # تعمیرگاه اصلی: نامحدود؛ بدون حساب اشتراک، خرید ممکن نیست
+        main = Client()
+        main.force_login(User.objects.create_user("boss-main", is_staff=True))
+        self.assertContains(main.get("/wallet/"), "نامحدود")
+        self.assertEqual(main.post("/wallet/", {"kind": "sms"}).status_code, 404)
+
+
+class CalendarPickerTests(Base):
+    def test_date_fields_open_the_jalali_calendar(self):
+        appointments = self.client.get("/appointments/").content.decode()
+        self.assertIn("crm/jdatepicker.js", appointments)
+        self.assertRegex(appointments, r'<input[^>]*class="jdate"[^>]*data-future="1"|<input[^>]*data-future="1"[^>]*class="jdate"')
+        expenses = self.client.get("/expenses/").content.decode()
+        self.assertRegex(expenses, r'<input[^>]*class="jdate"')
+        self.assertNotIn('data-future="1"', expenses)  # هزینه در آینده ثبت نمی‌شود؛ تقویم هم روزهای آینده را نمی‌دهد
 
 
 class WeekOneTests(Base):

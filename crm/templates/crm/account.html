@@ -57,22 +57,10 @@
 </div>
 
 <div class="card" style="margin-top:1rem" id="sms">
-  <div class="card-head"><h2>{% icon "message" %}اعتبار پیامک</h2>
+  <div class="card-head"><h2>{% icon "message" %}کیف پول پیامک</h2>
     <span class="pill {% if acc.sms_credit > 20 %}c-green{% elif acc.sms_credit %}c-amber{% else %}c-gray{% endif %}">{{ acc.sms_credit|fa }} پیامک</span></div>
-  {% if sms_mode != "panel" %}
-    <p class="muted">ارسال خودکار پیامک از طرف پیستون هنوز راه نیفتاده. تا آن موقع پیامک‌ها با یک دکمه از گوشی خودتان می‌رود.</p>
-  {% else %}
-    <p class="muted">با اعتبار پیامک، پیامک «پذیرش موتور»، «آماده تحویل» و یادآوری سرویس خودکار برای مشتری می‌رود. هر پیامک تا ۷۰ حرف یکی حساب می‌شود.{% if not acc.sms_credit %} الان اعتبار ندارید و پیامک‌ها از گوشی خودتان می‌رود.{% endif %}</p>
-    {% if not owner %}
-      <p class="muted">خرید پیامک را مدیر تعمیرگاه انجام می‌دهد.</p>
-    {% elif pending_sms %}
-      <p class="note">درخواست خرید پیامک شما منتظر تأیید است. بعد از تأیید واریز، اعتبار خودکار اضافه می‌شود.</p>
-    {% elif not packs %}
-      <p class="muted">بسته‌های پیامک هنوز اعلام نشده. برای خرید با پشتیبانی پیستون تماس بگیرید.</p>
-    {% else %}
-      {% if form_kind == "sms" %}{% include "crm/_pay_form.html" with items=packs kind="sms" f=form %}{% else %}{% include "crm/_pay_form.html" with items=packs kind="sms" f=None %}{% endif %}
-    {% endif %}
-  {% endif %}
+  <p class="muted">موجودی، خرید بسته پیامک و سابقه پیامک‌هایی که برای مشتری‌ها رفته، در «کیف پول پیامک» است.</p>
+  <a class="btn" href="{% url 'crm:sms_wallet' %}">{% icon "wallet" %}رفتن به کیف پول پیامک</a>
 </div>
 {% endif %}
 {% endblock %}

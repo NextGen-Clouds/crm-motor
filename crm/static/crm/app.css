@@ -807,3 +807,34 @@ details.fold > summary::-webkit-details-marker { display: none; }
 
 /* عدد نادرست در فیلد مبلغ (منفی، اعشار، حروف) */
 input.bad-num { border-color: var(--rose, #e11d48) !important; box-shadow: 0 0 0 3px rgba(225, 29, 72, .15) !important; }
+
+/* تقویم شمسی فیلدهای تاریخ (crm/static/crm/jdatepicker.js) */
+input.jdp-input { cursor: pointer; padding-left: 2.4rem;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E") no-repeat left .75rem center; }
+.jdp { position: absolute; z-index: 1000; width: 296px; max-width: calc(100vw - 16px); background: #fff; color: var(--ink, #0f172a);
+  border: 1px solid var(--line, #e5e9f2); border-radius: 16px; box-shadow: 0 18px 48px rgba(15, 23, 42, .18); padding: .7rem; direction: rtl; font-size: .95rem; }
+.jdp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .45rem; }
+.jdp-head b { font-size: 1rem; }
+.jdp-nav { width: 38px; height: 38px; border: 0; border-radius: 10px; background: #f1f5f9; font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; color: #334155; }
+.jdp-nav:hover { background: #e2e8f0; }
+.jdp-week, .jdp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.jdp-week span { font-size: .78rem; color: #64748b; padding: .2rem 0; }
+.jdp-week .fri, .jdp-day.fri { color: #e11d48; }
+.jdp-day { height: 36px; border: 0; border-radius: 10px; background: transparent; font: inherit; cursor: pointer; color: inherit; }
+.jdp-day:hover:not(:disabled) { background: #fff7ed; }
+.jdp-day.today { box-shadow: inset 0 0 0 1.5px #fb923c; font-weight: 700; }
+.jdp-day.on { background: linear-gradient(135deg, #fb923c, #ea580c); color: #fff; font-weight: 700; }
+.jdp-day:disabled { color: #cbd5e1; cursor: not-allowed; }
+.jdp-foot { display: flex; gap: .4rem; margin-top: .55rem; border-top: 1px solid #eef2f7; padding-top: .55rem; }
+.jdp-foot button { flex: 1; height: 36px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; font: inherit; font-size: .88rem; cursor: pointer; color: #334155; }
+.jdp-foot .jdp-today { border-color: #fdba74; color: #c2410c; font-weight: 700; }
+.jdp-nav:focus-visible, .jdp-day:focus-visible, .jdp-foot button:focus-visible { outline: 2px solid #fb923c; outline-offset: 1px; }
+.jdp-veil { position: fixed; inset: 0; z-index: 999; background: rgba(15, 23, 42, .35); }
+.jdp.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; border-radius: 18px 18px 0 0;
+  padding: .9rem 1rem calc(.9rem + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(15, 23, 42, .25); }
+.jdp.sheet .jdp-day { height: 42px; font-size: 1rem; }
+.jdp.sheet .jdp-foot button { height: 42px; }
+
+/* کیف پول پیامک */
+.wallet-balance { font-size: 2.4rem; font-weight: 800; line-height: 1.2; margin: .3rem 0 .6rem; color: var(--ink); }
+.wallet-balance small { font-size: 1rem; font-weight: 600; color: var(--muted); }

@@ -212,6 +212,7 @@ def send(phone, text, kind=None, args=None):
     cost = parts(shown)
     slug = tenancy.current()
     if slug is not None and not _charge(slug, cost):
+        _log(phone, kind, cost, False, NO_CREDIT)
         return False, NO_CREDIT
     if body:
         ok, error = _fara_send(cfg, "BaseServiceNumber", {"text": ";".join(values), "to": phone, "bodyId": int(body)})
@@ -221,7 +222,23 @@ def send(phone, text, kind=None, args=None):
         _refund(slug, cost)
     if not ok:
         logger.warning("SMS failed (%s): %s", kind or "text", error)
+    _log(phone, kind, cost, ok, error)
     return ok, error
+
+
+def _log(phone, kind, cost, ok, error):
+    """سابقه همین تعمیرگاه (دیتابیس خودش) برای «کیف پول پیامک». خطای ثبت سابقه، ارسال را خراب نمی‌کند."""
+    from django.db import transaction
+
+    from .models import SmsLog
+
+    if tenancy.current() == tenancy.PLATFORM:  # پیامک آزمایشی/کد ورود پنل؛ کیف پول تعمیرگاهی ندارد
+        return
+    try:
+        with transaction.atomic():  # savepoint: اگر داخل تراکنش دیگری صدا شد، خرابی این‌جا آن را خراب نکند
+            SmsLog.objects.create(phone=str(phone)[:20], kind=kind or "", parts=cost, ok=ok, error=(error or "")[:200])
+    except Exception:  # noqa: BLE001
+        logger.exception("SMS log not saved")
 
 
 def send_sms(phone, text):

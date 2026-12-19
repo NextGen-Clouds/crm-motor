@@ -9,7 +9,7 @@
       {% if sms_status.unlimited %}<span class="pill c-green">ارسال خودکار روشن</span><span class="muted">با پنل پیامک پیستون</span>
       {% elif sms_status.credit %}<span class="pill c-green">ارسال خودکار روشن</span><span>اعتبار: <b>{{ sms_status.credit|fa }}</b> پیامک</span>
       {% else %}<span class="pill c-amber">اعتبار پیامک ندارید</span><span class="muted">پیامک‌ها از گوشی خودتان می‌رود.</span>{% endif %}
-      {% if has_account %}<a class="btn sm" href="{% url 'crm:account' %}#sms">{% icon "cart" %}خرید پیامک</a>{% endif %}
+      {% if has_account %}<a class="btn sm" href="{% url 'crm:sms_wallet' %}">{% icon "cart" %}خرید پیامک</a>{% endif %}
     {% elif sms_status.mode == "console" %}
       <span class="pill c-gray">ارسال از گوشی</span><span class="muted">پیامک‌ها با یک دکمه از گوشی خودتان فرستاده می‌شود.</span>
     {% else %}

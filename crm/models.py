@@ -1429,6 +1429,25 @@ def _delete_record_photo(sender, instance, **kwargs):
 
 
 # ---------------------------------------------------------------------------
+class SmsLog(models.Model):
+    """هر پیامکی که از سرور (پنل پیامک پیستون) برای مشتری این تعمیرگاه رفت یا نرفت؛ برای «کیف پول پیامک»."""
+
+    kind = models.CharField("نوع", max_length=20, blank=True)
+    phone = models.CharField("موبایل", max_length=20)
+    parts = models.PositiveSmallIntegerField("تعداد پیامک", default=1)
+    ok = models.BooleanField("رفت", default=True)
+    error = models.CharField("خطا", max_length=200, blank=True)
+    created_at = models.DateTimeField("زمان", auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = "پیامک ارسالی"
+        verbose_name_plural = "پیامک‌های ارسالی"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.phone} ({self.kind or 'متن'})"
+
+
 # پلتفرم پیستون: این جدول‌ها فقط در دیتابیس پلتفرم (tenancy.PLATFORM) پر می‌شوند
 
 class Plan(models.Model):

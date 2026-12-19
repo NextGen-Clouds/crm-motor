@@ -1,0 +1,82 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}کیف پول پیامک{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1><span class="h-ico c-violet">{% icon "message" %}</span>کیف پول پیامک</h1>
+    <div class="sub">موجودی، خرید بسته و سابقه پیامک‌هایی که خودکار برای مشتری‌ها رفته.</div>
+  </div>
+  <a class="btn secondary" href="{% url 'crm:settings_sms' %}">{% icon "sliders" %}متن و تنظیم پیامک‌ها</a>
+</div>
+
+<div class="grid-2 even">
+  <div class="card wallet-card">
+    <div class="card-head"><h2>{% icon "wallet" %}موجودی</h2>
+      {% if mode != "panel" %}<span class="pill c-gray">ارسال از گوشی</span>
+      {% elif unlimited %}<span class="pill c-green">نامحدود</span>
+      {% elif acc.sms_credit > 20 %}<span class="pill c-green">فعال</span>
+      {% elif acc.sms_credit %}<span class="pill c-amber">رو به پایان</span>
+      {% else %}<span class="pill c-rose">تمام شده</span>{% endif %}
+    </div>
+    {% if demo %}
+      <p class="muted">در نسخه نمایشی پیامک واقعی فرستاده نمی‌شود.</p>
+    {% elif mode != "panel" %}
+      <p class="muted">ارسال خودکار پیامک از طرف پیستون هنوز برای این تعمیرگاه فعال نیست. تا آن موقع پیامک‌ها با یک دکمه از گوشی خودتان فرستاده می‌شود.</p>
+    {% elif unlimited %}
+      <div class="wallet-balance">نامحدود</div>
+      <p class="muted">پیامک‌های خودکار این تعمیرگاه از حساب پیستون فرستاده می‌شود.</p>
+    {% elif acc %}
+      <div class="wallet-balance">{{ acc.sms_credit|fa }} <small>پیامک</small></div>
+      {% if not acc.sms_credit %}<p class="note warn">اعتبار تمام شده؛ پیامک‌های خودکار نمی‌روند و از گوشی خودتان فرستاده می‌شوند. از کنار، بسته بخرید.</p>
+      {% elif acc.sms_credit <= 20 %}<p class="note warn">اعتبار رو به پایان است. پیش از تمام شدن، بسته تازه بخرید.</p>{% endif %}
+    {% else %}
+      <p class="muted">این تعمیرگاه حساب اشتراک جدا ندارد.</p>
+    {% endif %}
+    <dl class="kv" style="margin-top:.8rem">
+      <dt>این ماه</dt><dd>{{ month_sent|fa }} ارسال · {{ month_parts|fa }} پیامک</dd>
+    </dl>
+    <p class="muted small" style="margin-top:.6rem">هر پیامک فارسی تا ۷۰ حرف یک پیامک حساب می‌شود و پیامک بلندتر، هر ۶۷ حرف یکی. اگر پیامکی نرود، اعتبارش برمی‌گردد.
+      پیامک «پذیرش»، «آماده تحویل» و یادآوری سرویس خودکار می‌روند؛ هر کدام را از <a href="{% url 'crm:settings_sms' %}">تنظیم پیامک‌ها</a> می‌شود خاموش کرد.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>{% icon "cart" %}خرید پیامک</h2></div>
+    {% if not acc %}
+      <p class="muted">{% if unlimited %}این تعمیرگاه به خرید پیامک نیاز ندارد.{% else %}خرید پیامک برای این تعمیرگاه فعال نیست.{% endif %}</p>
+    {% elif pending_sms %}
+      <p class="note">درخواست خرید پیامک شما منتظر تأیید است. بعد از تأیید واریز، اعتبار خودکار اضافه می‌شود.</p>
+    {% elif not packs %}
+      <p class="muted">بسته‌های پیامک هنوز اعلام نشده. برای خرید با پشتیبانی پیستون تماس بگیرید.</p>
+    {% else %}
+      {% if form_kind == "sms" %}{% include "crm/_pay_form.html" with items=packs kind="sms" f=form %}{% else %}{% include "crm/_pay_form.html" with items=packs kind="sms" f=None %}{% endif %}
+    {% endif %}
+    {% if purchases %}
+    <div class="section-title" style="margin-top:1rem">{% icon "history" "sm" %}خریدهای قبلی</div>
+    <ul class="list">
+      {% for r in purchases %}<li class="row"><span>{{ r.sms_count|fa }} پیامک · {{ r.amount|money }} تومان<br><span class="muted small">واریز {{ r.paid_on|jdate }} · کد {{ r.ref_code }}</span></span>
+        <span class="pill {% if r.status == 'approved' %}c-green{% elif r.status == 'rejected' %}c-rose{% else %}c-amber{% endif %}">{{ r.get_status_display }}</span></li>
+        {% if r.status == "rejected" and r.note %}<li class="muted small">دلیل: {{ r.note }}</li>{% endif %}{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h2>{% icon "history" %}سابقه ارسال</h2><span class="muted small">۶۰ مورد آخر</span></div>
+  {% if logs %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>زمان</th><th>پیامک</th><th>موبایل</th><th class="num">تعداد</th><th>وضعیت</th></tr></thead>
+    <tbody>{% for l in logs %}
+      <tr>
+        <td>{{ l.created_at|jdate }} <span class="muted small">{{ l.created_at|time:"H:i"|fa }}</span></td>
+        <td>{% if l.kind == "intake" %}پذیرش موتور{% elif l.kind == "ready" %}آماده تحویل{% elif l.kind == "reminder" %}یادآوری سرویس{% elif l.kind == "estimate" %}برآورد هزینه{% elif l.kind == "debt" %}یادآوری بدهی{% elif l.kind == "appointment" %}نوبت{% elif l.kind == "recommendation" %}پیشنهاد تعمیر{% else %}متن تعمیرگاه{% endif %}
+          {% if not l.ok and l.error %}<div class="small" style="color:#e11d48">{{ l.error|truncatechars:70 }}</div>{% endif %}</td>
+        <td><span class="ltr">{{ l.phone|fa }}</span></td>
+        <td class="num">{{ l.parts|fa }}</td>
+        <td>{% if l.ok %}<span class="pill c-green">رفت</span>{% else %}<span class="pill c-rose" title="{{ l.error }}">نرفت</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">{% icon "message" %}هنوز پیامکی از سرور فرستاده نشده.</p>{% endif %}
+</div>
+{% endblock %}

@@ -18,7 +18,7 @@ from . import activity, sitecfg, sms, subscription, tenancy
 from .auth import remember_shop
 from .forms import JalaliDateField
 from .models import Plan, RenewalRequest, ShopAccount
-from .permissions import is_owner
+from .permissions import is_owner, owner_required
 
 WELCOME_TTL = 30 * 60  # وقت کافی برای خاموش کردن فیلترشکن و دوباره زدن لینک
 
@@ -102,39 +102,88 @@ def account(request):
     pending = {r.kind for r in waiting}
     form, form_kind = None, None
     if request.method == "POST":
-        form_kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
-        form = RenewalForm(request.POST, packs if form_kind == Plan.KIND_SMS else plans)
-        if form_kind in pending:
-            messages.info(request, "یک درخواست دیگر منتظر تأیید دارید؛ کمی صبر کنید.")
-            return redirect("crm:account")
-        if form.is_valid():
-            d, plan = form.cleaned, form.cleaned["plan"]
-            with tenancy.using(tenancy.PLATFORM), tenancy.platform_lock(("shop", slug)) as acquired:
-                if not acquired:
-                    messages.info(request, "درخواست دیگری در حال ثبت است. چند لحظه بعد وضعیت را بررسی کنید.")
-                    return redirect("crm:account")
-                # فرم ممکن است هم‌زمان از دو گوشی فرستاده شود. وضعیت را زیر قفل دوباره بخوانید.
-                current = ShopAccount.objects.filter(pk=acc.pk, slug=slug).first()
-                if current is None:
-                    raise Http404
-                if current.renewals.filter(kind=plan.kind, status=RenewalRequest.PENDING).exists():
-                    messages.info(request, "درخواست شما قبلاً ثبت شده و منتظر تأیید است.")
-                    return redirect("crm:account")
-                RenewalRequest.objects.create(
-                    account=current, kind=plan.kind, plan_name=plan.name,
-                    months=plan.months, sms_count=plan.sms_count, amount=plan.price, ref_code=d["ref_code"],
-                    payer=d["payer"], paid_on=d["paid_on"], requested_by=request.user.get_username(),
-                )
-            if plan.kind == Plan.KIND_SMS:
-                activity.record(request, activity.SETTINGS, f"درخواست خرید پیامک پیستون: {plan.name}", amount=plan.price)
-                messages.success(request, "درخواست خرید پیامک ثبت شد. بعد از تأیید واریز، اعتبار خودکار اضافه می‌شود.")
-            else:
-                activity.record(request, activity.SETTINGS, f"درخواست تمدید اشتراک پیستون: {plan.name}", amount=plan.price)
-                messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
-            return redirect("crm:account")
+        response, form, form_kind = submit_purchase(request, slug, acc, {Plan.KIND_PLAN: plans, Plan.KIND_SMS: packs}, pending)
+        if response:
+            return response
     return render(request, "crm/account.html", {
         "acc": acc, "state": state, "plans": plans, "packs": packs, "renewals": renewals if owner else [], "owner": owner,
         "form": form, "form_kind": form_kind, "billing": sitecfg.billing(),
         "pending": Plan.KIND_PLAN in pending, "pending_sms": Plan.KIND_SMS in pending,
         "grace_days": subscription.GRACE_DAYS, "sms_mode": sms.mode(),
     })
+
+
+def submit_purchase(request, slug, acc, choices, pending):
+    """درخواست تمدید یا خرید بسته پیامک (کارت‌به‌کارت) را ثبت می‌کند. (پاسخ یا None, فرم, نوع)
+
+    بسته پیامک به «کیف پول پیامک» برمی‌گردد و تمدید به صفحه اشتراک.
+    """
+    form_kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
+    back = redirect("crm:sms_wallet" if form_kind == Plan.KIND_SMS else "crm:account")
+    form = RenewalForm(request.POST, choices[form_kind])
+    if form_kind in pending:
+        messages.info(request, "یک درخواست دیگر منتظر تأیید دارید؛ کمی صبر کنید.")
+        return back, form, form_kind
+    if not form.is_valid():
+        return None, form, form_kind
+    d, plan = form.cleaned, form.cleaned["plan"]
+    with tenancy.using(tenancy.PLATFORM), tenancy.platform_lock(("shop", slug)) as acquired:
+        if not acquired:
+            messages.info(request, "درخواست دیگری در حال ثبت است. چند لحظه بعد وضعیت را بررسی کنید.")
+            return back, form, form_kind
+        # فرم ممکن است هم‌زمان از دو گوشی فرستاده شود. وضعیت را زیر قفل دوباره بخوانید.
+        current = ShopAccount.objects.filter(pk=acc.pk, slug=slug).first()
+        if current is None:
+            raise Http404
+        if current.renewals.filter(kind=plan.kind, status=RenewalRequest.PENDING).exists():
+            messages.info(request, "درخواست شما قبلاً ثبت شده و منتظر تأیید است.")
+            return back, form, form_kind
+        RenewalRequest.objects.create(
+            account=current, kind=plan.kind, plan_name=plan.name,
+            months=plan.months, sms_count=plan.sms_count, amount=plan.price, ref_code=d["ref_code"],
+            payer=d["payer"], paid_on=d["paid_on"], requested_by=request.user.get_username(),
+        )
+    if plan.kind == Plan.KIND_SMS:
+        activity.record(request, activity.SETTINGS, f"درخواست خرید پیامک پیستون: {plan.name}", amount=plan.price)
+        messages.success(request, "درخواست خرید پیامک ثبت شد. بعد از تأیید واریز، اعتبار خودکار اضافه می‌شود.")
+    else:
+        activity.record(request, activity.SETTINGS, f"درخواست تمدید اشتراک پیستون: {plan.name}", amount=plan.price)
+        messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
+    return back, form, form_kind
+
+
+@owner_required
+def sms_wallet(request):
+    """کیف پول پیامک: موجودی، خرید بسته و سابقه پیامک‌هایی که از سرور برای مشتری‌ها رفته."""
+    from django.db.models import Count, Sum
+
+    from . import services
+    from .models import SmsLog
+
+    slug = getattr(request, "tenant", None)
+    mode = sms.mode()
+    start, _end, _jmonth = services.month_bounds()
+    month = SmsLog.objects.filter(ok=True, created_at__date__gte=start).aggregate(n=Count("id"), parts=Sum("parts"))
+    ctx = {
+        "mode": mode, "unlimited": slug is None, "demo": slug == tenancy.DEMO,
+        "logs": list(SmsLog.objects.all()[:60]), "month_sent": month["n"] or 0, "month_parts": month["parts"] or 0,
+        "acc": None, "packs": [], "pending_sms": False, "form": None, "form_kind": None, "billing": sitecfg.billing(),
+    }
+    if slug and slug != tenancy.DEMO and tenancy.platform_ready():
+        with tenancy.using(tenancy.PLATFORM):
+            acc = ShopAccount.objects.filter(slug=slug).first()
+            offers = list(Plan.objects.filter(is_active=True))
+            pending = set(acc.renewals.filter(status=RenewalRequest.PENDING).values_list("kind", flat=True)) if acc else set()
+            recent = list(acc.renewals.filter(kind=Plan.KIND_SMS)[:5]) if acc else []
+        if acc is not None:
+            packs = [p for p in offers if p.kind == Plan.KIND_SMS]
+            if request.method == "POST":
+                response, form, form_kind = submit_purchase(
+                    request, slug, acc, {Plan.KIND_PLAN: subscription.plan_options(offers), Plan.KIND_SMS: packs}, pending)
+                if response:
+                    return response
+                ctx.update(form=form, form_kind=form_kind)
+            ctx.update(acc=acc, packs=packs, pending_sms=Plan.KIND_SMS in pending, purchases=recent)
+    if request.method == "POST" and ctx["acc"] is None:
+        raise Http404
+    return render(request, "crm/sms_wallet.html", ctx)

@@ -317,6 +317,20 @@ tech company. Zero starting capital, very small team.
 27. **Accounting review.** Manual subscription changes conditionally update the previous paid-until date
     without saving a stale SMS credit. Supplier summaries aggregate payments separately from prefetched invoices.
 
+28. **Jalali calendar picker + SMS wallet (Dec 2026).** The user asked for a calendar on every date field and a place
+    inside the shop app for the SMS wallet.
+    - `crm/static/crm/jdatepicker.js` (no library, no CDN): attaches to every `input.jdate` (all `JalaliDateField`s
+      and hand-written date inputs). Popup under/over the field on desktop, bottom sheet over the nav on phones
+      (< 640px). Future days are disabled unless the input has `data-future` (`JalaliDateField(allow_future=True)`
+      adds it). Writes Persian digits like `۱۴۰۵/۰۹/۲۸`; typing by hand still works. The Jalali math is
+      jalaali-js; checked against `jdatetime` for every day 1990-2035 (weekdays too). Loaded in both base templates.
+    - `/wallet/` (`views_account.sms_wallet`, owner-only, menu «کیف پول پیامک» in the sidebar and «منو»): balance,
+      this month's usage, buying SMS packs (same card-to-card request as before, now via the shared
+      `submit_purchase`), last 5 purchases and the last 60 sends. `/account/` only links to it now.
+    - New `SmsLog` (migration 0020), in each shop's own DB: `sms.send()` writes one row per send (also no-credit
+      refusals); never for sends under the platform DB. A logging error never breaks a send.
+    - Owner dashboard shows «اعتبار پیامک …» in «کارهای امروز» when panel SMS is on and credit <= 20 (`SMS_LOW`).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

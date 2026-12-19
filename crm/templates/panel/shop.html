@@ -63,7 +63,7 @@
       </form>
       <form method="post" action="/panel/shops/{{ s.key }}/subscription/" class="inline-form">{% csrf_token %}
         <input type="hidden" name="action" value="date">
-        <input type="text" name="until" class="jdate" inputmode="numeric" placeholder="تاریخ پایان، مثل ۱۴۰۵/۱۲/۲۹" value="{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% endif %}">
+        <input type="text" name="until" class="jdate" data-future="1" inputmode="numeric" placeholder="تاریخ پایان، مثل ۱۴۰۵/۱۲/۲۹" value="{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% endif %}">
         <button class="btn" type="submit">ثبت تاریخ</button>
       </form>
     </div>

@@ -72,6 +72,8 @@ class JalaliDateField(forms.CharField):
         kwargs.setdefault("max_length", 12)
         kwargs.setdefault("widget", forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off", "class": "jdate"}))
         super().__init__(*args, **kwargs)
+        if allow_future:
+            self.widget.attrs["data-future"] = "1"  # تقویم روزهای آینده را هم انتخاب‌پذیر نشان دهد
 
     def clean(self, value):
         value = super().clean(value)

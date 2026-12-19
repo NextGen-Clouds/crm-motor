@@ -27,6 +27,9 @@ from .templatetags.crm_tags import jdate, qty
 from .utils import normalize_phone, to_en_digits
 
 
+SMS_LOW = 20  # زیر این مقدار، روی داشبورد صاحب تعمیرگاه یادآوری خرید پیامک دیده می‌شود
+
+
 def _owner_dashboard(today):
     start, end, jmonth = services.month_bounds(today)
     month = services.monthly_report(start, end)
@@ -37,7 +40,9 @@ def _owner_dashboard(today):
         {"date": d, "value": v, "pct": round(100 * v / peak), "is_today": d == today}
         for d, v in series
     ]
+    credit = sms.credit() if sms.mode() == "panel" else None
     return {
+        "sms_low": credit if credit is not None and credit <= SMS_LOW else None,
         "month": month, "pnl": pnl, "month_label": services.jdatetime_month_name(jmonth),
         "chart": chart, "chart_total": sum(v for _, v in series),
         "today_money": accounting.day_summary(today), "balances": accounting.balances(),
@@ -69,6 +74,7 @@ def dashboard(request):
             "open_jobs": Visit.objects.filter(status__in=Visit.OPEN_STATUSES)
             .select_related("motorcycle__customer", "technician").order_by("date", "id")[:8],
             "auto_send": sms.auto_send_enabled(),
+            "sms_low": None,  # فقط صاحب تعمیرگاه (پایین) مقدار می‌گیرد؛ نبودنش در قالب «نه None» حساب می‌شود
             **(_owner_dashboard(today) if is_owner(request.user) else {}),
             "statuses": statuses,
             "donut": ", ".join(segs) or "#e5e9f2 0 100%",

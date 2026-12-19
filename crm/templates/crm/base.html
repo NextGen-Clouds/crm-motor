@@ -43,6 +43,7 @@
       <a class="nav-item {% if nav == 'activity' %}active{% endif %}" href="{% url 'crm:activity' %}">{% icon "history" %}چه کسی چه کرد{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
     </div>
     <div class="nav-group">
+      <a class="nav-item {% if nav == 'wallet' %}active{% endif %}" href="{% url 'crm:sms_wallet' %}">{% icon "message" %}کیف پول پیامک</a>
       <a class="nav-item {% if nav == 'settings' %}active{% endif %}" href="{% url 'crm:settings' %}">{% icon "sliders" %}تنظیمات</a>
     </div>
     {% endif %}
@@ -145,5 +146,6 @@ document.querySelectorAll('input[data-money]').forEach(function (el) {
   if (el.value) fmt();
 });
 </script>
+<script src="{% static 'crm/jdatepicker.js' %}" defer></script>
 </body>
 </html>

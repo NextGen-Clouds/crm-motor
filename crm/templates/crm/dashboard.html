@@ -107,12 +107,13 @@
   </div>
 
   <div>
-    {% if low_count or recos_due or pending %}
+    {% if low_count or recos_due or pending or sms_low is not None %}
     <div class="card accent">
       <div class="card-head"><h2><span class="h-ico c-amber">{% icon "alert" %}</span>کارهای امروز</h2></div>
       <ul class="list">
         {% if pending %}<li><a class="row" href="{% url 'crm:due_list' %}"><span class="grow">{{ pending_total|fa }} مشتری باید برای سرویس یادآوری شوند</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
         {% if recos_due %}<li><a class="row" href="{% url 'crm:due_list' %}#recos"><span class="grow">{{ recos_due|fa }} کار پیشنهادی وقت پیگیری دارد</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
+        {% if sms_low is not None %}<li><a class="row" href="{% url 'crm:sms_wallet' %}"><span class="grow">{% if sms_low %}فقط {{ sms_low|fa }} پیامک اعتبار مانده؛ بسته تازه بخرید{% else %}اعتبار پیامک تمام شده؛ پیامک‌های خودکار نمی‌روند{% endif %}</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
         {% if low_count %}<li><a class="row" href="{% url 'crm:shopping' %}"><span class="grow">{{ low_count|fa }} قطعه رو به اتمام است</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
       </ul>
     </div>
