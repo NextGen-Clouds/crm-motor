@@ -385,6 +385,14 @@ tech company. Zero starting capital, very small team.
       `context_processors._sms_pill` (lazy, one platform query); green > 20, amber 1–20, rose 0; hidden for the
       main shop (unlimited), demo, and when the panel SMS is off.
 
+32. **Login with an SMS code (Dec 2026).** The Farapayamak «کد تأیید» pattern is approved, so each shop's `/login/` now
+    opens on «کد پیامکی» (`crm/otp.py`, view `views_account.login_code` at `/login/code/`); «رمز عبور» stays as a
+    tab. Works only for accounts whose username is the mobile number (owners from signup), only when panel SMS is
+    on with an `otp` pattern code. Same answer for unknown numbers; 5-digit code, 3 min, 5 tries; resend after
+    60 s; 5 sends/hour per number, 10 per IP; wrong codes count in the same 15-minute login lock as wrong
+    passwords. OTP SMS are free for shops (`sms.FREE_KINDS`: not charged, not in the wallet history).
+    Zarinpal: a -9 now shows Zarinpal's own field message (panel, payment list, log); request has no `currency`.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

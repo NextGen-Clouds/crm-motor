@@ -4,6 +4,7 @@
 اطلاعات اشتراک و درخواست‌های تمدید در دیتابیس پلتفرم است (tenancy.PLATFORM)؛ این‌جا فقط با
 tenancy.using(PLATFORM) خوانده و نوشته می‌شود و هیچ اطلاعاتی از تعمیرگاه به آن‌جا نمی‌رود جز درخواست تمدید.
 """
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -152,6 +153,55 @@ def submit_purchase(request, slug, acc, choices, pending):
         activity.record(request, activity.SETTINGS, f"درخواست تمدید اشتراک پیستون: {plan.name}", amount=plan.price)
         messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
     return back, form, form_kind
+
+
+@require_POST
+def login_code(request):
+    """ورود با کد پیامکی، کنار ورود با رمز در /login/ (crm/otp.py)."""
+    from . import otp
+    from .auth import ShopLoginForm, fail_key
+
+    if not sms.otp_ready():
+        return redirect("/login/?by=password")
+    next_url = safe_next(request, "/")
+    ctx = {"otp_ready": True, "use_password": False, "next": next_url, "form": ShopLoginForm(request),
+           "otp_step": "phone", "otp_phone": "", "otp_error": "", "otp_info": ""}
+    lock = fail_key(request)
+    if request.POST.get("action") == "verify":
+        phone = request.session.get("otp_phone", "")
+        ctx.update(otp_step="code" if phone else "phone", otp_phone=phone)
+        if not phone:
+            ctx["otp_error"] = "اول شماره موبایل را بزنید و کد بگیرید."
+        elif (cache.get(lock) or 0) >= settings.LOGIN_MAX_FAILURES:
+            ctx["locked"] = True
+        else:
+            user, error = otp.check_code(request, phone, request.POST.get("code"))
+            if user is not None:
+                cache.delete(lock)
+                request.session.pop("otp_phone", None)
+                login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+                response = redirect(next_url)
+                remember_shop(request, response)
+                return response
+            cache.set(lock, (cache.get(lock) or 0) + 1, settings.LOGIN_LOCK_SECONDS)
+            ctx["otp_error"] = error
+            if "دوباره کد بگیرید" in error:
+                ctx["otp_step"] = "phone"
+    else:
+        phone = otp.clean_phone(request.POST.get("phone"))
+        ctx["otp_phone"] = phone or (request.POST.get("phone") or "")[:20]
+        if not phone:
+            ctx["otp_error"] = "شماره موبایل را درست بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷."
+        else:
+            sent, message = otp.send_code(request, phone)
+            if sent or request.session.get("otp_phone") == phone:
+                request.session["otp_phone"] = phone
+                ctx["otp_step"] = "code"
+            if sent:
+                ctx["otp_info"] = "اگر این شماره در این تعمیرگاه حساب داشته باشد، تا چند ثانیه دیگر کد ۵ رقمی پیامک می‌شود."
+            else:
+                ctx["otp_error"] = message
+    return render(request, "crm/login.html", ctx)
 
 
 @owner_required

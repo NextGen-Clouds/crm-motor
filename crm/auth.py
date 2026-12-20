@@ -49,13 +49,27 @@ class ShopLoginForm(AuthenticationForm):
         return username
 
 
+def fail_key(request):
+    # برای هر تعمیرگاه جدا: قفل شدن در دمو، ورود به تعمیرگاه واقعی را نمی‌بندد. رمز و کد پیامکی یک شمارنده دارند.
+    return f"login-fail:{request.get_host()}:{client_ip(request)}"
+
+
 class ThrottledLoginView(LoginView):
     authentication_form = ShopLoginForm
     template_name = "crm/login.html"
 
     def _key(self):
-        # برای هر تعمیرگاه جدا: قفل شدن در دمو، ورود به تعمیرگاه واقعی را نمی‌بندد
-        return f"login-fail:{self.request.get_host()}:{client_ip(self.request)}"
+        return fail_key(self.request)
+
+    def get_context_data(self, **kwargs):
+        from . import sms
+
+        ctx = super().get_context_data(**kwargs)
+        ready = sms.otp_ready()
+        ctx["otp_ready"] = ready
+        ctx["use_password"] = (not ready or self.request.method == "POST"
+                               or self.request.GET.get("by") == "password")
+        return ctx
 
     def is_locked(self):
         return cache.get(self._key(), 0) >= settings.LOGIN_MAX_FAILURES

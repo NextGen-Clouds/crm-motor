@@ -2952,6 +2952,87 @@ class CalendarPickerTests(Base):
         self.assertNotIn('data-future="1"', expenses)  # هزینه در آینده ثبت نمی‌شود؛ تقویم هم روزهای آینده را نمی‌دهد
 
 
+class OtpLoginTests(PlatformBase):
+    """ورود با کد پیامکی؛ هزینه پیامک با پیستون است، نه اعتبار تعمیرگاه."""
+
+    PHONE = "09121112233"
+
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+
+        self.sitecfg = sitecfg
+        sitecfg.save_sms({"enabled": True, "username": "piston", "password": "secret-pass", "sender": "",
+                          "bodies": {"otp": "777", "ready": "222"}})
+        self.signup()
+        self.sent = []
+
+    def gate(self):
+        import json
+
+        def reply(req, timeout=None):
+            self.sent.append(json.loads(req.data))
+            return fara_reply("4512345678901234")
+
+        return mock.patch("urllib.request.urlopen", side_effect=reply)
+
+    def post(self, client, data):
+        return client.post("/login/code/", data, HTTP_HOST="newshop.pistonlabs.ir")
+
+    def test_login_with_sms_code(self):
+        from .models import ShopAccount, SmsLog
+
+        c = Client()
+        page = c.get("/login/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, "دریافت کد ورود")
+        self.assertNotContains(page, 'id="id_password"')
+        self.assertContains(c.get("/login/?by=password", HTTP_HOST="newshop.pistonlabs.ir"), 'id="id_password"')
+        with self.platform():
+            credit = ShopAccount.objects.get(slug="newshop").sms_credit
+        with self.gate():
+            step = self.post(c, {"action": "send", "phone": "۰۹۱۲۱۱۱۲۲۳۳"})
+        self.assertContains(step, "کد ۵ رقمی")
+        self.assertEqual(len(self.sent), 1)
+        sms_body = self.sent[0]
+        self.assertEqual((sms_body["bodyId"], sms_body["to"]), (777, self.PHONE))
+        code = sms_body["text"]
+        self.assertRegex(code, r"^\d{5}$")
+        wrong = "00000" if code != "00000" else "11111"
+        self.assertContains(self.post(c, {"action": "verify", "code": wrong}), "کد درست نیست")
+        done = self.post(c, {"action": "verify", "code": "".join("۰۱۲۳۴۵۶۷۸۹"[int(d)] for d in code), "next": "/jobs/"})
+        self.assertRedirects(done, "/jobs/", fetch_redirect_response=False)
+        self.assertEqual(c.get("/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
+        # کد یک‌بارمصرف است
+        self.assertContains(self.post(Client(), {"action": "verify", "code": code}), "اول شماره موبایل")
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, credit)  # از اعتبار تعمیرگاه کم نشد
+        with self.tenancy.using("newshop"):
+            self.assertFalse(SmsLog.objects.exists())
+
+    def test_unknown_phone_limits_and_fallback(self):
+        c = Client()
+        with self.gate():
+            unknown = self.post(c, {"action": "send", "phone": "09350000000"})
+            self.assertContains(unknown, "اگر این شماره در این تعمیرگاه حساب داشته باشد")  # همان پاسخ همیشگی
+            self.assertEqual(self.sent, [])
+            self.post(c, {"action": "send", "phone": self.PHONE})
+            again = self.post(c, {"action": "send", "phone": self.PHONE})
+        self.assertContains(again, "یک دقیقه صبر کنید")
+        self.assertEqual(len(self.sent), 1)
+        self.assertContains(self.post(c, {"action": "send", "phone": "123"}), "شماره موبایل را درست بنویسید")
+        # بعد از ۵ کد اشتباه، کد باطل می‌شود
+        for _ in range(5):
+            self.post(c, {"action": "verify", "code": "99999" if self.sent[0]["text"] != "99999" else "88888"})
+        self.assertContains(self.post(c, {"action": "verify", "code": self.sent[0]["text"]}), "۱۵ دقیقه")  # قفل ورود این دستگاه
+        # بدون الگوی «کد تأیید»: فقط ورود با رمز
+        self.sitecfg.save_sms(dict(self.sitecfg.sms(), bodies={"ready": "222"}))
+        page = Client().get("/login/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, 'id="id_password"')
+        self.assertNotContains(page, "دریافت کد ورود")
+        self.assertRedirects(self.post(Client(), {"action": "send", "phone": self.PHONE}), "/login/?by=password",
+                             fetch_redirect_response=False)
+
+
 class WeekOneTests(Base):
     def test_quote_cannot_approve_stale_or_empty_page(self):
         visit = self.job()

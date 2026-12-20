@@ -57,6 +57,8 @@ PATTERNS = {
                        "سلام {0}\nدفعه قبل پیشنهاد کردیم «{1}» برای {2} انجام شود.\nبرای نوبت با {3} تماس بگیرید."),
     "otp": ("کد تأیید", "کد تأیید شما در پیستون {0} است."),
 }
+# پیامک‌هایی که از اعتبار تعمیرگاه کم نمی‌شوند و در سابقه کیف پول نمی‌آیند (هزینه با خود پیستون)
+FREE_KINDS = {"otp"}
 # الگوهایی که یک متغیرشان کد لینک کوتاه است (شماره همان متغیر)
 LINK_VAR = {"intake": 4, "estimate": 3, "ready": 3}
 
@@ -213,19 +215,29 @@ def send(phone, text, kind=None, args=None):
         return False, "برای این نوع پیامک کد الگو تنظیم نشده است."
     cost = parts(shown)
     slug = tenancy.current()
-    if slug is not None and not _charge(slug, cost):
+    paid = slug is not None and kind not in FREE_KINDS  # کد ورود را پیستون می‌دهد، نه اعتبار تعمیرگاه
+    if paid and not _charge(slug, cost):
         _log(phone, kind, cost, False, NO_CREDIT)
         return False, NO_CREDIT
     if body:
         ok, error = _fara_send(cfg, "BaseServiceNumber", {"text": ";".join(values), "to": phone, "bodyId": int(body)})
     else:
         ok, error = _fara_send(cfg, "SendSMS", {"to": phone, "from": cfg["sender"], "text": text, "isFlash": False})
-    if not ok and slug is not None:
+    if not ok and paid:
         _refund(slug, cost)
     if not ok:
         logger.warning("SMS failed (%s): %s", kind or "text", error)
-    _log(phone, kind, cost, ok, error)
+    if kind not in FREE_KINDS:
+        _log(phone, kind, cost, ok, error)
     return ok, error
+
+
+def otp_ready():
+    """ورود با کد پیامکی ممکن است؟ فقط با پنل پیامک پیستون و الگوی «کد تأیید» (خط خدماتی)."""
+    if mode() != "panel":
+        return False
+    cfg = _panel()
+    return bool(cfg and cfg["bodies"].get("otp"))
 
 
 def _log(phone, kind, cost, ok, error):

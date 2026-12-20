@@ -26,6 +26,45 @@
         <a class="btn primary lg block" href="{% url 'crm:demo_try' %}">{% icon "zap" %}ورود سریع به دمو، بدون رمز</a>
         <p class="muted small" style="text-align:center;margin:.4rem 0 1rem">نسخه نمایشی است و هر شب از نو ساخته می‌شود.</p>
         {% endif %}
+        {% if otp_ready %}
+        <nav class="segmented login-tabs" aria-label="روش ورود">
+          <a href="?by=code{% if next %}&amp;next={{ next|urlencode }}{% endif %}" {% if not use_password %}class="on" aria-current="page"{% endif %}>{% icon "message" "sm" %}کد پیامکی</a>
+          <a href="?by=password{% if next %}&amp;next={{ next|urlencode }}{% endif %}" {% if use_password %}class="on" aria-current="page"{% endif %}>{% icon "lock" "sm" %}رمز عبور</a>
+        </nav>
+        {% endif %}
+        {% if otp_ready and not use_password %}
+          {% if locked %}<ul class="messages"><li class="error">{% icon "alert" %}چند بار کد یا رمز اشتباه زده شد. ۱۵ دقیقه دیگر دوباره امتحان کنید.</li></ul>{% endif %}
+          {% if otp_error %}<ul class="messages"><li class="error">{% icon "alert" %}{{ otp_error }}</li></ul>{% endif %}
+          {% if otp_info %}<p class="note">{{ otp_info }}</p>{% endif %}
+          {% if otp_step == "code" %}
+          <form method="post" action="{% url 'crm:login_code' %}" class="form-grid">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="verify"><input type="hidden" name="next" value="{{ next }}">
+            <div class="field">
+              <label for="otp-code">کد ۵ رقمی که به <bdi dir="ltr">{{ otp_phone|fa }}</bdi> پیامک شد</label>
+              <input type="text" name="code" id="otp-code" class="otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required autofocus dir="ltr">
+            </div>
+            <button class="btn primary lg block" type="submit">{% icon "check" %}ورود</button>
+          </form>
+          <form method="post" action="{% url 'crm:login_code' %}" class="otp-again">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="send"><input type="hidden" name="phone" value="{{ otp_phone }}"><input type="hidden" name="next" value="{{ next }}">
+            <button class="btn ghost sm" type="submit">ارسال دوباره کد</button>
+            <a class="btn ghost sm" href="?by=code{% if next %}&amp;next={{ next|urlencode }}{% endif %}">تغییر شماره</a>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'crm:login_code' %}" class="form-grid">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="send"><input type="hidden" name="next" value="{{ next }}">
+            <div class="field">
+              <label for="otp-phone">شماره موبایل</label>
+              <input type="tel" name="phone" id="otp-phone" value="{{ otp_phone }}" inputmode="tel" autocomplete="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" required autofocus dir="ltr">
+              <div class="help">کد ورود پیامک می‌شود؛ رمز لازم نیست. برای حساب‌هایی است که نام کاربری‌شان شماره موبایل است (مثل صاحب تعمیرگاه). بقیه از «رمز عبور» وارد شوند.</div>
+            </div>
+            <button class="btn primary lg block" type="submit">{% icon "send" %}دریافت کد ورود</button>
+          </form>
+          {% endif %}
+        {% else %}
         <form method="post" class="form-grid">
           {% csrf_token %}
           <div class="field">
@@ -41,6 +80,7 @@
           <input type="hidden" name="next" value="{{ next }}">
           <button class="btn primary lg block" type="submit">ورود</button>
         </form>
+        {% endif %}
       </div>
     </div>
     <div class="login-art">
@@ -60,12 +100,14 @@
   <script>
     const button = document.getElementById("show-password");
     const password = document.getElementById("id_password");
+    if (button && password) {
     button.hidden = false;
     button.addEventListener("click", () => {
       const show = password.type === "password";
       password.type = show ? "text" : "password";
       button.textContent = show ? "پنهان کردن رمز" : "نمایش رمز";
     });
+    }
   </script>
 </body>
 </html>
