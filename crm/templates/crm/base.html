@@ -35,9 +35,9 @@
     <div class="nav-group">
       <div class="title">کار روزانه</div>
       <a class="nav-item {% if nav == 'home' %}active{% endif %}" href="{% url 'crm:dashboard' %}">{% icon "home" %}داشبورد</a>
-      <a class="nav-item {% if nav == 'jobs' %}active{% endif %}" href="{% url 'crm:jobs_board' %}">{% icon "wrench" %}کارهای تعمیرگاه</a>
+      <a class="nav-item {% if nav == 'jobs' %}active{% endif %}" data-tour="nav-jobs" href="{% url 'crm:jobs_board' %}">{% icon "wrench" %}کارهای تعمیرگاه</a>
       <a class="nav-item {% if nav == 'appts' %}active{% endif %}" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>
-      <a class="nav-item {% if nav == 'customers' %}active{% endif %}" href="{% url 'crm:customer_list' %}">{% icon "users" %}مشتریان</a>
+      <a class="nav-item {% if nav == 'customers' %}active{% endif %}" data-tour="nav-customers" href="{% url 'crm:customer_list' %}">{% icon "users" %}مشتریان</a>
       <a class="nav-item {% if nav == 'due' %}active{% endif %}" href="{% url 'crm:due_list' %}">{% icon "bell" %}یادآوری و پیگیری{% if badges.pending or badges.recos %}<span class="badge">{{ badges.pending|add:badges.recos|fa }}</span>{% endif %}</a>
     </div>
     <div class="nav-group">
@@ -50,7 +50,7 @@
     {% if user.is_staff %}
     <div class="nav-group">
       <div class="title">حساب و کتاب</div>
-      <a class="nav-item {% if nav == 'money' %}active{% endif %}" href="{% url 'crm:money' %}">{% icon "wallet" %}صندوق و بانک</a>
+      <a class="nav-item {% if nav == 'money' %}active{% endif %}" data-tour="nav-money" href="{% url 'crm:money' %}">{% icon "wallet" %}صندوق و بانک</a>
       <a class="nav-item {% if nav == 'expenses' %}active{% endif %}" href="{% url 'crm:expenses' %}">{% icon "receipt" %}هزینه‌ها</a>
       <a class="nav-item {% if nav == 'debtors' %}active{% endif %}" href="{% url 'crm:debtors' %}">{% icon "card" %}بدهکاران</a>
       <a class="nav-item {% if nav == 'techs' %}active{% endif %}" href="{% url 'crm:technicians' %}">{% icon "user" %}حساب تعمیرکاران</a>
@@ -60,6 +60,7 @@
     <div class="nav-group">
       <a class="nav-item {% if nav == 'wallet' %}active{% endif %}" href="{% url 'crm:sms_wallet' %}">{% icon "message" %}کیف پول پیامک</a>
       <a class="nav-item {% if nav == 'settings' %}active{% endif %}" href="{% url 'crm:settings' %}">{% icon "sliders" %}تنظیمات</a>
+      <a class="nav-item" data-tour="nav-help" href="{% url 'crm:dashboard' %}?tour=1">{% icon "help" %}راهنمای برنامه</a>
     </div>
     {% endif %}
     <div class="shop-box">
@@ -76,7 +77,7 @@
         <span class="names"><strong>{{ shop.name }}</strong><small>{{ brand.name }}</small></span>
       </a>
       <div class="actions">
-        <button class="icon-btn" type="button" onclick="var s=document.getElementById('msearch');s.hidden=!s.hidden;if(!s.hidden)s.querySelector('input').focus()" aria-label="جستجو">{% icon "search" %}</button>
+        <button class="icon-btn" type="button" data-tour="search" onclick="var s=document.getElementById('msearch');s.hidden=!s.hidden;if(!s.hidden)s.querySelector('input').focus()" aria-label="جستجو">{% icon "search" %}</button>
         {% if sms_pill %}<a class="sms-pill tone-{{ sms_pill.tone }}" href="{% url 'crm:sms_wallet' %}" aria-label="اعتبار پیامک: {{ sms_pill.credit|fa }}" title="کیف پول پیامک">{% icon "message" "sm" %}<b>{{ sms_pill.credit|fa }}</b></a>{% endif %}
         <button class="icon-btn" type="button" data-theme-toggle aria-label="حالت شب / روز">{% icon "moon" "theme-moon" %}{% icon "sun" "theme-sun" %}</button>
         <a class="icon-btn" href="{% url 'crm:due_list' %}" aria-label="یادآوری‌ها">{% icon "bell" %}{% if badges.pending or badges.recos %}<span class="dot"></span>{% endif %}</a>
@@ -87,7 +88,7 @@
     </form>
 
     <header class="header">
-      <form class="searchbar" action="{% url 'crm:search' %}" method="get">
+      <form class="searchbar" data-tour="search" action="{% url 'crm:search' %}" method="get">
         {% icon "search" %}<input type="search" name="q" value="{{ q|default:'' }}" placeholder="جستجو: نام، موبایل، پلاک، شماره کار، قطعه…" aria-label="جستجو">
       </form>
       <div class="actions">
@@ -124,13 +125,14 @@
 
 <nav class="bottom-nav">
   <a href="{% url 'crm:dashboard' %}" class="{% if nav == 'home' %}active{% endif %}">{% icon "home" %}خانه</a>
-  <a href="{% url 'crm:jobs_board' %}" class="{% if nav == 'jobs' %}active{% endif %}">{% icon "wrench" %}کارها</a>
+  <a href="{% url 'crm:jobs_board' %}" data-tour="nav-jobs" class="{% if nav == 'jobs' %}active{% endif %}">{% icon "wrench" %}کارها</a>
   <a href="{% url 'crm:job_new' %}" class="primary"><span class="bubble">{% icon "plus" %}</span>پذیرش</a>
-  {% if user.is_staff %}<a href="{% url 'crm:money' %}" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
-  {% else %}<a href="{% url 'crm:customer_list' %}" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>{% endif %}
-  <a href="{% url 'crm:more' %}" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if badges.low or badges.pending %}<span class="badge">{{ badges.low|add:badges.pending|fa }}</span>{% endif %}</a>
+  {% if user.is_staff %}<a href="{% url 'crm:money' %}" data-tour="nav-money" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
+  {% else %}<a href="{% url 'crm:customer_list' %}" data-tour="nav-customers" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>{% endif %}
+  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if badges.low or badges.pending %}<span class="badge">{{ badges.low|add:badges.pending|fa }}</span>{% endif %}</a>
 </nav>
 {% block scripts %}{% endblock %}
+{% if tour %}{{ tour|json_script:"tour-steps" }}<script src="{% static 'crm/tour.js' %}" defer></script>{% endif %}
 <script>
 /* عکس قبل از ارسال در خود گوشی کوچک می‌شود (حداکثر ۱۶۰۰ پیکسل، JPG) تا سریع آپلود شود و جای کمی بگیرد */
 window.shrinkImage = function (file) {

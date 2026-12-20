@@ -657,6 +657,95 @@ def ratings_list(request):
     })
 
 
+ACTIVATION_STAGES = (
+    ("signup", "ثبت‌نام کرد"),
+    ("entered", "وارد برنامه شد"),
+    ("customer", "اولین مشتری را ثبت کرد"),
+    ("job", "اولین کارت کار را ثبت کرد"),
+    ("five", "۵ کار یا بیشتر"),
+    ("active", "در ۷ روز اخیر کار ثبت کرد"),
+)
+ACTIVATION_FILTERS = {"stuck": "بدون کار", "quiet": "کار داشته، ساکت شده", "all": "همه"}
+FOLLOWUP_TEXT = "سلام، از پیستون پیام می‌دهم. ثبت‌نام تعمیرگاه‌تان را دیدیم؛ برای اولین پذیرش موتور کمکی لازم دارید؟"
+
+
+def _activation_row(acc, week_ago):
+    """قدم‌هایی که یک تعمیرگاه رفته، فقط از دیتابیس خودش؛ خرابی یکی، صفحه را از کار نمی‌اندازد."""
+    from django.db.models import Count
+
+    row = {"acc": acc, "entered": False, "logins": 0, "customers": 0, "jobs": 0, "last_job": None,
+           "active": False, "error": ""}
+    try:
+        with tenancy.using(acc.slug):
+            row["entered"] = User.objects.filter(last_login__isnull=False).exists()
+            row["logins"] = ActivityLog.objects.filter(area=activity.LOGIN).count()
+            row["customers"] = Customer.objects.count()
+            jobs = Visit.objects.aggregate(n=Count("id"), last=Max("date"))
+            row["jobs"], row["last_job"] = jobs["n"], jobs["last"]
+            row["active"] = bool(row["last_job"] and row["last_job"] >= week_ago)
+    except Exception as exc:  # noqa: BLE001
+        row["error"] = str(exc)[:120]
+    jobs = row["jobs"]
+    row["reached"] = {
+        "signup": True, "entered": row["entered"] or jobs > 0, "customer": row["customers"] > 0 or jobs > 0,
+        "job": jobs > 0, "five": jobs >= 5, "active": row["active"],
+    }
+    if row["error"]:
+        row["stage"], row["tone"] = "خطا در خواندن", "rose"
+    elif not row["reached"]["entered"]:
+        row["stage"], row["tone"] = "لینک را باز نکرده", "rose"
+    elif not row["reached"]["customer"]:
+        row["stage"], row["tone"] = "وارد شد، چیزی ثبت نکرد", "amber"
+    elif not jobs:
+        row["stage"], row["tone"] = "مشتری ثبت کرد، کار نه", "amber"
+    elif not row["active"]:
+        row["stage"], row["tone"] = "ساکت شده", "slate"
+    elif jobs < 5:
+        row["stage"], row["tone"] = "شروع کرده", "blue"
+    else:
+        row["stage"], row["tone"] = "فعال", "green"
+    phone = acc.phone or ""
+    if len(phone) == 11 and phone.startswith("09"):
+        row["tel"] = phone
+        row["wa"] = f"https://wa.me/98{phone[1:]}?text={quote(FOLLOWUP_TEXT)}"
+    return row
+
+
+@panel_required
+@never_cache
+def activation(request):
+    """چند نفر از ثبت‌نامی‌ها واقعاً کار کرده‌اند و چه کسانی وسط راه مانده‌اند (برای تماس)."""
+    from collections import Counter
+
+    week_ago = timezone.localdate() - datetime.timedelta(days=7)
+    accounts = [a for a in ShopAccount.objects.order_by("-created_at")
+                if a.slug != tenancy.DEMO and tenancy.exists(a.slug)]
+    rows = [_activation_row(a, week_ago) for a in accounts]
+    phones = Counter(r["acc"].phone for r in rows if r["acc"].phone)
+    now = timezone.now()
+    for r in rows:
+        r["dup"] = phones.get(r["acc"].phone, 0) > 1
+        r["days"] = max(0, (now - r["acc"].created_at).days)
+    total = len(rows)
+    funnel = []
+    for code, label in ACTIVATION_STAGES:
+        n = sum(1 for r in rows if r["reached"][code])
+        funnel.append({"code": code, "label": label, "count": n, "pct": round(100 * n / total) if total else 0})
+    picks = {
+        "stuck": lambda r: not r["jobs"],
+        "quiet": lambda r: r["jobs"] and not r["active"],
+        "all": lambda r: True,
+    }
+    current = request.GET.get("f") if request.GET.get("f") in ACTIVATION_FILTERS else "stuck"
+    return _render(request, "panel/activation.html", {
+        "funnel": funnel, "total": total, "rows": [r for r in rows if picks[current](r)],
+        "filters": [{"code": c, "label": lbl, "on": c == current, "count": sum(1 for r in rows if picks[c](r))}
+                    for c, lbl in ACTIVATION_FILTERS.items()],
+        "dups": sum(1 for p, n in phones.items() if n > 1),
+        "nav": "activation",
+    })
+
+
 @panel_required
 @never_cache
 def gateway_settings(request):

@@ -18,6 +18,7 @@
   <nav class="panel-nav">
     <a href="/panel/" class="{% if nav == 'shops' %}on{% endif %}">تعمیرگاه‌ها</a>
     <a href="/panel/shops/new/" class="{% if nav == 'new' %}on{% endif %}">تعمیرگاه تازه</a>
+    <a href="/panel/activation/" class="{% if nav == 'activation' %}on{% endif %}">فعال‌شدن</a>
     <a href="/panel/renewals/" class="{% if nav == 'renewals' %}on{% endif %}">تمدیدها{% if pending_count %} <span class="nav-badge">{{ pending_count|fa }}</span>{% endif %}</a>
     <a href="/panel/plans/" class="{% if nav == 'plans' %}on{% endif %}">پلن‌ها</a>
     <a href="/panel/sms/" class="{% if nav == 'sms' %}on{% endif %}">پیامک</a>

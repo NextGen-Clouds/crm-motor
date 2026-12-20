@@ -1,0 +1,45 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}فعال‌شدن تعمیرگاه‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "trending" %}از ثبت‌نام تا کار واقعی</h1>
+  <span class="pill c-brand">{{ total|fa }} تعمیرگاه</span>
+</div>
+<p class="muted">هر ردیف یعنی چند نفر از ثبت‌نامی‌ها تا آن قدم آمده‌اند. کسانی که وسط راه مانده‌اند پایین صفحه هستند؛
+  یک تماس یا پیام کوتاه معمولاً بیشترین اثر را دارد.{% if dups %} {{ dups|fa }} شماره بیش از یک بار ثبت‌نام کرده‌اند.{% endif %}</p>
+
+<div class="card">
+  <div class="card-head"><h3>قیف فعال‌شدن</h3></div>
+  <div class="funnel">
+    {% for f in funnel %}
+    <div class="funnel-row">
+      <span class="lbl">{{ f.label }}</span>
+      <span class="funnel-bar"><i style="width:{% if f.count %}{{ f.pct|default:1 }}{% else %}0{% endif %}%"></i></span>
+      <b>{{ f.count|fa }}</b><span class="muted small">{{ f.pct|fa }}٪</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head" style="flex-wrap:wrap;gap:.6rem"><h3>{% icon "phone" %}برای پیگیری</h3>
+    <nav class="seg-links">{% for f in filters %}<a href="?f={{ f.code }}" class="{% if f.on %}on{% endif %}">{{ f.label }} <b>{{ f.count|fa }}</b></a>{% endfor %}</nav>
+  </div>
+  {% if rows %}
+  <div class="table-wrap"><table class="data act-table">
+    <thead><tr><th>تعمیرگاه</th><th>صاحب</th><th>کجای راه</th><th>کار / مشتری / ورود</th><th>تماس</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr>
+        <td><a href="/panel/shops/{{ r.acc.slug }}/">{{ r.acc.shop_name }}</a>
+          <div class="muted small">{{ r.acc.city|default:"" }}{% if r.acc.city %} · {% endif %}{{ r.acc.created_at|jdate }} ({% if r.days %}{{ r.days|fa }} روز پیش{% else %}امروز{% endif %})</div></td>
+        <td>{{ r.acc.owner_name|default:"—" }}<div class="muted small" dir="ltr" style="text-align:right">{{ r.acc.phone|fa }}</div>
+          {% if r.dup %}<span class="pill c-slate">ثبت‌نام تکراری</span>{% endif %}</td>
+        <td><span class="pill c-{{ r.tone }}">{{ r.stage }}</span>{% if r.last_job %}<div class="muted small">آخرین کار {{ r.last_job|jdate }}</div>{% endif %}</td>
+        <td class="small">{{ r.jobs|fa }} کار · {{ r.customers|fa }} مشتری · {{ r.logins|fa }} ورود</td>
+        <td class="nowrap">{% if r.tel %}<a class="btn sm" href="tel:{{ r.tel }}">{% icon "phone" "sm" %}تماس</a>
+          <a class="btn sm" href="{{ r.wa }}" target="_blank" rel="noopener">واتساپ</a>{% else %}<span class="muted small">—</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">کسی در این دسته نیست.</p>{% endif %}
+</div>
+{% endblock %}

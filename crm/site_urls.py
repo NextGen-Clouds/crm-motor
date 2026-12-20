@@ -35,6 +35,7 @@ urlpatterns = [
     path("panel/sms/", views_panel.sms_settings, name="panel_sms"),
     path("panel/payment/", views_panel.gateway_settings, name="panel_payment"),
     path("panel/ratings/", views_panel.ratings_list, name="panel_ratings"),
+    path("panel/activation/", views_panel.activation, name="panel_activation"),
     path("panel/shops/<str:key>/sms/", views_panel.shop_sms, name="panel_shop_sms"),
     # لینک کوتاه پیامک (۸ حرف)؛ لینک‌های قدیمی /j/<۳۲ حرف>/ مثل قبل به تعمیرگاه اصلی می‌روند
     re_path(r"^j/(?P<code>[A-Za-z0-9]{6,12})/?$", views_site.short_link, name="site_short_link"),

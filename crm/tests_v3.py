@@ -596,6 +596,7 @@ class SettingsSectionTests(Base):
         checklist = services.setup_checklist()
         self.assertEqual(checklist["total"], 7)
         self.assertFalse(checklist["complete"])
+        self.job()  # تا اولین کار ثبت نشده، داشبورد به‌جای راه‌اندازی، اولین پذیرش را نشان می‌دهد
         self.assertContains(self.client.get(reverse("crm:dashboard")), "راه‌اندازی برنامه")
 
 
@@ -1820,7 +1821,7 @@ class ShopLoginHelpTests(PlatformBase):
         host = "newshop.pistonlabs.ir"
         key = welcome_key("newshop", path.split("/")[2])
         ticket = cache.get(key)
-        self.assertRedirects(Client().get(path, HTTP_HOST=host), "/settings/", fetch_redirect_response=False)
+        self.assertRedirects(Client().get(path, HTTP_HOST=host), "/?tour=1", fetch_redirect_response=False)
         cache.set(key, ticket, 60)
         self.assertRedirects(Client().get(path, HTTP_HOST=host), "/login/", fetch_redirect_response=False)
 
@@ -2063,7 +2064,7 @@ class SignupSubscriptionTests(PlatformBase):
         # لینک یک‌بارمصرف ورود
         path = welcome.split("pistonlabs.ir", 1)[1]
         shop = Client()
-        self.assertRedirects(shop.get(path, HTTP_HOST="newshop.pistonlabs.ir"), "/settings/", fetch_redirect_response=False)
+        self.assertRedirects(shop.get(path, HTTP_HOST="newshop.pistonlabs.ir"), "/?tour=1", fetch_redirect_response=False)
         self.assertEqual(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
         again = Client().get(path, HTTP_HOST="newshop.pistonlabs.ir")
         self.assertRedirects(again, "/login/", fetch_redirect_response=False)
@@ -3055,6 +3056,79 @@ class OtpLoginTests(PlatformBase):
                              fetch_redirect_response=False)
 
 
+class FirstRunTourTests(Base):
+    """تعمیرگاه تازه: شروع با اولین پذیرش و تور آموزشی داخل برنامه."""
+
+    def tour(self, resp):
+        import json
+        import re
+
+        m = re.search(r'<script id="tour-steps" type="application/json">(.*?)</script>', resp.content.decode(), re.S)
+        return json.loads(m.group(1)) if m else None
+
+    def test_new_shop_dashboard_starts_with_first_intake_and_tour(self):
+        dash = self.client.get("/")
+        self.assertContains(dash, "اولین موتور را پذیرش کنید")
+        self.assertContains(dash, "/jobs/new/?tour=1")
+        self.assertNotContains(dash, "راه‌اندازی برنامه:")  # تنظیمات بعداً؛ اول کار اصلی
+        self.assertContains(dash, "crm/tour.js")
+        tour = self.tour(dash)
+        self.assertTrue(tour["auto"])
+        self.assertFalse(tour["force"])
+        titles = [s["title"] for s in tour["steps"]]
+        self.assertIn("پذیرش موتور", titles)
+        self.assertIn("صندوق و بانک", titles)  # صاحب تعمیرگاه
+        self.assertEqual(tour["steps"][-1]["cta"]["href"], "/jobs/new/?tour=1")
+        # هر هدف تور واقعاً روی صفحه هست (منوی کنار یا نوار پایین)
+        page = dash.content.decode()
+        for marker in ('class="qa main"', 'data-tour="nav-jobs"', 'data-tour="nav-money"', 'data-tour="search"',
+                       'data-tour="nav-more"', 'data-tour="nav-help"'):
+            self.assertIn(marker, page)
+
+    def test_tour_steps_cannot_break_out_of_the_json_block(self):
+        page = self.client.get("/").content.decode()
+        block = page.split('<script id="tour-steps" type="application/json">', 1)[1].split("</script>", 1)[0]
+        self.assertNotIn("<", block)
+
+    def test_tour_hides_once_shop_has_work_but_can_be_replayed(self):
+        self.job()
+        dash = self.client.get("/")
+        self.assertNotContains(dash, "اولین موتور را پذیرش کنید")
+        self.assertIsNone(self.tour(dash))
+        self.assertNotContains(dash, "crm/tour.js")
+        again = self.tour(self.client.get("/?tour=1"))
+        self.assertTrue(again["force"])
+        self.assertFalse(again["auto"])
+        self.assertContains(self.client.get("/more/"), "/?tour=1")  # «راهنمای برنامه» در منو
+
+    def test_worker_tour_skips_money(self):
+        User.objects.create_user("worker", password="pass-12345")
+        self.client.force_login(User.objects.get(username="worker"))
+        titles = [s["title"] for s in self.tour(self.client.get("/"))["steps"]]
+        self.assertNotIn("صندوق و بانک", titles)
+        self.assertIn("مشتریان", titles)
+
+    def test_intake_form_is_short_with_optional_details_folded(self):
+        page = self.client.get("/jobs/new/?tour=1")
+        html = page.content.decode()
+        for marker in ('data-tour="customer"', 'data-tour="bike"', 'data-tour="complaint"', 'data-tour="more"',
+                       'data-tour="submit"'):
+            self.assertIn(marker, html)
+        # خدمات، چک‌لیست، موعد و بیعانه زیر «جزئیات بیشتر» و بسته
+        more = html.split('<details class="more-fields"', 1)[1]
+        self.assertNotIn("open", more.split(">", 1)[0])
+        self.assertIn('name="deposit"', more)
+        self.assertIn('name="services"', more)
+        self.assertEqual([s["title"] for s in self.tour(page)["steps"]][0], "۱. مشتری")
+        # خطای فیلد اختیاری، بخش را باز نشان می‌دهد
+        resp = self.client.post("/jobs/new/", {"phone": "09121234567", "bike_brand": "هوندا", "bike_model": "۱۲۵",
+                                                "complaint": "صدا", "deposit": "abc", "submission_id": "x" * 32})
+        head = resp.content.decode().split('<details class="more-fields"', 1)[1].split(">", 1)[0]
+        self.assertIn("open", head)
+        # سرویس سریع همان فرم کامل قبلی است
+        self.assertNotContains(self.client.get(reverse("crm:visit_new")), 'class="more-fields"')
+
+
 class WeekOneTests(Base):
     def test_quote_cannot_approve_stale_or_empty_page(self):
         visit = self.job()
@@ -3401,6 +3475,43 @@ class ControlGroupMigrationTests(TestCase):
         migration = importlib.import_module("crm.migrations.0016_control_group_off")
         migration.turn_off(global_apps, type("E", (), {"connection": connection})())
         self.assertFalse(ShopSettings.load().experiment_enabled)
+
+
+class ActivationFunnelTests(PlatformBase):
+    def panel(self):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        return c
+
+    def test_funnel_counts_and_stuck_list(self):
+        from .models import ShopAccount
+
+        self.signup()
+        self.signup(slug="other", phone="09125556677", owner_name="سعید")
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.count(), 2)
+        # newshop وارد شد و یک کار ثبت کرد؛ other هنوز لینکش را باز نکرده
+        shop = self.shop_client()
+        with self.tenancy.using("newshop"):
+            c = Customer.objects.create(phone="09124443322", first_name="مینا")
+            Visit.objects.create(motorcycle=Motorcycle.objects.create(customer=c, model="کلیک"), date=timezone.localdate())
+        self.assertEqual(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
+        self.assertEqual(Client().get("/panel/activation/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+        panel = self.panel()
+        page = panel.get("/panel/activation/", HTTP_HOST="pistonlabs.ir")
+        funnel = {f["code"]: f["count"] for f in page.context["funnel"]}
+        self.assertEqual(funnel, {"signup": 2, "entered": 1, "customer": 1, "job": 1, "five": 0, "active": 1})
+        stuck = [r["acc"].slug for r in page.context["rows"]]
+        self.assertEqual(stuck, ["other"])
+        self.assertContains(page, "لینک را باز نکرده")
+        self.assertContains(page, "https://wa.me/989125556677?text=")
+        self.assertContains(page, 'href="tel:09125556677"')
+        everyone = panel.get("/panel/activation/?f=all", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual({r["acc"].slug for r in everyone.context["rows"]}, {"newshop", "other"})
+        self.assertContains(panel.get("/panel/", HTTP_HOST="pistonlabs.ir"), "/panel/activation/")
+        # دیتابیس یک تعمیرگاه به دیگری نشت نمی‌کند
+        with self.tenancy.using("other"):
+            self.assertFalse(Visit.objects.exists())
 
 
 class SignupDuplicatesTests(PlatformBase):

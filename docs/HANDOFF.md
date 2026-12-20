@@ -405,6 +405,23 @@ tech company. Zero starting capital, very small team.
     changes never change a paid top-up. Card-to-card stays only for subscriptions; old pending SMS requests can
     still be approved in the panel. The base rate is not known here: the owner must enter it in the panel.
 
+34. **Activation: first intake, guided tour, short intake form, panel funnel (Dec 2026).** ~90 signups but few job
+    cards, so the first minutes were reworked:
+    - The welcome link now lands on the dashboard (`/?tour=1`), not settings. While the shop has no `Visit`, the
+      dashboard shows a «اولین موتور را پذیرش کنید» card (instead of the setup banner) linking to `/jobs/new/?tour=1`.
+    - Guided tour: `crm/tour.py` builds the steps (dashboard and job intake; owner vs worker), passed as `tour` in the
+      view context; `crm/base.html` adds it with `json_script` + `crm/static/crm/tour.js`. The script dims the page
+      (huge box-shadow «hole»), highlights the first *visible* match of each step's selectors (`data-tour="…"` on the
+      sidebar, bottom nav, search, intake cards), shows a card with قبلی/بعدی/رد شدن and «۲ از ۱۰», Esc and arrow
+      keys, bottom-sheet on phones. Missing targets are skipped. It auto-starts only while the shop has no jobs and
+      once per browser (localStorage `piston-tour:<page>-v1`); `?tour=1` replays it («راهنمای برنامه» in the sidebar
+      and the «منو» page). Bump `tour.VERSION` to show a changed tour again.
+    - Intake (`/jobs/new/`, not quick service): only customer, bike and complaint are open; services, technician,
+      checklist, dates, estimate and deposit sit in a closed `<details class="more-fields">` (opened on their errors).
+    - Panel `/panel/activation/` («فعال‌شدن»): funnel signup → entered (any `last_login`) → first customer → first
+      job → 5 jobs → a job in the last 7 days, read from each shop's own DB; list of stuck/quiet/all shops with tel
+      and WhatsApp (`wa.me/98…` with a ready message) links and duplicate-phone marks.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

@@ -10,6 +10,7 @@
     <a class="c-teal" href="{% url 'crm:appointments' %}"><span class="bubble">{% icon "calendar" %}</span><span class="strong">نوبت‌ها</span><span class="muted">تقویم و نوبت‌دهی</span>{% if appts_today %}<span class="badge">{{ appts_today|fa }}</span>{% endif %}</a>
     <a class="c-violet" href="{% url 'crm:customer_list' %}"><span class="bubble">{% icon "users" %}</span><span class="strong">مشتریان</span><span class="muted">جستجو و سابقه</span></a>
     <a class="c-amber" href="{% url 'crm:due_list' %}"><span class="bubble">{% icon "bell" %}</span><span class="strong">یادآوری و پیگیری</span><span class="muted">سرویس دوره‌ای و کار پیشنهادی</span>{% if pending or recos_due %}<span class="badge">{{ pending|add:recos_due|fa }}</span>{% endif %}</a>
+    <a class="c-green" href="{% url 'crm:dashboard' %}?tour=1"><span class="bubble">{% icon "help" %}</span><span class="strong">راهنمای برنامه</span><span class="muted">تور قدم‌به‌قدم برنامه</span></a>
   </div>
 </div>
 <div class="menu-section">

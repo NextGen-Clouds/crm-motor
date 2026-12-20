@@ -9,7 +9,20 @@
   </div>
 </div>
 
-{% if user.is_staff and not setup.complete %}
+{% if first_job %}
+<div class="card start-card">
+  <span class="bubble">{% icon "bike" %}</span>
+  <div class="grow">
+    <h2>اولین موتور را پذیرش کنید</h2>
+    <p>کمتر از یک دقیقه؛ فقط سه چیز لازم است:</p>
+    <ol class="start-steps"><li>موبایل مشتری</li><li>برند و مدل موتور</li><li>مشکل موتور</li></ol>
+  </div>
+  <div class="start-actions">
+    <a class="btn primary" href="{% url 'crm:job_new' %}?tour=1">{% icon "plus" "sm" %}پذیرش اولین موتور</a>
+    <a class="btn secondary" href="{% url 'crm:dashboard' %}?tour=1">{% icon "help" "sm" %}راهنمای برنامه</a>
+  </div>
+</div>
+{% elif user.is_staff and not setup.complete %}
 <a class="card accent setup-banner" href="{% url 'crm:settings' %}">
   <span class="h-ico">{% icon "check-circle" %}</span>
   <span class="grow"><span class="strong">راه‌اندازی برنامه: {{ setup.done|fa }} از {{ setup.total|fa }} انجام شده</span>

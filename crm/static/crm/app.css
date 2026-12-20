@@ -973,3 +973,82 @@ html.dark .theme-moon { display: none; }
 #topup-result.ok { color: var(--green); font-weight: 700; }
 #topup-result.bad { color: var(--rose); }
 @media (min-width: 560px) { .chip-row { grid-template-columns: repeat(4, 1fr); } }
+
+/* پذیرش: فیلدهای اختیاری زیر «جزئیات بیشتر» */
+.more-fields { grid-column: 1 / -1; }
+.more-fields > summary { list-style: none; display: flex; align-items: center; gap: .7rem; cursor: pointer; padding: .9rem 1rem;
+  border: 1.5px dashed var(--line-2); border-radius: var(--radius); background: var(--card); color: var(--ink); }
+.more-fields > summary::-webkit-details-marker { display: none; }
+.more-fields > summary span { flex: 1; display: flex; flex-direction: column; line-height: 1.5; }
+.more-fields > summary small { color: var(--muted); font-size: .8rem; }
+.more-fields > summary > .i:first-child { color: var(--brand); }
+.more-fields > summary > .i:last-child { transition: transform .2s; }
+.more-fields[open] > summary { border-style: solid; margin-bottom: 1rem; }
+.more-fields[open] > summary > .i:last-child { transform: rotate(-90deg); }
+
+/* تور آموزشی: یک بخش روشن، بقیه کم‌رنگ */
+.tour { position: fixed; inset: 0; z-index: 1000; animation: tour-in .2s ease-out; }
+.tour.out { opacity: 0; transition: opacity .2s; }
+.tour-shade { position: absolute; inset: 0; }
+.tour-hole { position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--brand), 0 0 0 9999px rgba(15, 23, 42, .66);
+  transition: top .3s ease, left .3s ease, width .3s ease, height .3s ease, box-shadow .3s; }
+.tour-hole.center { box-shadow: 0 0 0 0 transparent, 0 0 0 9999px rgba(15, 23, 42, .66); }
+.tour-hole:not(.center)::after { content: ""; position: absolute; inset: -3px; border-radius: inherit;
+  box-shadow: 0 0 0 0 rgba(249, 115, 22, .55); animation: tour-pulse 1.8s ease-out infinite; }
+.tour-tip { position: fixed; width: min(360px, calc(100vw - 24px)); background: var(--card); color: var(--ink);
+  border-radius: 18px; padding: 1rem 1.1rem .95rem; box-shadow: 0 18px 50px rgba(2, 6, 23, .35);
+  opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+.tour-tip.in { opacity: 1; transform: none; }
+.tour-tip.sheet { width: calc(100vw - 24px); max-width: 460px; }
+.tour-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.tour-count { font-size: .8rem; font-weight: 700; color: var(--brand-700); background: var(--brand-50);
+  border-radius: 999px; padding: .15rem .6rem; }
+.tour-skip { background: none; border: 0; color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; padding: .3rem .2rem; }
+.tour-skip:hover { color: var(--ink); }
+.tour-bar { height: 4px; background: var(--soft); border-radius: 99px; margin: .6rem 0 .75rem; overflow: hidden; }
+.tour-bar span { display: block; height: 100%; background: var(--brand); border-radius: inherit; transition: width .3s; }
+.tour-tip h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
+.tour-tip p { margin: 0; color: var(--ink-2); line-height: 1.9; font-size: .93rem; }
+.tour-actions { display: flex; align-items: center; gap: .5rem; margin-top: .95rem; }
+.tour-actions .grow { flex: 1; }
+.tour-actions [hidden] { display: none; }
+@keyframes tour-in { from { opacity: 0; } }
+@keyframes tour-pulse { 0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, .55); } 100% { box-shadow: 0 0 0 14px rgba(249, 115, 22, 0); } }
+@media (prefers-reduced-motion: reduce) { .tour-hole, .tour-tip, .tour-bar span { transition: none; } .tour-hole::after { animation: none; } }
+@media screen { html.dark .tour-count { background: rgba(249, 115, 22, .16); color: #fdba74; } }
+
+/* داشبورد تعمیرگاه تازه: شروع با اولین پذیرش */
+.start-card { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.2rem;
+  border: 1.5px solid var(--brand-200); background: linear-gradient(135deg, var(--brand-50), var(--card) 70%); }
+.start-card > .bubble { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; flex: none;
+  background: var(--brand); color: #fff; box-shadow: 0 8px 20px rgba(249, 115, 22, .35); }
+.start-card > .bubble .i { width: 28px; height: 28px; }
+.start-card h2 { margin: 0 0 .2rem; font-size: 1.15rem; }
+.start-card p { margin: 0; color: var(--ink-2); }
+.start-card .grow { flex: 1; min-width: 220px; }
+.start-steps { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0 0; padding: 0; list-style: none; counter-reset: s; }
+.start-steps li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+  padding: .2rem .65rem .2rem .75rem; font-size: .85rem; display: flex; align-items: center; gap: .35rem; }
+.start-steps li::before { content: counter(s, persian); font-weight: 700; color: var(--brand-700); }
+.start-card .start-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+@media (max-width: 640px) { .start-card .start-actions { width: 100%; } .start-card .start-actions .btn { flex: 1; justify-content: center; } }
+@media screen { html.dark .start-card { background: linear-gradient(135deg, rgba(249, 115, 22, .12), var(--card) 70%); border-color: rgba(249, 115, 22, .35); } }
+
+/* پنل: قیف فعال‌شدن */
+.funnel-row { display: grid; grid-template-columns: minmax(9rem, 14rem) 1fr 2.5rem 2.5rem; align-items: center; gap: .6rem; margin: .45rem 0; font-size: .9rem; }
+.funnel-bar { height: 12px; border-radius: 8px; background: var(--soft); overflow: hidden; }
+.funnel-bar i { display: block; height: 100%; min-width: 3px; background: linear-gradient(90deg, var(--brand), #fb923c); border-radius: 8px; }
+.funnel-row:last-child .funnel-bar i { background: var(--green); }
+.seg-links { display: flex; gap: .25rem; flex-wrap: wrap; background: var(--soft); border-radius: 12px; padding: .2rem; }
+.seg-links a { padding: .3rem .7rem; border-radius: 9px; font-size: .85rem; color: var(--ink-2); }
+.seg-links a.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.nowrap { white-space: nowrap; }
+@media (max-width: 560px) { .funnel-row { grid-template-columns: 1fr 2.2rem 2.4rem; } .funnel-row .funnel-bar { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 640px) {
+  .act-table thead { display: none; }
+  .act-table, .act-table tbody, .act-table tr, .act-table td { display: block; width: 100%; }
+  .act-table tr { border-bottom: 1px solid var(--line); padding: .75rem 0; }
+  table.data.act-table td { border: 0; padding: .15rem 0; }
+  .act-table td .pill { margin-top: .2rem; }
+}

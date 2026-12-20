@@ -19,7 +19,7 @@
   {% if form.non_field_errors %}<ul class="messages">{% for e in form.non_field_errors %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
 
   <div class="grid-2 even">
-  <div class="card">
+  <div class="card" data-tour="customer">
     <div class="section-title"><span class="step">۱</span>مشتری</div>
     <div class="form-grid">
       <div class="field {% if form.phone.errors %}has-error{% endif %}">
@@ -35,7 +35,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tour="bike">
     <div class="section-title"><span class="step">۲</span>موتور</div>
     <div class="field" id="bike-pick-wrap" hidden>
       <div class="bike-pick" id="bike-pick"></div>
@@ -76,12 +76,18 @@
   </div>
 
   {% if not quick %}
-  <div class="card">
+  <div class="card" data-tour="complaint">
     <div class="section-title"><span class="step">۳</span>مشکل و کار درخواستی</div>
     <div class="field"><label for="id_complaint">{{ form.complaint.label }}</label>
       {% if faults %}<div class="chips fault-chips">{% for f in faults %}<button type="button" class="chip" data-fault="{{ f }}">{% icon "plus" "sm" %}{{ f }}</button>{% endfor %}</div>{% endif %}
       {{ form.complaint }}</div>
-    <div class="section-title" style="margin-top:1rem">{{ form.services.label }}</div>
+  </div>
+  <details class="more-fields" data-tour="more" {% if form.services.errors or form.date.errors or form.promised_date.errors or form.estimate.errors or form.deposit.errors %}open{% endif %}>
+    <summary>{% icon "plus" "sm" %}<span><b>جزئیات بیشتر</b><small>اختیاری: خدمات، تعمیرکار، چک‌لیست تحویل، موعد، هزینه تقریبی و بیعانه</small></span>{% icon "chev-left" "sm" %}</summary>
+    <div class="grid-2 even">
+  <div class="card">
+    <div class="section-title">خدمات و تعمیرکار</div>
+    <div class="muted small" style="margin-bottom:.4rem">{{ form.services.label }}</div>
     <div class="service-grid">
       {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
@@ -130,6 +136,8 @@
       </div>
     </div>
   </div>
+    </div>
+  </details>
   {% else %}
   <div class="card">
     <div class="section-title"><span class="step">۳</span>چه کاری انجام شد؟</div>
@@ -163,7 +171,7 @@
     </div>
   </div>
 
-  <div class="sticky-submit">
+  <div class="sticky-submit" data-tour="submit">
     {% if quick %}<button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره سرویس</button>
     {% else %}<div class="submit-pair">
       <button class="btn primary lg" type="submit">{% icon "check" %}ثبت پذیرش</button>

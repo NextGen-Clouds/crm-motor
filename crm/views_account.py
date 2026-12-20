@@ -12,6 +12,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.http import require_POST
@@ -50,8 +51,9 @@ def welcome(request, token):
         messages.info(request, "این لینک دیگر معتبر نیست. با نام کاربری و رمز وارد شوید.")
         return redirect("login")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    messages.success(request, "خوش آمدید! تعمیرگاه شما آماده است. از «تنظیمات» شروع کنید.")
-    response = redirect("crm:settings")
+    messages.success(request, "خوش آمدید! تعمیرگاه شما آماده است. با اولین پذیرش شروع کنید.")
+    # اول کار اصلی (پذیرش)، نه تنظیمات؛ تور آموزشی روی داشبورد خودش شروع می‌شود
+    response = redirect(reverse("crm:dashboard") + "?tour=1")
     remember_shop(request, response)
     return response
 

@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import accounting, activity, ratings, services, sitecfg, sms
+from . import accounting, activity, ratings, services, sitecfg, sms, tour
 from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
@@ -84,6 +84,8 @@ def dashboard(request):
             "recos_due": services.recommendations_due(today, extra_days=0).count(),
             "low_count": len(services.low_stock_parts()),
             "today": today,
+            "first_job": (fresh := not Visit.objects.exists()),
+            "tour": tour.for_page(request, "dashboard", fresh),
         },
     )
 
@@ -405,6 +407,7 @@ def job_new(request):
         form = JobIntakeForm(initial=initial)
     ctx = _form_context(form, quick=False)
     ctx["appointment"] = appt
+    ctx["tour"] = tour.for_page(request, "intake")
     return render(request, "crm/visit_form.html", ctx)
 
 
