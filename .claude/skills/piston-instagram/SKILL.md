@@ -82,8 +82,21 @@ When the user sends the photo, add the text layer with the brand layout (below).
 - Demo link: `pistonlabs.ir/demo`. Site: `pistonlabs.ir`. Instagram: `@piston.labs`.
 - Deliver files with SendUserFile. Never push to `claude/v3-accounting-inventory-redesign`.
 
-## 8. If the Social Media Skills / Marketing plugins are enabled
+## 8. Other skills (ig-* pack and plugins)
 
-Use their `hook-writer`, `viral-reverse-engineering`, `reels-script` and `caption-writer` skills for raw ideas,
-then **filter everything through sections 1-2 above**: those are generic and English, this file is what works
-for this page.
+The `ig-*` skills in `.claude/skills/` come from Jakeschincariol/instagram-agent-skill (MIT).
+Before using them, copy the voice file: `mkdir -p ~/.claude/instagram && cp .claude/instagram/voice.md ~/.claude/instagram/`.
+
+- Useful: `ig-reel/hooks.json` (26 hook formulas), the Reel shape, `ig-plan`, `ig-carousel`, `ig-story`,
+  `ig-caption` structure, `ig-viral` method (ranking by multiple over each account's median).
+- **Their Python scorers are English-only** (`hookscore.py` gives Persian hooks ~8/100 no matter what;
+  `detect.py`/`humanize.py` look for English AI words). Do not show those scores for Persian text.
+  Score Persian hooks with section 2 above instead.
+- Their safe zone (nothing above y=230 or below y=1440, right 230 px clear on 1080x1920) is stricter
+  than section 6: use theirs for the hook card.
+- Their files under `~/.claude/instagram/` (log.md, swipe.md) are lost when the cloud session ends;
+  copy anything worth keeping to `.claude/instagram/` on branch `claude/instagram-content`.
+- If the Social Media Skills / Marketing plugins are enabled, use them for raw ideas too.
+
+Everything from these sources goes through sections 1-2 above: they are generic and English,
+this file is what works for this page.
