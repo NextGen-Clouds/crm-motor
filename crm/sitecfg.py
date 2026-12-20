@@ -229,3 +229,46 @@ def save_gateway(values):
     data = _load()
     data["gateway"] = {k: values.get(k, GATEWAY_DEFAULTS[k]) for k in GATEWAY_DEFAULTS}
     _write(data)
+
+
+# ---------- قیمت پیامک برای تعمیرگاه‌ها (شارژ دلخواه کیف پول) ----------
+
+SMS_PRICE_DEFAULTS = {"base": 0, "markup": 50}
+TOPUP_MIN, TOPUP_MAX = 20_000, 20_000_000  # تومان، هر بار شارژ
+TOPUP_CHIPS = (50_000, 100_000, 200_000, 500_000)
+
+
+def sms_price():
+    """نرخ پایه هر پیامک (تومان، همان نرخ فراپیامک) + درصد سود پیستون → قیمت هر پیامک برای تعمیرگاه (unit)."""
+    import math
+
+    saved = _load().get("sms_price") or {}
+    try:
+        base = max(0.0, float(saved.get("base", 0) or 0))
+        markup = max(0, min(int(saved.get("markup", SMS_PRICE_DEFAULTS["markup"])), 500))
+    except (TypeError, ValueError):
+        base, markup = 0.0, SMS_PRICE_DEFAULTS["markup"]
+    unit = math.ceil(round(base * (100 + markup) / 100, 6)) if base > 0 else 0
+    return {"base": base, "markup": markup, "unit": unit}
+
+
+def clean_sms_price(data):
+    errors = {}
+    raw = (data.get("base") or "").strip().translate(PERSIAN_DIGITS).replace("٫", ".").replace("/", ".").replace(",", "")
+    try:
+        base = float(raw) if raw else 0.0
+    except ValueError:
+        base, errors["base"] = 0.0, "نرخ هر پیامک را با عدد بنویسید، مثل ۱۲۰ یا ۱۲۰٫۵."
+    if not 0 <= base <= 10000:
+        errors["base"] = "نرخ هر پیامک باید بین ۰ و ۱۰٬۰۰۰ تومان باشد."
+    markup_raw = re.sub(r"\D", "", (data.get("markup") or "").translate(PERSIAN_DIGITS))
+    markup = int(markup_raw) if markup_raw else SMS_PRICE_DEFAULTS["markup"]
+    if markup > 500:
+        errors["markup"] = "درصد سود حداکثر ۵۰۰ است."
+    return {"base": round(base, 2), "markup": markup}, errors
+
+
+def save_sms_price(values):
+    data = _load()
+    data["sms_price"] = {"base": values.get("base", 0), "markup": values.get("markup", SMS_PRICE_DEFAULTS["markup"])}
+    _write(data)

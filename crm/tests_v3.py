@@ -1992,7 +1992,7 @@ class SignupSubscriptionTests(PlatformBase):
         page = pricing()
         self.assertEqual(page.context["best_plan_id"], first.pk)
         self.assertContains(page, "کمترین هزینهٔ ماهانه", count=1)
-        self.assertContains(page, "بسته‌های پیامک")
+        self.assertNotContains(page, 'id="sms-packs"')  # بسته ثابت پیامک دیگر نیست؛ قیمت هر پیامک هنوز تعیین نشده
         with self.platform():
             Plan.objects.create(name="سالانه", months=12, price=3600004)
         self.assertNotContains(pricing(), "کمترین هزینهٔ ماهانه")
@@ -2252,10 +2252,11 @@ class PlatformReviewFixesTests(PlatformBase):
 
         self.signup()
         with self.platform():
-            pack = Plan.objects.create(kind="sms", name="بسته ۵۰۰", sms_count=500, months=0, price=200000)
+            # درخواست کارت‌به‌کارت قدیمی بسته پیامک (پیش از شارژ دلخواه) هنوز در پنل تأیید می‌شود
+            RenewalRequest.objects.create(account=ShopAccount.objects.get(slug="newshop"), kind=Plan.KIND_SMS,
+                                          plan_name="بسته ۵۰۰", sms_count=500, amount=200000, ref_code="777888",
+                                          paid_on=timezone.localdate())
         shop = self.shop_client()
-        shop.post("/account/", {"kind": "sms", "plan": pack.pk, "ref_code": "777888", "paid_on": jalali_str(timezone.localdate())},
-                  HTTP_HOST="newshop.pistonlabs.ir")
         self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "777888")
         with self.tenancy.using("newshop"):
             User.objects.create_user("worker", password="pass-12345")
@@ -2453,51 +2454,52 @@ class FarapayamakSmsTests(PlatformBase):
         # بدون ورود به پنل نه
         self.assertEqual(Client().get("/panel/sms/", HTTP_HOST="pistonlabs.ir").status_code, 302)
 
-    def test_sms_pack_purchase_and_approval(self):
+    def test_sms_price_free_topup_and_legacy_pack_approval(self):
         from .models import Plan, RenewalRequest, ShopAccount
 
         self.signup()
         panel = self.panel()
-        panel.post("/panel/plans/", {"action": "add", "kind": "sms", "name": "بسته ۵۰۰", "amount": "۵۰۰",
-                                     "price": "۲۰۰٬۰۰۰"}, HTTP_HOST="pistonlabs.ir")
+        bad = panel.post("/panel/sms/", {"action": "price", "base": "abc", "markup": "50"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(bad, "نرخ هر پیامک")
+        panel.post("/panel/sms/", {"action": "price", "base": "۱۰۰", "markup": "۵۰"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.sitecfg.sms_price()["unit"], 150)
+        self.assertContains(panel.get("/panel/sms/", HTTP_HOST="pistonlabs.ir"), "هر پیامک ۱۵۰ تومان")
         panel.post("/panel/plans/", {"action": "add", "kind": "plan", "name": "ماهانه", "amount": "۱", "price": "۵۰۰٬۰۰۰"},
                    HTTP_HOST="pistonlabs.ir")
         with self.platform():
-            pack, plan = Plan.objects.get(name="بسته ۵۰۰"), Plan.objects.get(name="ماهانه")
+            plan = Plan.objects.get(name="ماهانه")
+            Plan.objects.create(kind="sms", name="بسته ۵۰۰", sms_count=500, months=0, price=200000)
             until = ShopAccount.objects.get(slug="newshop").paid_until
-        self.assertEqual((pack.kind, pack.sms_count, pack.months, pack.price), ("sms", 500, 0, 200000))
         pricing = self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir")
-        self.assertContains(pricing, "بسته‌های پیامک")
+        self.assertContains(pricing, "هر مبلغی که بخواهید")
+        self.assertContains(pricing, "۱۵۰ تومان")
+        self.assertNotContains(pricing, "بسته ۵۰۰")
         shop = self.shop_client()
         self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "/wallet/")
         page = shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir")
-        self.assertContains(page, "۵۰۰ پیامک")
-        self.assertContains(page, "تمام شده")
+        self.assertContains(page, "هر پیامک ۱۵۰ تومان")
+        self.assertContains(page, "پرداخت آنلاین فعلاً فعال نیست")  # شارژ فقط با درگاه
+        self.assertNotContains(page, "بسته ۵۰۰")
         today = jalali_str(timezone.localdate())
-        # بسته پیامک با فرم اشتراک (یا برعکس) قبول نمی‌شود
+        # بسته پیامک کارت‌به‌کارت دیگر پذیرفته نمی‌شود؛ تمدید اشتراک مثل قبل
         shop.post("/account/", {"kind": "sms", "plan": plan.pk, "ref_code": "111111", "paid_on": today},
                   HTTP_HOST="newshop.pistonlabs.ir")
         with self.platform():
             self.assertFalse(RenewalRequest.objects.exists())
-        bought = shop.post("/wallet/", {"kind": "sms", "plan": pack.pk, "ref_code": "222222", "paid_on": today},
-                           HTTP_HOST="newshop.pistonlabs.ir")
-        self.assertRedirects(bought, "/wallet/", fetch_redirect_response=False)
+            legacy = RenewalRequest.objects.create(account=ShopAccount.objects.get(slug="newshop"), kind="sms",
+                                                   plan_name="بسته ۵۰۰", sms_count=500, amount=200000,
+                                                   ref_code="222222", paid_on=timezone.localdate())
         self.assertContains(shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir"), "منتظر تأیید")
-        # تمدید اشتراک هم‌زمان مجاز است
         shop.post("/account/", {"kind": "plan", "plan": plan.pk, "ref_code": "333333", "paid_on": today},
                   HTTP_HOST="newshop.pistonlabs.ir")
         with self.platform():
-            req = RenewalRequest.objects.get(kind="sms")
             self.assertEqual(RenewalRequest.objects.count(), 2)
-        self.assertEqual((req.sms_count, req.months, req.amount), (500, 0, 200000))
-        self.assertContains(panel.get("/panel/renewals/", HTTP_HOST="pistonlabs.ir"), "بسته پیامک")
-        panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
-        repeated = panel.post(f"/panel/renewals/{req.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        panel.post(f"/panel/renewals/{legacy.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
+        repeated = panel.post(f"/panel/renewals/{legacy.pk}/", {"action": "approve"}, HTTP_HOST="pistonlabs.ir")
         self.assertEqual(repeated.status_code, 302)
         self.assertEqual(self.credit("newshop"), 500)
         with self.platform():
             self.assertEqual(ShopAccount.objects.get(slug="newshop").paid_until, until)
-        self.assertContains(shop.get("/settings/sms/", HTTP_HOST="newshop.pistonlabs.ir"), "۵۰۰")
         wallet = shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir")
         self.assertContains(wallet, "۵۰۰ <small>پیامک</small>", html=False)
         self.assertContains(wallet, "تأیید شد")
@@ -2552,7 +2554,7 @@ class FarapayamakSmsTests(PlatformBase):
         main = Client()
         main.force_login(User.objects.create_user("boss-main", is_staff=True))
         self.assertContains(main.get("/wallet/"), "نامحدود")
-        self.assertEqual(main.post("/wallet/", {"kind": "sms"}).status_code, 404)
+        self.assertEqual(main.post("/wallet/topup/", {"amount": "100000"}).status_code, 404)
 
 
 def gateway_reply(body):
@@ -2612,6 +2614,9 @@ class OnlinePaymentTests(PlatformBase):
 
     def pay(self, plan, kind="plan"):
         return self.shop.post("/account/pay/", {"kind": kind, "plan": plan.pk}, HTTP_HOST="newshop.pistonlabs.ir")
+
+    def topup(self, amount):
+        return self.shop.post("/wallet/topup/", {"amount": amount}, HTTP_HOST="newshop.pistonlabs.ir")
 
     def last(self):
         from .models import OnlinePayment
@@ -2737,16 +2742,25 @@ class OnlinePaymentTests(PlatformBase):
         self.assertNotContains(self.shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "پرداخت آنلاین")
         self.assertEqual(self.pay(self.monthly).status_code, 404)
 
-    def test_zibal_sms_pack_and_panel_test_payment(self):
+    def test_zibal_sms_topup_and_panel_test_payment(self):
         from .models import OnlinePayment, RenewalRequest, ShopAccount
 
         self.sitecfg.save_gateway({"enabled": True, "provider": "zibal", "merchant": "mymerchant", "sandbox": False})
-        self.assertContains(self.shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir"), "شارژ فوری")
+        self.assertContains(self.shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir"), "قیمت پیامک هنوز اعلام نشده")
+        self.sitecfg.save_sms_price({"base": 100, "markup": 50})  # هر پیامک ۱۵۰ تومان
+        page = self.shop.get("/wallet/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(page, "شارژ فوری")
+        self.assertContains(page, "۶۶۶ پیامک")  # ۱۰۰٬۰۰۰ ÷ ۱۵۰
         calls = []
         with self.gateway(calls):
-            resp = self.pay(self.pack, kind="sms")
+            small = self.topup("۵٬۰۰۰")
+            self.assertRedirects(small, "/wallet/", fetch_redirect_response=False)
+            self.assertEqual(calls, [])  # کمتر از حداقل شارژ
+            resp = self.topup("۲۰۰٬۰۰۰")
         self.assertRedirects(resp, "https://gateway.zibal.ir/start/555666", fetch_redirect_response=False)
         pay = self.last()
+        self.assertEqual((pay.kind, pay.sms_count, pay.amount), ("sms", 1333, 200000))
+        self.sitecfg.save_sms_price({"base": 200, "markup": 50})  # تغییر قیمت بعد از شروع پرداخت اثری ندارد
         self.assertEqual(calls[0][0], "https://gateway.zibal.ir/v1/request")
         self.assertEqual((calls[0][1]["merchant"], calls[0][1]["amount"], calls[0][1]["orderId"]), ("mymerchant", 2000000, pay.code))
         with self.gateway(calls):
@@ -2756,16 +2770,16 @@ class OnlinePaymentTests(PlatformBase):
         self.assertContains(done, "newshop.pistonlabs.ir/wallet/")
         self.assertEqual(calls[-1][1], {"merchant": "mymerchant", "trackId": 555666})
         with self.platform():
-            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 1333)
             self.assertEqual(RenewalRequest.objects.get().kind, "sms")
         # مبلغ برگشتی درگاه با سفارش یکی نیست → اعمال نمی‌شود
         with self.gateway(calls, zibal_amount=10000):
-            self.pay(self.pack, kind="sms")
+            self.topup("۲۰۰٬۰۰۰")
             pay = self.last()
             self.client.get(f"/pay/back/{pay.code}/?success=1&trackId=555666", HTTP_HOST="pistonlabs.ir")
         self.assertEqual(self.last().status, "failed")
         with self.platform():
-            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 1333)
         # پنل: مرچنت خالی یعنی همان قبلی؛ پرداخت آزمایشی به حساب هیچ تعمیرگاهی چیزی اضافه نمی‌کند
         panel = Client()
         panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
@@ -2791,7 +2805,7 @@ class OnlinePaymentTests(PlatformBase):
         self.assertEqual(self.last().status, "paid")
         with self.platform():
             self.assertEqual(RenewalRequest.objects.count(), 1)
-            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 500)
+            self.assertEqual(ShopAccount.objects.get(slug="newshop").sms_credit, 1333)
             self.assertEqual(OnlinePayment.objects.filter(account=None).count(), 2)
 
 

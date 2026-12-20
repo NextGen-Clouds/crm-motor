@@ -95,14 +95,28 @@ def callback_base(request):
     return f"{request.scheme}://{settings.SITE_HOSTS[0]}"
 
 
-def start(base_url, plan=None, account=None, username=""):
-    """پرداخت تازه می‌سازد و آدرس درگاه را برمی‌گرداند. plan=None یعنی پرداخت آزمایشی پنل (۱۰۰۰ تومان)."""
+def start(base_url, plan=None, account=None, username="", topup=0):
+    """پرداخت تازه می‌سازد و آدرس درگاه را برمی‌گرداند.
+
+    plan = تمدید اشتراک؛ topup = شارژ دلخواه کیف پول پیامک (تومان)؛ هیچ‌کدام = پرداخت آزمایشی پنل (۱۰۰۰ تومان).
+    تعداد پیامکِ شارژ همین حالا با قیمت فعلی حساب و در ردیف پرداخت ثبت می‌شود (تغییر قیمت بعدی اثری ندارد).
+    """
     from .models import OnlinePayment as Payment, Plan
 
     cfg = config()
     if not merchant(cfg) or not base_url:
         raise PaymentError("پرداخت آنلاین فعلاً فعال نیست.")
-    if plan is None:
+    if topup:
+        if account is None or cfg["sandbox"] or not cfg["enabled"]:
+            raise PaymentError("پرداخت آنلاین فعلاً فعال نیست.")
+        unit = sitecfg.sms_price()["unit"]
+        if not unit:
+            raise PaymentError("قیمت پیامک هنوز تعیین نشده است. با پشتیبانی پیستون تماس بگیرید.")
+        if not sitecfg.TOPUP_MIN <= topup <= sitecfg.TOPUP_MAX or topup // unit < 1:
+            raise PaymentError("مبلغ شارژ مجاز نیست.")
+        fields = {"kind": Plan.KIND_SMS, "plan_name": "شارژ کیف پول پیامک", "months": 0,
+                  "sms_count": topup // unit, "amount": topup}
+    elif plan is None:
         fields = {"kind": Plan.KIND_PLAN, "plan_name": "پرداخت آزمایشی", "amount": TEST_AMOUNT}
     else:
         if account is None or cfg["sandbox"] or not cfg["enabled"]:

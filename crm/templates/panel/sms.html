@@ -9,6 +9,19 @@
 {% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
 <p class="muted">همه تعمیرگاه‌ها با همین حساب پیامک می‌فرستند و از «اعتبار پیامک» خودشان کم می‌شود (تعمیرگاه اصلی بی‌محدودیت، دمو هیچ‌وقت). اعتبار هر تعمیرگاه را از صفحه همان تعمیرگاه یا با تأیید «بسته پیامک» در تمدیدها اضافه کنید.</p>
 
+<div class="card" id="price" style="margin-bottom:1rem;max-width:760px">
+  <div class="card-head"><h3>{% icon "tag" %}قیمت پیامک برای تعمیرگاه‌ها</h3>{% if price.unit %}<span class="pill c-green">هر پیامک {{ price.unit|money }} تومان</span>{% else %}<span class="pill c-gray">تعیین نشده</span>{% endif %}</div>
+  {% if saved == "price" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد؛ از همین حالا شارژها با این قیمت حساب می‌شود.</li></ul>{% endif %}
+  {% if price_errors %}<ul class="messages">{% for e in price_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <p class="muted small">تعمیرگاه‌ها در «کیف پول پیامک» هر مبلغی بخواهند با درگاه شارژ می‌کنند: تعداد پیامک = مبلغ ÷ قیمت هر پیامک. قیمت = نرخ فعلی فراپیامک + درصد سود (رو به بالا گرد می‌شود). بسته‌های ثابت پیامک دیگر به تعمیرگاه‌ها نشان داده نمی‌شوند.</p>
+  <form method="post" class="form-grid two">{% csrf_token %}
+    <input type="hidden" name="action" value="price">
+    <div class="field"><label for="base">نرخ فعلی هر پیامک در فراپیامک (تومان)</label><input type="text" id="base" name="base" value="{% if price.base %}{{ price.base|floatformat:'-2' }}{% endif %}" inputmode="decimal" placeholder="مثلاً ۱۲۰"></div>
+    <div class="field"><label for="markup">درصد سود پیستون</label><input type="text" id="markup" name="markup" value="{{ price.markup }}" inputmode="numeric"></div>
+    <button class="btn primary" type="submit">{% icon "check" %}ذخیره قیمت</button>
+  </form>
+</div>
+
 <form method="post" class="form-grid">{% csrf_token %}
 <div class="grid-2 even">
   <div class="card">

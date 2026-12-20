@@ -206,7 +206,7 @@ def pricing(request):
             best = winners[0]
     return render(request, "site/pricing.html", {
         **_billing_ctx(), "plans": plans, "best_plan_id": best,
-        "packs": [p for p in offers if p.kind == Plan.KIND_SMS], "contact": _contact(), "faq": PRICING_FAQ,
+        "sms_unit": sitecfg.sms_price()["unit"], "contact": _contact(), "faq": PRICING_FAQ,
         "canonical": request.build_absolute_uri("/pricing/"),
     })
 

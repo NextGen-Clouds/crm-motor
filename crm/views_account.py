@@ -100,11 +100,11 @@ def account(request):
     if acc is None:
         return render(request, "crm/account.html", {"no_account": True})
     plans = subscription.plan_options(offers)
-    packs = [p for p in offers if p.kind == Plan.KIND_SMS]
+    packs = []  # بسته ثابت پیامک دیگر فروخته نمی‌شود؛ شارژ دلخواه در «کیف پول پیامک»
     pending = {r.kind for r in waiting}
     form, form_kind = None, None
     if request.method == "POST":
-        response, form, form_kind = submit_purchase(request, slug, acc, {Plan.KIND_PLAN: plans, Plan.KIND_SMS: packs}, pending)
+        response, form, form_kind = submit_purchase(request, slug, acc, {Plan.KIND_PLAN: plans}, pending)
         if response:
             return response
     return render(request, "crm/account.html", {
@@ -123,7 +123,7 @@ def submit_purchase(request, slug, acc, choices, pending):
     """
     form_kind = Plan.KIND_SMS if request.POST.get("kind") == Plan.KIND_SMS else Plan.KIND_PLAN
     back = redirect("crm:sms_wallet" if form_kind == Plan.KIND_SMS else "crm:account")
-    form = RenewalForm(request.POST, choices[form_kind])
+    form = RenewalForm(request.POST, choices.get(form_kind, []))
     if form_kind in pending:
         messages.info(request, "یک درخواست دیگر منتظر تأیید دارید؛ کمی صبر کنید.")
         return back, form, form_kind
@@ -278,7 +278,7 @@ def pay_start(request):
 
 @owner_required
 def sms_wallet(request):
-    """کیف پول پیامک: موجودی، خرید بسته و سابقه پیامک‌هایی که از سرور برای مشتری‌ها رفته."""
+    """کیف پول پیامک: موجودی، شارژ با هر مبلغ (درگاه) و سابقه پیامک‌هایی که از سرور برای مشتری‌ها رفته."""
     from django.db.models import Count, Sum
 
     from . import services
@@ -288,27 +288,50 @@ def sms_wallet(request):
     mode = sms.mode()
     start, _end, _jmonth = services.month_bounds()
     month = SmsLog.objects.filter(ok=True, created_at__date__gte=start).aggregate(n=Count("id"), parts=Sum("parts"))
+    price = sitecfg.sms_price()
+    unit = price["unit"]
     ctx = {
         "mode": mode, "unlimited": slug is None, "demo": slug == tenancy.DEMO,
         "logs": list(SmsLog.objects.all()[:60]), "month_sent": month["n"] or 0, "month_parts": month["parts"] or 0,
-        "acc": None, "packs": [], "pending_sms": False, "form": None, "form_kind": None, "billing": sitecfg.billing(),
-        "online_pay": payments.ready(),
+        "acc": None, "pending_sms": False, "online_pay": payments.ready(), "unit": unit,
+        "topup_min": sitecfg.TOPUP_MIN, "topup_max": sitecfg.TOPUP_MAX,
+        "chips": [(amount, amount // unit if unit else 0) for amount in sitecfg.TOPUP_CHIPS],
     }
     if slug and slug != tenancy.DEMO and tenancy.platform_ready():
         with tenancy.using(tenancy.PLATFORM):
             acc = ShopAccount.objects.filter(slug=slug).first()
-            offers = list(Plan.objects.filter(is_active=True))
-            pending = set(acc.renewals.filter(status=RenewalRequest.PENDING).values_list("kind", flat=True)) if acc else set()
+            pending = acc is not None and acc.renewals.filter(kind=Plan.KIND_SMS, status=RenewalRequest.PENDING).exists()
             recent = list(acc.renewals.filter(kind=Plan.KIND_SMS)[:5]) if acc else []
         if acc is not None:
-            packs = [p for p in offers if p.kind == Plan.KIND_SMS]
-            if request.method == "POST":
-                response, form, form_kind = submit_purchase(
-                    request, slug, acc, {Plan.KIND_PLAN: subscription.plan_options(offers), Plan.KIND_SMS: packs}, pending)
-                if response:
-                    return response
-                ctx.update(form=form, form_kind=form_kind)
-            ctx.update(acc=acc, packs=packs, pending_sms=Plan.KIND_SMS in pending, purchases=recent)
-    if request.method == "POST" and ctx["acc"] is None:
-        raise Http404
+            ctx.update(acc=acc, pending_sms=pending, purchases=recent)
     return render(request, "crm/sms_wallet.html", ctx)
+
+
+@owner_required
+@require_POST
+def wallet_topup(request):
+    """شارژ کیف پول پیامک با هر مبلغ: (مبلغ ÷ قیمت هر پیامک) پیامک، پرداخت با درگاه."""
+    from .forms import FlexibleIntegerField
+
+    slug = getattr(request, "tenant", None)
+    if not slug or slug == tenancy.DEMO or not tenancy.platform_ready() or not payments.ready():
+        raise Http404
+    back = redirect("crm:sms_wallet")
+    try:
+        amount = FlexibleIntegerField(required=True).clean(request.POST.get("amount", ""))
+    except Exception:  # noqa: BLE001 - پیام ساده
+        amount = None
+    if not amount or not sitecfg.TOPUP_MIN <= amount <= sitecfg.TOPUP_MAX:
+        messages.error(request, f"مبلغ شارژ را بین {sitecfg.TOPUP_MIN:,} و {sitecfg.TOPUP_MAX:,} تومان بنویسید.")
+        return back
+    with tenancy.using(tenancy.PLATFORM):
+        acc = ShopAccount.objects.filter(slug=slug).first()
+    if acc is None:
+        raise Http404
+    try:
+        url = payments.start(payments.callback_base(request), account=acc, username=request.user.get_username(), topup=amount)
+    except payments.PaymentError as exc:
+        messages.error(request, str(exc))
+        return back
+    activity.record(request, activity.SETTINGS, "رفتن به درگاه برای شارژ کیف پول پیامک", amount=amount)
+    return redirect(url)

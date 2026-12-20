@@ -74,21 +74,22 @@
           <li>{% icon "check" %}پشتیبان‌گیری از اطلاعات</li>
         </ul>
         <div class="offer-note">
-          <p>{% icon "message" %}<span>اعتبار پیامک را جداگانه از داخل برنامه می‌خرید.{% if packs %} <a href="#sms-packs">دیدن بسته‌ها</a>{% endif %}</span></p>
+          <p>{% icon "message" %}<span>اعتبار پیامک را جداگانه از داخل برنامه شارژ می‌کنید، با هر مبلغی که بخواهید.{% if sms_unit %} <a href="#sms-packs">قیمت پیامک</a>{% endif %}</span></p>
         </div>
       </div>
     </section>
 
-    {% if packs %}
+    {% if sms_unit %}
     <section class="sms-packs" id="sms-packs">
       <div>
         <span class="overline">ارسال خودکار</span>
-        <h2>بسته‌های پیامک</h2>
-        <p>برای پذیرش، آماده شدن موتور و یادآوری سرویس. پیامک فارسی تا ۷۰ حرف یک پیامک است. در متن‌های بلندتر، هر ۶۷ حرف یک پیامک حساب می‌شود.</p>
+        <h2>پیامک: هر مبلغی که بخواهید</h2>
+        <p>کیف پول پیامک را از داخل برنامه با درگاه بانکی شارژ کنید؛ بسته ثابت لازم نیست. پیامک فارسی تا ۷۰ حرف یک پیامک است و در متن‌های بلندتر هر ۶۷ حرف یک پیامک حساب می‌شود. پیامک‌هایی که نروند، از اعتبار کم نمی‌شوند.</p>
       </div>
-      <ul>{% for p in packs %}
-        <li><b>{{ p.sms_count|money }} پیامک</b><span>{{ p.price|money }} تومان</span>{% if p.note %}<small>{{ p.note }}</small>{% endif %}</li>
-      {% endfor %}</ul>
+      <ul>
+        <li><b>هر پیامک</b><span>{{ sms_unit|money }} تومان</span></li>
+        <li><b>۱۰۰٬۰۰۰ تومان</b><span>{% widthratio 100000 sms_unit 1 as n %}حدود {{ n|fa }} پیامک</span></li>
+      </ul>
     </section>
     {% endif %}
   </div>

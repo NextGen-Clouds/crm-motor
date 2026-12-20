@@ -393,6 +393,14 @@ tech company. Zero starting capital, very small team.
     passwords. OTP SMS are free for shops (`sms.FREE_KINDS`: not charged, not in the wallet history).
     Zarinpal: a -9 now shows Zarinpal's own field message (panel, payment list, log); request has no `currency`.
 
+33. **SMS wallet: any amount, online only (Dec 2026).** Fixed SMS packs are gone from the shop and `/pricing`. The
+    panel sets «قیمت پیامک برای تعمیرگاه‌ها» on `/panel/sms/` (`sitecfg.sms_price()`: Farapayamak base rate in toman +
+    markup %, default 50%, unit = ceil(base × 1.5)). Owners top up on `/wallet/` with chips or any amount
+    (20,000 – 20,000,000 toman) → `views_account.wallet_topup` → `payments.start(topup=amount)`; the SMS count
+    (amount ÷ unit, rounded down) is fixed on the `OnlinePayment` row when the payment starts, so later price
+    changes never change a paid top-up. Card-to-card stays only for subscriptions; old pending SMS requests can
+    still be approved in the panel. The base rate is not known here: the owner must enter it in the panel.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

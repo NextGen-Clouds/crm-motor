@@ -694,7 +694,15 @@ def gateway_settings(request):
 def sms_settings(request):
     kinds = list(sms.PATTERNS)
     cfg, errors, test = sitecfg.sms(), {}, None
-    if request.method == "POST" and request.POST.get("action") == "test":
+    price, price_errors = sitecfg.sms_price(), {}
+    if request.method == "POST" and request.POST.get("action") == "price":
+        values, price_errors = sitecfg.clean_sms_price(request.POST)
+        if not price_errors:
+            sitecfg.save_sms_price(values)
+            price = sitecfg.sms_price()
+            _log(request, f"قیمت پیامک تعمیرگاه‌ها: نرخ پایه {values['base']} + {values['markup']}٪ = {price['unit']} تومان")
+            return redirect("/panel/sms/?saved=price#price")
+    elif request.method == "POST" and request.POST.get("action") == "test":
         phone = "".join(ch for ch in (request.POST.get("phone") or "").translate(PERSIAN_DIGITS) if ch.isdigit())
         kind = request.POST.get("kind") if request.POST.get("kind") in sms.PATTERNS else None
         if not (len(phone) == 11 and phone.startswith("09")):
@@ -720,4 +728,5 @@ def sms_settings(request):
         "balance": balance, "balance_error": balance_error, "nav": "sms",
         "accounts": ShopAccount.objects.order_by("-sms_credit", "slug"),
         "ready": sms._panel(cfg) is not None,
+        "price": price, "price_errors": price_errors,
     })

@@ -962,3 +962,14 @@ html.dark .theme-moon { display: none; }
 .login-tabs a.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
 .otp-input { font-size: 1.5rem !important; letter-spacing: .5em; text-align: center; font-weight: 700; }
 .otp-again { display: flex; justify-content: center; gap: .5rem; margin-top: .6rem; }
+
+/* شارژ دلخواه کیف پول پیامک */
+.chip-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.topup-chip { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .6rem .4rem; border-radius: 13px;
+  border: 1.5px solid var(--line-2); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.topup-chip b { font-size: 1rem; } .topup-chip small { color: var(--muted); font-size: .76rem; }
+.topup-chip:hover { border-color: var(--brand); }
+.topup-chip.on { border-color: var(--brand); background: var(--brand-50); }
+#topup-result.ok { color: var(--green); font-weight: 700; }
+#topup-result.bad { color: var(--rose); }
+@media (min-width: 560px) { .chip-row { grid-template-columns: repeat(4, 1fr); } }

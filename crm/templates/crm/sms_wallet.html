@@ -40,17 +40,50 @@
       پیامک «پذیرش»، «آماده تحویل» و یادآوری سرویس خودکار می‌روند؛ هر کدام را از <a href="{% url 'crm:settings_sms' %}">تنظیم پیامک‌ها</a> می‌شود خاموش کرد.</p>
   </div>
 
-  <div class="card">
-    <div class="card-head"><h2>{% icon "cart" %}خرید پیامک</h2></div>
+  <div class="card topup-card">
+    <div class="card-head"><h2>{% icon "card" %}شارژ کیف پول</h2>{% if unit %}<span class="pill c-violet">هر پیامک {{ unit|money }} تومان</span>{% endif %}</div>
     {% if not acc %}
       <p class="muted">{% if unlimited %}این تعمیرگاه به خرید پیامک نیاز ندارد.{% else %}خرید پیامک برای این تعمیرگاه فعال نیست.{% endif %}</p>
-    {% elif pending_sms %}
-      <p class="note">درخواست خرید پیامک شما منتظر تأیید است. بعد از تأیید واریز، اعتبار خودکار اضافه می‌شود.</p>
-    {% elif not packs %}
-      <p class="muted">بسته‌های پیامک هنوز اعلام نشده. برای خرید با پشتیبانی پیستون تماس بگیرید.</p>
+    {% elif not unit %}
+      <p class="muted">قیمت پیامک هنوز اعلام نشده. برای شارژ با پشتیبانی پیستون تماس بگیرید.</p>
+    {% elif not online_pay %}
+      <p class="muted">پرداخت آنلاین فعلاً فعال نیست. برای شارژ با پشتیبانی پیستون تماس بگیرید.</p>
     {% else %}
-      {% if form_kind == "sms" %}{% include "crm/_pay_form.html" with items=packs kind="sms" f=form %}{% else %}{% include "crm/_pay_form.html" with items=packs kind="sms" f=None %}{% endif %}
+      <form method="post" action="{% url 'crm:wallet_topup' %}" class="form-grid topup-form" data-unit="{{ unit }}" data-min="{{ topup_min }}" data-max="{{ topup_max }}">
+        {% csrf_token %}
+        <div class="chip-row" role="group" aria-label="مبلغ‌های آماده">
+          {% for amount, count in chips %}<button type="button" class="topup-chip" data-amount="{{ amount }}"><b>{{ amount|money }}</b><small>{{ count|fa }} پیامک</small></button>{% endfor %}
+        </div>
+        <div class="field">
+          <label for="topup-amount">یا هر مبلغی که بخواهید (تومان)</label>
+          <input type="text" id="topup-amount" name="amount" inputmode="numeric" data-money="1" placeholder="مثلاً ۱۵۰٬۰۰۰" required>
+          <div class="help" id="topup-result">از {{ topup_min|money }} تا {{ topup_max|money }} تومان.</div>
+        </div>
+        <button class="btn primary lg block" type="submit">{% icon "card" %}پرداخت آنلاین و شارژ فوری</button>
+        <p class="muted small">با کارت بانکی در درگاه امن پرداخت کنید؛ پیامک‌ها همان لحظه به اعتبارتان اضافه می‌شود.</p>
+      </form>
+      <script>
+        (function () {
+          var form = document.querySelector(".topup-form"), input = form.querySelector("#topup-amount"), out = document.getElementById("topup-result");
+          var unit = +form.dataset.unit, min = +form.dataset.min, max = +form.dataset.max, start = out.textContent;
+          var fa = function (n) { return n.toLocaleString("fa-IR"); };
+          function read() { return +(input.value.replace(/[۰-۹]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(d); }).replace(/[^0-9]/g, "") || 0); }
+          function show() {
+            var amount = read();
+            if (!amount) { out.textContent = start; out.classList.remove("ok", "bad"); return; }
+            var bad = amount < min || amount > max;
+            out.textContent = bad ? "مبلغ باید بین " + fa(min) + " و " + fa(max) + " تومان باشد." : "≈ " + fa(Math.floor(amount / unit)) + " پیامک به اعتبارتان اضافه می‌شود.";
+            out.classList.toggle("bad", bad); out.classList.toggle("ok", !bad);
+            form.querySelectorAll(".topup-chip").forEach(function (c) { c.classList.toggle("on", +c.dataset.amount === amount); });
+          }
+          form.querySelectorAll(".topup-chip").forEach(function (c) {
+            c.addEventListener("click", function () { input.value = fa(+c.dataset.amount); show(); });
+          });
+          input.addEventListener("input", show);
+        })();
+      </script>
     {% endif %}
+    {% if pending_sms %}<p class="note" style="margin-top:.8rem">یک درخواست کارت‌به‌کارت قبلی منتظر تأیید است؛ بعد از تأیید، اعتبارش اضافه می‌شود.</p>{% endif %}
     {% if purchases %}
     <div class="section-title" style="margin-top:1rem">{% icon "history" "sm" %}خریدهای قبلی</div>
     <ul class="list">

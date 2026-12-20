@@ -34,6 +34,7 @@ urlpatterns = [
     path("login/code/", views_account.login_code, name="login_code"),
     path("rate/", views_account.rate, name="rate"),
     path("wallet/", views_account.sms_wallet, name="sms_wallet"),
+    path("wallet/topup/", views_account.wallet_topup, name="wallet_topup"),
     path("welcome/<str:token>/", views_account.welcome, name="welcome"),
     path("j/<str:token>/", views.public_job, name="public_job"),
     path("j/<str:token>/approve/", views.public_job_approve, name="public_job_approve"),
