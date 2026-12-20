@@ -340,7 +340,20 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   box-shadow: inset 0 0 0 1px #fb923c22;
 }
 .hv-phone { width: 272px; height: 560px; padding: 7px; border-radius: 40px; animation: floaty 7s ease-in-out infinite; }
-.hv-phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 33px; }
+/* صفحه گوشی مثل یک فیلم کوتاه: هر صفحه برنامه آرام تا پایین پیمایش می‌شود و صفحه بعد می‌آید (۱۸ ثانیه، بی‌پایان) */
+.hv-screen { --vh: 546px; position: relative; height: 100%; overflow: hidden; border-radius: 33px; background: #f3f5fa; }
+.hv-shot { position: absolute; inset: 0 0 auto; width: 100%; height: auto; opacity: 0; animation: hvshot 18s ease-in-out infinite; }
+.hv-shot:nth-child(2) { animation-delay: 6s; }
+.hv-shot:nth-child(3) { animation-delay: 12s; }
+.hv-top { position: absolute; inset: 0 0 auto; width: 100%; height: auto; z-index: 2; box-shadow: 0 4px 12px #0f172a22; }
+@keyframes hvshot {
+  0% { opacity: 0; transform: translateY(0); }
+  3% { opacity: 1; transform: translateY(0); }
+  9% { transform: translateY(0); }
+  29% { opacity: 1; transform: translateY(calc(-100% + var(--vh))); }
+  33.4% { opacity: 0; transform: translateY(calc(-100% + var(--vh))); }
+  100% { opacity: 0; transform: translateY(calc(-100% + var(--vh))); }
+}
 .hv-chip {
   position: absolute; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 16px; border-radius: 16px;
   background: #fff; border: 1px solid #121b2812; box-shadow: 0 16px 36px -12px #10172038; color: var(--night);
@@ -360,6 +373,7 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 @media (max-width: 1080px) {
   .hero-visual { min-height: 540px; }
   .hv-phone { width: 240px; height: 500px; }
+  .hv-screen { --vh: 486px; }
   .hv-income { right: -2%; } .hv-remind { left: -3%; }
   .hero-visual .job-sample { width: min(252px, 62%); right: -4%; }
 }
@@ -367,7 +381,7 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .hero-visual { min-height: 470px; max-width: 420px; margin: 6px auto 0; }
   .hv-glow { inset: 2% 3% 4%; border-radius: 32px; }
   .hv-phone { width: 210px; height: 430px; border-radius: 32px; padding: 6px; }
-  .hv-phone img { border-radius: 27px; }
+  .hv-screen { --vh: 418px; border-radius: 27px; }
   .hv-chip { padding: 7px 10px; gap: 7px; border-radius: 13px; }
   .hv-chip b { font-size: .84rem; } .hv-chip small { font-size: .66rem; }
   .hv-ic { width: 28px; height: 28px; border-radius: 9px; } .hv-ic .i { width: 15px; height: 15px; }
@@ -375,4 +389,8 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .hero-visual .job-sample { right: 0; bottom: 10px; width: min(226px, 62%); }
   .hero-visual .sample-sms { top: 6px; left: 2%; }
 }
-@media (prefers-reduced-motion: reduce) { .hv-phone, .hv-chip { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hv-phone, .hv-chip { animation: none; }
+  .hv-shot { animation: none; } .hv-shot:first-child { opacity: 1; }
+}
+.hv-screen img { border-radius: 0; }

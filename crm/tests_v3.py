@@ -937,7 +937,7 @@ class LandingSiteTests(TestCase):
         self.assertIn('id="learn"', html)
         self.assertIn("site/video/3-1-paziresh", html)
         # تصویر اصلی خود برنامه روی گوشی است، نه عکس آماده
-        self.assertRegex(html, r"site/img/dashboard(?:\.[a-f0-9]+)?\.jpg")
+        self.assertRegex(html, r"site/img/hero-dashboard(?:\.[a-f0-9]+)?\.webp")
         self.assertNotIn("site/img/workshop", html)
         self.assertNotIn("site/img/garage", html)
         self.assertIn('fetchpriority="high"', html)

@@ -35,8 +35,14 @@
     </div>
     <div class="workshop hero-visual">
       <span class="hv-glow" aria-hidden="true"></span>
-      <div class="hv-phone phone"><img src="{% static 'site/img/dashboard.jpg' %}" width="600" height="1298" fetchpriority="high"
-           alt="داشبورد پیستون روی گوشی: پذیرش موتور، موتورهای داخل تعمیرگاه و دریافتی امروز"></div>
+      <div class="hv-phone phone">
+        <div class="hv-screen" role="img" aria-label="پیستون روی گوشی: داشبورد، تخته کارهای تعمیرگاه و بستن صندوق">
+          <img class="hv-shot" src="{% static 'site/img/hero-dashboard.webp' %}" width="600" height="2523" fetchpriority="high" alt="">
+          <img class="hv-shot" src="{% static 'site/img/hero-jobs.webp' %}" width="600" height="2523" loading="lazy" decoding="async" alt="">
+          <img class="hv-shot" src="{% static 'site/img/hero-close.webp' %}" width="600" height="1231" loading="lazy" decoding="async" alt="">
+          <img class="hv-top" src="{% static 'site/img/hero-topbar.webp' %}" width="600" height="94" alt="">
+        </div>
+      </div>
       <div class="hv-chip hv-income" aria-hidden="true"><span class="hv-ic">{% icon "chart" %}</span><span><small>دریافتی امروز</small><b>۴٬۸۵۰٬۰۰۰ <i>تومان</i></b></span></div>
       <div class="hv-chip hv-remind" aria-hidden="true"><span class="hv-ic">{% icon "bell" %}</span><span><small>یادآوری سرویس</small><b>۳ مشتری امروز</b></span></div>
       <a class="job-sample" href="#tour" data-screen="job" aria-label="دیدن نمونه کارت کار در پیستون">
