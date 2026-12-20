@@ -13,7 +13,7 @@ Reply to the user in short, simple Persian.
 | Reel | Views | Skip rate | Avg watch | Share / Save rate | Follows | Hook ends with |
 |---|---|---|---|---|---|---|
 | «اول تأیید، بعد آچار.» | 30,385 | **23.3%** | 13s | 0.7% / 2.0% | 187 | . (slogan) |
-| «استاد! این خط نبود!» | 17.6K | n/a | ~27s reel | 33 shares / 115 saves | 26 | ! (overheard) |
+| «استاد! این خط نبود!» | 17,738 | **16.8%** | 15s | 0.2% / 0.7% | 26 | ! (overheard) |
 | «مشتری‌هاتو برگردون!» | 10,634 | **24.9%** | 11s | 0.7% / 2.3% | 44 | ! (command) |
 | «رمز گوشیتو به شاگردت دادی؟» | 1,743 | **28.2%** | 15s | 0.3% / 1.1% | 3 | ? (question) |
 | «استاد، آماده شد؟» | 1,523 | **32.3%** | 12s | **1.5% / 2.4%** | 11 | ? (question) |
@@ -22,6 +22,7 @@ Reply to the user in short, simple Persian.
 What this shows:
 - **Skip rate decides reach.** Instagram ranks it first. Under ~25% the reel went to non-followers (98-99.6%);
   at 28-32% it stalled within the first hour (the «آماده شد؟» reel was 19.5% followers: it never broke out).
+- The lowest skip rate (16.8%) got 17.7K even with weak share/save rates: the first frame matters more than the rest.
 - **Content quality alone does not save it.** «آماده شد؟» had the best share/like/save rates of all and still
   died at 1.5K, because a third of people skipped in the first seconds.
 - **Every flop is a question; every winner is a statement or exclamation.** Small sample (6), but consistent.
