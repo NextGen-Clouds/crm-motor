@@ -8,6 +8,17 @@ from crm.auth import ThrottledLoginView
 admin.site.site_header = f"{settings.BRAND_NAME} – تنظیمات پیشرفته"
 admin.site.site_title = "مدیریت تعمیرگاه"
 admin.site.index_title = "ویرایش اطلاعات و تنظیمات"
+_admin_allowed = admin.site.has_permission
+
+
+def _no_admin_in_demo(request):
+    """دمو با یک کلیک و بدون رمز باز می‌شود؛ مدیریت پیشرفته (حذف کاربر و ...) آن‌جا بسته است."""
+    from crm import tenancy
+
+    return tenancy.current() != tenancy.DEMO and _admin_allowed(request)
+
+
+admin.site.has_permission = _no_admin_in_demo
 
 urlpatterns = [
     path("manage/", admin.site.urls),

@@ -627,6 +627,38 @@ def shop_sms(request, key):
 
 @panel_required
 @never_cache
+def ratings_list(request):
+    """امتیازهای صاحبان تعمیرگاه به پیستون؛ نظرهایی که خودشان اجازه داده‌اند را می‌شود روی سایت گذاشت."""
+    from django.db.models import Avg, Count
+
+    from . import ratings
+    from .models import ShopRating
+
+    if request.method == "POST":
+        rating = ShopRating.objects.filter(pk=request.POST.get("id")).select_related("account").first()
+        if rating is None:
+            raise Http404
+        show = request.POST.get("action") == "feature"
+        if show and not (rating.public_ok and rating.comment):
+            messages.error(request, "این نظر اجازه نمایش ندارد یا متن ندارد.")
+        else:
+            ShopRating.objects.filter(pk=rating.pk).update(featured=show)
+            _log(request, f"نظر «{rating.account.slug}» {'روی سایت رفت' if show else 'از سایت برداشته شد'}")
+        return redirect("/panel/ratings/")
+    rows = list(ShopRating.objects.select_related("account"))
+    agg = ShopRating.objects.aggregate(n=Count("id"), avg=Avg("score"))
+    spread = {n: 0 for n in range(5, 0, -1)}
+    for r in rows:
+        spread[r.score] += 1
+    return _render(request, "panel/ratings.html", {
+        "rows": rows, "count": agg["n"] or 0, "avg": round(agg["avg"], 1) if agg["avg"] else None,
+        "spread": [(n, c, round(100 * c / len(rows)) if rows else 0) for n, c in spread.items()],
+        "min_votes": ratings.PUBLIC_MIN_VOTES, "nav": "ratings",
+    })
+
+
+@panel_required
+@never_cache
 def gateway_settings(request):
     """درگاه پرداخت آنلاین (زرین‌پال/زیبال) + پرداخت آزمایشی + فهرست پرداخت‌ها."""
     from . import payments

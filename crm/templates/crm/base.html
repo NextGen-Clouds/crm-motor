@@ -81,6 +81,13 @@
     </header>
 
     <main class="container">
+      {% if demo_site %}
+        <div class="demo-banner">
+          {% icon "zap" %}
+          <span class="grow"><b>نسخه نمایشی</b> · آزادانه امتحان کنید؛ هر شب از نو ساخته می‌شود.</span>
+          <a class="btn sm primary" href="{{ demo_site }}/register/">ساخت تعمیرگاه خودم</a>
+        </div>
+      {% endif %}
       {% if subscription and subscription.status != "ok" %}
         <div class="sub-banner {% if subscription.status == 'warn' %}warn{% else %}over{% endif %}">
           {% icon "clock" %}

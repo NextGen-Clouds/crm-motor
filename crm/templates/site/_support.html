@@ -1,0 +1,20 @@
+{% load crm_tags %}{% if contact.whatsapp or contact.telegram or contact.instagram or contact.phone %}
+<div class="support" id="support">
+  <div class="support-card" id="support-card" role="dialog" aria-label="پشتیبانی پیستون" hidden>
+    <div class="support-head">
+      <span class="support-ava">{% icon "headset" %}</span>
+      <div class="grow"><b>پشتیبانی پیستون</b><small>{% if contact.support_hours %}{{ contact.support_hours }}{% else %}سؤالی دارید؟ بپرسید.{% endif %}</small></div>
+      <button type="button" class="support-x" data-support-close aria-label="بستن">{% icon "x" %}</button>
+    </div>
+    <p>قبل از ثبت‌نام یا موقع کار با برنامه، هر سؤالی دارید بپرسید. رمز خود را برای کسی نفرستید.</p>
+    <div class="support-links">
+      {% if contact.whatsapp %}<a class="wa" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+      {% if contact.telegram %}<a class="tg" href="{{ contact.telegram }}" rel="noopener">{% icon "send" %}تلگرام</a>{% endif %}
+      {% if contact.instagram %}<a class="ig" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+      {% if contact.phone %}<a class="ph" href="tel:{{ contact.phone }}">{% icon "phone" %}تماس</a>{% endif %}
+    </div>
+    <a class="support-faq" href="/#faq">سؤال‌های رایج{% icon "chev-left" %}</a>
+  </div>
+  <a class="support-fab" href="/contact/" aria-controls="support-card" aria-expanded="false" aria-label="پشتیبانی">{% icon "headset" %}<span class="support-dot" aria-hidden="true"></span></a>
+</div>
+{% endif %}

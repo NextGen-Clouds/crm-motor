@@ -61,5 +61,15 @@ def shop(request):
         "badges": SimpleLazyObject(_badges),
         "activity_new": SimpleLazyObject(_activity_badge) if request.user.is_staff else 0,
         "app_version": app_version(),
+        "demo_site": _demo_site(request),
     })
     return ctx
+
+
+def _demo_site(request):
+    """در دمو: آدرس سایت برای دکمه «ساخت تعمیرگاه خودم» در بنر «نسخه نمایشی». جای دیگر خالی."""
+    from . import tenancy
+
+    if tenancy.current() != tenancy.DEMO or not settings.SITE_HOSTS:
+        return ""
+    return f"{request.scheme}://{settings.SITE_HOSTS[0]}"

@@ -1,0 +1,12 @@
+{% load crm_tags %}<form method="post" action="{% url 'crm:rate' %}" class="rate-form">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <div class="stars" role="radiogroup" aria-label="امتیاز از ۱ تا ۵">
+    {% for n in "54321" %}<input type="radio" name="score" value="{{ n }}" id="star{{ n }}{{ suffix }}" {% if r and r.score|stringformat:"s" == n %}checked{% endif %}><label for="star{{ n }}{{ suffix }}" title="{{ n|fa }} از ۵">{% icon "star" %}<span class="sr-only">{{ n|fa }} ستاره</span></label>{% endfor %}
+  </div>
+  <textarea name="comment" rows="2" maxlength="300" placeholder="یک جمله: چه چیزی خوب است، چه چیزی بهتر شود؟ (اختیاری)">{{ r.comment|default:"" }}</textarea>
+  <label class="check small"><input type="checkbox" name="public_ok" value="1" {% if r.public_ok %}checked{% endif %}> اجازه می‌دهم نظرم با نام تعمیرگاه روی سایت پیستون بیاید</label>
+  <div class="rate-actions">
+    <button class="btn primary" type="submit">{% icon "check" "sm" %}{% if r %}ذخیره نظر{% else %}ثبت امتیاز{% endif %}</button>
+    {% if later %}<button class="btn ghost" type="submit" name="action" value="later" formnovalidate>بعداً</button>{% endif %}
+  </div>
+</form>

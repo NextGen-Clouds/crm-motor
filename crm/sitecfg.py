@@ -13,7 +13,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-CONTACT_KEYS = ("instagram", "whatsapp", "phone", "email", "address")
+CONTACT_KEYS = ("instagram", "whatsapp", "phone", "email", "address", "telegram", "support_hours")
 PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
@@ -30,6 +30,22 @@ def contact():
     saved = _load().get("contact") or {}
     base = settings.SITE_CONTACT
     return {k: str(saved[k]) if k in saved else str(base.get(k, "") or "") for k in CONTACT_KEYS}
+
+
+def contact_links():
+    """راه‌های تماس آماده برای قالب (لینک کامل)؛ سایت، پشتیبانی داخل برنامه و صفحه تماس از همین می‌خوانند."""
+    c = contact()
+    return {
+        "whatsapp": f"https://wa.me/{c['whatsapp'].lstrip('+')}" if c.get("whatsapp") else "",
+        "instagram": f"https://instagram.com/{c['instagram'].lstrip('@')}" if c.get("instagram") else "",
+        "instagram_id": c.get("instagram", "").lstrip("@"),
+        "phone": c.get("phone", ""),
+        "email": c.get("email", ""),
+        "address": c.get("address", ""),
+        "telegram": f"https://t.me/{c['telegram']}" if c.get("telegram") else "",
+        "telegram_id": c.get("telegram", ""),
+        "support_hours": c.get("support_hours", ""),
+    }
 
 
 def clean_contact(data):
@@ -57,6 +73,12 @@ def clean_contact(data):
     if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         errors["email"] = "ایمیل درست نیست."
     out["email"] = email
+    tg = (data.get("telegram") or "").strip()
+    tg = re.sub(r"^(https?://)?(www\.)?(t\.me|telegram\.me)/", "", tg).strip("/").lstrip("@")
+    if tg and not re.fullmatch(r"[A-Za-z0-9_]{4,32}", tg):
+        errors["telegram"] = "آیدی تلگرام فقط حروف انگلیسی، عدد و _ دارد."
+    out["telegram"] = tg
+    out["support_hours"] = re.sub(r"\s+", " ", (data.get("support_hours") or "")).strip()[:40]
     # نشانی کسب‌وکار (برای صفحه «تماس با ما»؛ درگاه پرداخت و اینماد آن را می‌خواهند)
     out["address"] = re.sub(r"\s+", " ", (data.get("address") or "")).strip()[:200]
     return out, errors

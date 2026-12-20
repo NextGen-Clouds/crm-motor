@@ -62,5 +62,11 @@
   <p class="muted">موجودی، خرید بسته پیامک و سابقه پیامک‌هایی که برای مشتری‌ها رفته، در «کیف پول پیامک» است.</p>
   <a class="btn" href="{% url 'crm:sms_wallet' %}">{% icon "wallet" %}رفتن به کیف پول پیامک</a>
 </div>
+{% if owner %}
+<div class="card rate-card" style="margin-top:1rem" id="rate">
+  <div class="card-head"><h2>{% icon "star" %}نظر شما درباره پیستون</h2>{% if my_rating %}<span class="pill c-amber">{{ my_rating.score|fa }} از ۵</span>{% endif %}</div>
+  {% include "crm/_rate_form.html" with r=my_rating later=False suffix="a" %}
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}

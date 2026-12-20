@@ -22,6 +22,7 @@
     <a href="/panel/plans/" class="{% if nav == 'plans' %}on{% endif %}">پلن‌ها</a>
     <a href="/panel/sms/" class="{% if nav == 'sms' %}on{% endif %}">پیامک</a>
     <a href="/panel/payment/" class="{% if nav == 'payment' %}on{% endif %}">درگاه</a>
+    <a href="/panel/ratings/" class="{% if nav == 'ratings' %}on{% endif %}">نظرها</a>
     <a href="/panel/site/" class="{% if nav == 'site' %}on{% endif %}">سایت</a>
     <form method="post" action="/panel/logout/">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج" aria-label="خروج">{% icon "logout" %}</button></form>
   </nav>

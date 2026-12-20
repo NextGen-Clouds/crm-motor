@@ -241,3 +241,91 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .home .mobile-bar { inset-inline: 6px; }
   .home .mobile-bar .btn { font-size: .83rem; padding: 7px; }
 }
+
+
+/* ---- پیش‌نمایش زنده ---- */
+.sample-status { transition: background .3s, color .3s; }
+.sample-status.st-received { color: #475569; background: #f1f5f9; }
+.sample-status.st-received::before { background: #94a3b8; }
+.sample-status.st-ready { color: #047857; background: #e7f8f0; }
+.sample-status.st-ready::before { background: #10b981; }
+.sample-status.st-done { color: #9a3412; background: #fff1e7; }
+.sample-status.st-done::before { background: var(--orange); }
+.sample-status.bump { animation: bump .35s ease; }
+@keyframes bump { 40% { transform: scale(1.08); } }
+.sample-sms {
+  position: absolute; bottom: 132px; left: -10px; display: flex; align-items: center; gap: 8px; max-width: 88%;
+  padding: 9px 13px; border-radius: 14px; background: #121a27; color: #fff; font-size: .82rem; font-weight: 700;
+  box-shadow: 0 14px 30px -8px #0f172a66; opacity: 0; transform: translateY(10px) scale(.96); pointer-events: none;
+  transition: opacity .35s ease, transform .35s ease;
+}
+.sample-sms.show { opacity: 1; transform: none; }
+.sample-sms .i { width: 17px; height: 17px; flex: none; }
+.sample-sms .i:first-child { color: #fb923c; }
+.sample-sms .i:last-child { color: #34d399; }
+.home .tabs button { position: relative; overflow: hidden; }
+.home .tabs button.playing::after {
+  content: ""; position: absolute; inset-inline: 12px; bottom: 5px; height: 2px; border-radius: 2px;
+  background: var(--orange); transform-origin: right; animation: tabprogress 5.5s linear forwards;
+}
+@keyframes tabprogress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.home .panel.on .phone { animation: floaty 6s ease-in-out infinite; }
+@keyframes floaty { 50% { transform: translateY(-7px); } }
+@media (max-width: 700px) { .sample-sms { bottom: auto; top: 12px; left: 8px; font-size: .74rem; padding: 7px 10px; } }
+@media (prefers-reduced-motion: reduce) {
+  .home .panel.on .phone, .sample-status.bump { animation: none; }
+  .sample-sms { display: none; }
+}
+
+/* ---- بنر پشتیبانی بعد از سؤال‌ها ---- */
+.help-banner {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 28px; padding: 20px 22px; border-radius: 22px;
+  background: linear-gradient(120deg, #fff7ed, #fff 60%); border: 1px solid #fed7aa;
+}
+.hb-ic { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(135deg, #fb923c, var(--brand-600)); color: #fff; flex: none; }
+.hb-ic .i { width: 26px; height: 26px; }
+.hb-text { flex: 1 1 220px; }
+.hb-text h3 { font-size: 1.15rem; margin: 0; }
+.hb-text p { margin: 2px 0 0; color: #555e68; font-size: .92rem; }
+.hb-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.hb-links a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 13px; color: #fff; font-weight: 700; font-size: .9rem; }
+.hb-links .wa { background: #16a34a; } .hb-links .tg { background: #229ed9; } .hb-links .ph { background: #1e293b; }
+.hb-links .ig { background: linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af); }
+.hb-links .i { width: 18px; height: 18px; }
+@media (max-width: 560px) { .help-banner { text-align: center; justify-content: center; } .hb-links { justify-content: center; width: 100%; } }
+
+/* ---- اعتماد: تعداد تعمیرگاه‌ها و نظرها (فقط عددهای واقعی) ---- */
+.proof-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 13px; border-radius: 999px;
+  background: #fff; border: 1px solid #ececf0; box-shadow: 0 4px 14px #1017200d; font-size: .84rem; font-weight: 700; color: #2b2f36; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 0 #22c55e88; animation: livedot 2s infinite; }
+@keyframes livedot { 70% { box-shadow: 0 0 0 8px #22c55e00; } 100% { box-shadow: 0 0 0 0 #22c55e00; } }
+.score-line { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; color: #555e68; }
+.score-line b { font-size: 2.6rem; line-height: 1; color: var(--night); }
+.score-stars { letter-spacing: 2px; font-size: 1.2rem; color: #e2e8f0; } .score-stars .on { color: #f59e0b; }
+.t-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.t-card { margin: 0; padding: 22px; border-radius: 20px; background: #fff; border: 1px solid #ececf0; box-shadow: 0 10px 30px -16px #10172033; display: flex; flex-direction: column; gap: 12px; }
+.t-stars span { color: #e2e8f0; font-size: 1.1rem; } .t-stars span.on { color: #f59e0b; }
+.t-card blockquote { margin: 0; font-size: .98rem; line-height: 1.9; color: #2b2f36; flex: 1; }
+.t-card figcaption { display: flex; align-items: center; gap: 10px; }
+.t-card figcaption b { display: block; font-size: .92rem; } .t-card figcaption small { display: block; color: #6b7280; font-size: .8rem; }
+.t-ava { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff1e7; color: var(--orange); font-weight: 800; }
+
+/* ---- بدون پیستون / با پیستون ---- */
+.compare { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; max-width: 920px; margin: 0 auto; }
+.compare-col { padding: 24px; border-radius: 22px; }
+.compare-col h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 1.1rem; }
+.compare-col h3 .i { width: 26px; height: 26px; padding: 4px; border-radius: 50%; stroke-width: 3; }
+.compare-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.compare-col li { padding: 12px 14px; border-radius: 14px; font-size: .95rem; line-height: 1.8; }
+.compare-col.before { background: #f6f6f8; color: #5b616b; }
+.compare-col.before h3 .i { background: #e5e7eb; color: #6b7280; }
+.compare-col.before li { background: #fff; }
+.compare-col.after { background: linear-gradient(160deg, #1b1d22, #262a31); color: #fff; box-shadow: 0 24px 50px -24px #0f172a88; }
+.compare-col.after h3 .i { background: var(--orange); color: #fff; }
+.compare-col.after li { background: #ffffff10; border: 1px solid #ffffff14; font-weight: 700; }
+@media (max-width: 700px) { .compare { grid-template-columns: 1fr; } }
+
+/* ---- نمایان شدن آرام بخش‌ها هنگام پیمایش ---- */
+.rv-on .rv { opacity: 0; transform: translateY(16px); transition: opacity .55s ease, transform .55s ease; }
+.rv-on .rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }

@@ -22,6 +22,10 @@
         {% elif form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز عبور درست نیست.</li></ul>
           <p class="note warn">آدرس تعمیرگاه را چک کنید. رمز را با همان زبان صفحه‌کلید و رقم‌های موقع ثبت‌نام وارد کنید.</p>
         {% endif %}
+        {% if request.tenant == "demo" %}
+        <a class="btn primary lg block" href="{% url 'crm:demo_try' %}">{% icon "zap" %}ورود سریع به دمو، بدون رمز</a>
+        <p class="muted small" style="text-align:center;margin:.4rem 0 1rem">نسخه نمایشی است و هر شب از نو ساخته می‌شود.</p>
+        {% endif %}
         <form method="post" class="form-grid">
           {% csrf_token %}
           <div class="field">

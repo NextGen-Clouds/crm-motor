@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 
-from . import sitecfg, subscription, tenancy
+from . import ratings, sitecfg, subscription, tenancy
 from .auth import SHOP_COOKIE
 from .utils import normalize_phone, to_en_digits
 
@@ -68,16 +68,17 @@ FAQ = [
 ]
 
 
+# «بدون پیستون / با پیستون»: کوتاه و از زبان خود تعمیرکار
+COMPARE = [
+    ("دنبال دفتر بگردید ببینید دفعه قبل روی موتور چه کاری شد", "سابقه هر موتور با جستجوی پلاک یا موبایل"),
+    ("مشتری مدام زنگ بزند «موتورم آماده شد؟»", "پیامک «آماده تحویل» خودکار، با لینک فاکتور"),
+    ("آخر شب، پول دخل با حساب جور درنیاید", "بستن صندوق در یک دقیقه و گزارش سود ماه"),
+    ("یادتان برود وقت سرویس بعدی کیست", "یادآوری سرویس خودکار برای مشتری"),
+]
+
+
 def _contact():
-    c = sitecfg.contact()
-    return {
-        "whatsapp": f"https://wa.me/{c['whatsapp'].lstrip('+')}" if c.get("whatsapp") else "",
-        "instagram": f"https://instagram.com/{c['instagram'].lstrip('@')}" if c.get("instagram") else "",
-        "instagram_id": c.get("instagram", "").lstrip("@"),
-        "phone": c.get("phone", ""),
-        "email": c.get("email", ""),
-        "address": c.get("address", ""),
-    }
+    return sitecfg.contact_links()
 
 
 def _billing_ctx():
@@ -92,10 +93,24 @@ def home(request):
     return render(request, "site/index.html", {
         **_billing_ctx(),
         "features": FEATURES, "lessons": LESSONS, "faq": FAQ, "contact": contact, "steps": STEPS, "tour": TOUR,
-        "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email")),
-        "app_url": settings.APP_URL,
+        "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email", "telegram")),
+        "app_url": settings.APP_URL, "demo_url": _demo_url(request), "proof": ratings.site_summary(),
+        "compare": COMPARE,
         "canonical": request.build_absolute_uri("/"),
     })
+
+
+def _demo_url(request):
+    """آدرس «دموی زنده» (ورود بدون رمز به تعمیرگاه نمونه) یا خالی اگر دمو نیست."""
+    if not settings.TENANT_DOMAIN or not tenancy.exists(tenancy.DEMO):
+        return ""
+    return f"{request.scheme}://{tenancy.host_for(tenancy.DEMO)}/try/"
+
+
+def demo(request):
+    """pistonlabs.ir/demo/ : لینک کوتاه دمو برای اینستاگرام و پیام‌ها."""
+    url = _demo_url(request)
+    return redirect(url or "/register/")
 
 
 def robots(request):

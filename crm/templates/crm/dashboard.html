@@ -107,6 +107,13 @@
   </div>
 
   <div>
+    {% if rating_ask %}
+    <div class="card rate-card">
+      <div class="card-head"><h2><span class="h-ico c-amber">{% icon "star" %}</span>پیستون را چطور می‌بینید؟</h2></div>
+      <p class="muted small">دو هفته است با پیستون کار می‌کنید. امتیاز شما به ما می‌گوید چه چیزی را بهتر کنیم.</p>
+      {% include "crm/_rate_form.html" with r=None later=True suffix="d" %}
+    </div>
+    {% endif %}
     {% if low_count or recos_due or pending or sms_low is not None %}
     <div class="card accent">
       <div class="card-head"><h2><span class="h-ico c-amber">{% icon "alert" %}</span>کارهای امروز</h2></div>

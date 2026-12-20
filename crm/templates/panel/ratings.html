@@ -1,0 +1,43 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}نظر تعمیرگاه‌ها{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "star" %}نظر تعمیرگاه‌ها درباره پیستون</h1>
+  {% if avg %}<span class="pill c-amber">{{ avg|fa }} از ۵ · {{ count|fa }} رأی</span>{% endif %}
+</div>
+<p class="muted">صاحب هر تعمیرگاه دو هفته بعد از ثبت‌نام روی داشبوردش امتیاز می‌دهد (و از صفحه «اشتراک» عوضش می‌کند).
+  میانگین وقتی روی سایت می‌آید که دست‌کم {{ min_votes|fa }} رأی باشد. نظر متنی فقط اگر خودش اجازه داده باشد و شما «روی سایت» بزنید.</p>
+
+<div class="grid-2 even">
+  <div class="card">
+    <div class="card-head"><h3>پخش امتیازها</h3></div>
+    {% for n, c, pct in spread %}
+    <div class="rate-row"><span>{{ n|fa }} ★</span><span class="rate-bar"><i style="width:{{ pct }}%"></i></span><b>{{ c|fa }}</b></div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>روی سایت</h3></div>
+    <p class="small">{% if count >= min_votes %}میانگین {{ avg|fa }} از ۵ روی صفحه اصلی دیده می‌شود.{% else %}هنوز {{ count|fa }} رأی؛ میانگین بعد از {{ min_votes|fa }} رأی روی سایت می‌آید.{% endif %}</p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h3>{% icon "message" %}همه نظرها</h3></div>
+  {% if rows %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>تعمیرگاه</th><th>امتیاز</th><th>نظر</th><th>سایت</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr>
+        <td><a href="/panel/shops/{{ r.account.slug }}/">{{ r.account.shop_name }}</a><div class="muted small">{{ r.account.city|default:"" }} · {{ r.updated_at|jdate }}</div></td>
+        <td><b style="color:#d97706">{% for i in "12345" %}{% if forloop.counter <= r.score %}★{% else %}☆{% endif %}{% endfor %}</b></td>
+        <td class="small">{{ r.comment|default:"—" }}{% if r.comment and not r.public_ok %}<div class="muted">اجازه نمایش نداده</div>{% endif %}</td>
+        <td>{% if r.public_ok and r.comment %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}">
+            {% if r.featured %}<button class="btn sm" name="action" value="hide">برداشتن</button><span class="pill c-green">روی سایت</span>
+            {% else %}<button class="btn sm primary" name="action" value="feature">روی سایت</button>{% endif %}
+          </form>{% else %}<span class="muted small">—</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">هنوز کسی امتیاز نداده.</p>{% endif %}
+</div>
+{% endblock %}

@@ -5,6 +5,7 @@
 <section class="hero" id="top" aria-labelledby="headline">
   <div class="wrap hero-in">
     <div class="hero-text">
+      {% if proof.shops %}<p class="proof-pill"><span class="live-dot" aria-hidden="true"></span>بیش از {{ proof.shops|fa }} تعمیرگاه در پیستون ثبت‌نام کرده‌اند</p>{% endif %}
       <p class="overline">نرم‌افزار تخصصی تعمیرگاه موتورسیکلت</p>
       <h1 id="headline">مدیریت تعمیرگاه،<br><span>از پذیرش تا تحویل</span></h1>
       <p class="intro">روی گوشی کارت کار بسازید، اجرت و قطعه را ثبت کنید و یادآوری سرویس را به پیستون بسپارید.</p>
@@ -13,12 +14,20 @@
           {% if signup_open %}{% if trial_days %}شروع رایگان {{ trial_days|fa }} روزه{% else %}ثبت‌نام تعمیرگاه{% endif %}{% else %}درخواست راه‌اندازی{% endif %}
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         </a>
+        {% if demo_url %}
+        <a class="btn ghost-light" href="{{ demo_url }}" data-demo>
+          {% icon "zap" %}
+          امتحان دمو، بدون ثبت‌نام
+        </a>
+        {% else %}
         <a class="btn ghost-light" href="#learn" data-watch>
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>
           ویدیوی پذیرش
         </a>
+        {% endif %}
       </div>
       <div class="assurances">
+        {% if demo_url %}<a href="#learn" data-watch><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>ویدیوی ۱۵ ثانیه‌ای</a>{% endif %}
         <span>{% icon "check" %}بدون نیاز به نصب</span>
         {% if signup_open and trial_days %}<span>{% icon "check" %}بدون کارت بانکی</span>{% endif %}
         <a href="#trust">{% icon "shield" %}نماد اعتماد</a>
@@ -35,10 +44,11 @@
         <span class="sample-top">
           <span class="sample-icon">{% icon "wrench" %}</span>
           <span><small>کارت کار ۱۲۴</small><b>هوندا ۱۲۵</b></span>
-          <span class="sample-status">در حال تعمیر</span>
+          <span class="sample-status" data-live-status>در حال تعمیر</span>
         </span>
         <span class="sample-bottom">تعویض روغن و تنظیم زنجیر{% icon "chev-left" %}</span>
       </a>
+      <div class="sample-sms" data-live-sms aria-hidden="true">{% icon "message" %}<span>پیامک «آماده تحویل» برای علی رفت</span>{% icon "check" %}</div>
     </div>
   </div>
 </section>
@@ -89,6 +99,25 @@
       {% for ic, title, text in features %}
       <div class="feature"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
       {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section" id="compare">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">چرا پیستون؟</span>
+      <h2>یک روز کاری، با پیستون و بدون آن</h2>
+    </div>
+    <div class="compare">
+      <div class="compare-col before">
+        <h3>{% icon "x" %}بدون پیستون</h3>
+        <ul>{% for before, after in compare %}<li>{{ before }}</li>{% endfor %}</ul>
+      </div>
+      <div class="compare-col after">
+        <h3>{% icon "check" %}با پیستون</h3>
+        <ul>{% for before, after in compare %}<li>{{ after }}</li>{% endfor %}</ul>
+      </div>
     </div>
   </div>
 </section>
@@ -148,6 +177,29 @@
   </div>
 </section>
 
+{% if proof.avg or proof.featured %}
+<section class="section soft" id="reviews">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">نظر تعمیرکارها</span>
+      <h2>تعمیرگاه‌ها درباره پیستون چه می‌گویند</h2>
+      {% if proof.avg %}<p class="score-line"><b>{{ proof.avg|fa }}</b><span class="score-stars" aria-hidden="true">{% for i in "12345" %}<span class="{% if forloop.counter <= proof.stars %}on{% endif %}">★</span>{% endfor %}</span><span>از ۵، بر اساس {{ proof.votes|fa }} رأی صاحبان تعمیرگاه</span></p>{% endif %}
+    </div>
+    {% if proof.featured %}
+    <div class="t-grid">
+      {% for r in proof.featured %}
+      <figure class="t-card">
+        <div class="t-stars" aria-label="{{ r.score|fa }} از ۵">{% for i in "12345" %}<span class="{% if forloop.counter <= r.score %}on{% endif %}">★</span>{% endfor %}</div>
+        <blockquote>{{ r.comment }}</blockquote>
+        <figcaption><span class="t-ava">{{ r.account.shop_name|initial }}</span><span><b>{{ r.account.shop_name }}</b>{% if r.account.city %}<small>{{ r.account.city }}</small>{% endif %}</span></figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <section class="section" id="faq">
   <div class="wrap narrow">
     <div class="head"><h2>سؤال‌های رایج</h2></div>
@@ -161,6 +213,18 @@
       </details>
       {% endif %}
     </div>
+    {% if has_contact %}
+    <div class="help-banner">
+      <span class="hb-ic">{% icon "headset" %}</span>
+      <div class="hb-text"><h3>جوابتان را پیدا نکردید؟</h3><p>از پشتیبانی پیستون بپرسید{% if contact.support_hours %} · {{ contact.support_hours }}{% endif %}</p></div>
+      <div class="hb-links">
+        {% if contact.whatsapp %}<a class="wa" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
+        {% if contact.telegram %}<a class="tg" href="{{ contact.telegram }}" rel="noopener">{% icon "send" %}تلگرام</a>{% endif %}
+        {% if contact.instagram %}<a class="ig" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
+        {% if contact.phone and not contact.whatsapp %}<a class="ph" href="tel:{{ contact.phone }}">{% icon "phone" %}تماس</a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 </section>
 
@@ -170,18 +234,18 @@
       <h2>{% if signup_open %}اولین موتور را در پیستون پذیرش کنید{% else %}با ما در تماس باشید{% endif %}</h2>
       {% if signup_open %}
       <p class="lead">بعد از ثبت‌نام، آدرس اختصاصی تعمیرگاهتان آماده می‌شود.{% if trial_days %} {{ trial_days|fa }} روز اول رایگان است.{% endif %}</p>
-      <div class="contacts"><a class="btn white lg" href="/register/">{% if trial_days %}شروع رایگان{% else %}ثبت‌نام{% endif %}</a><a class="btn ghost-light lg" href="/pricing/">{% icon "tag" %}دیدن تعرفه</a></div>
+      <div class="contacts"><a class="btn white lg" href="/register/">{% if trial_days %}شروع رایگان{% else %}ثبت‌نام{% endif %}</a>{% if demo_url %}<a class="btn ghost-light lg" href="{{ demo_url }}">{% icon "zap" %}امتحان دمو</a>{% else %}<a class="btn ghost-light lg" href="/pricing/">{% icon "tag" %}دیدن تعرفه</a>{% endif %}</div>
       {% else %}
       <p class="lead">برای راه‌اندازی پیستون در تعمیرگاهتان پیام بدهید.</p>
       {% endif %}
-      {% if has_contact %}
+      {% if not signup_open and has_contact %}
       <div class="contacts small-contacts">
         {% if contact.whatsapp %}<a class="btn ghost-light" href="{{ contact.whatsapp }}" rel="noopener">{% icon "message" %}واتس‌اپ</a>{% endif %}
         {% if contact.instagram %}<a class="btn ghost-light" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام <span dir="ltr">@{{ contact.instagram_id }}</span></a>{% endif %}
         {% if contact.phone %}<a class="btn ghost-light" href="tel:{{ contact.phone }}">{% icon "phone" %}<span dir="ltr">{{ contact.phone|fa }}</span></a>{% endif %}
         {% if contact.email %}<a class="btn ghost-light" href="mailto:{{ contact.email }}">{% icon "send" %}<span dir="ltr">{{ contact.email }}</span></a>{% endif %}
       </div>
-      {% else %}
+      {% elif not has_contact %}
       <p class="lead small">راه‌های تماس به‌زودی این‌جا قرار می‌گیرد.</p>
       {% endif %}
     </div>

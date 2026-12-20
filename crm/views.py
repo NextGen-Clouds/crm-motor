@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import accounting, activity, services, sms
+from . import accounting, activity, ratings, services, sitecfg, sms
 from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
@@ -75,6 +75,7 @@ def dashboard(request):
             .select_related("motorcycle__customer", "technician").order_by("date", "id")[:8],
             "auto_send": sms.auto_send_enabled(),
             "sms_low": None,  # فقط صاحب تعمیرگاه (پایین) مقدار می‌گیرد؛ نبودنش در قالب «نه None» حساب می‌شود
+            "rating_ask": is_owner(request.user) and ratings.should_ask(request),
             **(_owner_dashboard(today) if is_owner(request.user) else {}),
             "statuses": statuses,
             "donut": ", ".join(segs) or "#e5e9f2 0 100%",
@@ -929,5 +930,6 @@ def more(request):
             "appts_today": Appointment.objects.filter(
                 date=timezone.localdate(), status=Appointment.STATUS_BOOKED
             ).count(),
+            "support": sitecfg.contact_links(),
         },
     )

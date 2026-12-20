@@ -349,6 +349,27 @@ tech company. Zero starting capital, very small team.
       linked in the footer. `robots.txt` hides `/pay/`.
     - The model is `OnlinePayment` (migration 0021): `Payment` is the existing job-payment model.
 
+30. **Landing upgrades inspired by another site (Dec 2026).** Ideas only, our own design and copy:
+    - **One-click demo:** `demo.pistonlabs.ir/try/` (`views_account.demo_try`, only on the demo tenant) logs in the
+      demo user without a password; `pistonlabs.ir/demo/` redirects there (for Instagram bio). Hero button «امتحان
+      دمو، بدون ثبت‌نام», final card button, «ورود سریع به دمو» on the demo login page, and a «نسخه نمایشی» banner
+      inside the demo with «ساخت تعمیرگاه خودم». Django admin (`/manage/`) is closed in the demo. This reverses
+      «public demo removed» from item 16 at the owner's request; the central `/login/` still does not list the demo.
+    - **Live preview:** the hero job card cycles its status (received → in progress → ready + «SMS sent» toast →
+      delivered); the «پیستون روی گوشی شما» tabs auto-advance like stories with a progress bar, stop on first
+      manual choice, mouse hover, or when out of view. Sections fade in on scroll. All off with reduced motion.
+    - **Support:** floating support button on every site page (`site/_support.html`) + «جوابتان را پیدا نکردید؟»
+      banner after the FAQ + «پشتیبانی پیستون» card on the app's «منو» page. New panel fields: Telegram id and
+      support hours (`sitecfg.contact_links()` builds the links for all of them).
+    - **Real ratings only** (`crm/ratings.py`, `ShopRating` in the platform DB, migration 0022): owners get a rating
+      card on the dashboard 14 days after signup («بعداً» = 7-day cookie) and can edit it on `/account/`. The site
+      shows the average only with ≥ 10 votes, and a comment only if the owner allowed it and the panel
+      («نظرها», `/panel/ratings/`) picked it; withdrawing permission removes it. Hero pill «بیش از N تعمیرگاه …»
+      shows only from 20 shops, rounded down to tens.
+    - «بدون پیستون / با پیستون» comparison section after the features.
+    - Not done on purpose: AI chat (foreign AI services and cost), forever-free tier (business decision), night
+      mode for the app (planned next).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

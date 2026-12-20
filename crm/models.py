@@ -1590,3 +1590,27 @@ class OnlinePayment(models.Model):
 
     def __str__(self):
         return f"{self.plan_name} ({self.get_status_display()})"
+
+
+class ShopRating(models.Model):
+    """امتیاز صاحب تعمیرگاه به پیستون (۱ تا ۵)، فقط در دیتابیس پلتفرم.
+
+    روی سایت فقط رأی واقعی می‌آید: میانگین وقتی رأی کافی باشد، و نظر متنی فقط با اجازه خود او و انتخاب پنل.
+    """
+
+    account = models.OneToOneField(ShopAccount, on_delete=models.CASCADE, related_name="rating", verbose_name="تعمیرگاه")
+    score = models.PositiveSmallIntegerField("امتیاز")
+    comment = models.CharField("نظر", max_length=300, blank=True)
+    public_ok = models.BooleanField("اجازه نمایش روی سایت", default=False)
+    featured = models.BooleanField("روی سایت", default=False)
+    created_at = models.DateTimeField("ثبت", auto_now_add=True)
+    updated_at = models.DateTimeField("آخرین تغییر", auto_now=True)
+
+    class Meta:
+        verbose_name = "امتیاز تعمیرگاه"
+        verbose_name_plural = "امتیازهای تعمیرگاه‌ها"
+        ordering = ["-updated_at"]
+        constraints = [models.CheckConstraint(condition=models.Q(score__gte=1, score__lte=5), name="rating_score_1_to_5")]
+
+    def __str__(self):
+        return f"{self.account_id}: {self.score}"

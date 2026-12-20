@@ -145,6 +145,8 @@ SITE_CONTACT = {
     "phone": env("SITE_PHONE", ""),          # مثل 09121234567
     "email": env("SITE_EMAIL", ""),
     "address": env("SITE_ADDRESS", ""),
+    "telegram": env("SITE_TELEGRAM", ""),
+    "support_hours": env("SITE_SUPPORT_HOURS", ""),
 }
 STORAGES = {
     "default": {"BACKEND": "crm.tenancy.TenantFileSystemStorage"},

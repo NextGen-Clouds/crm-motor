@@ -15,11 +15,11 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.http import require_POST
 
-from . import activity, payments, sitecfg, sms, subscription, tenancy
+from . import activity, payments, ratings, sitecfg, sms, subscription, tenancy
 from .auth import remember_shop
 from .forms import JalaliDateField
 from .models import Plan, RenewalRequest, ShopAccount
-from .permissions import is_owner, owner_required
+from .permissions import is_owner, owner_required, safe_next
 
 WELCOME_TTL = 30 * 60  # وقت کافی برای خاموش کردن فیلترشکن و دوباره زدن لینک
 
@@ -109,6 +109,7 @@ def account(request):
     return render(request, "crm/account.html", {
         "acc": acc, "state": state, "plans": plans, "packs": packs, "renewals": renewals if owner else [], "owner": owner,
         "form": form, "form_kind": form_kind, "billing": sitecfg.billing(), "online_pay": payments.ready(),
+        "my_rating": ratings.current(slug)[1] if owner else None,
         "pending": Plan.KIND_PLAN in pending, "pending_sms": Plan.KIND_SMS in pending,
         "grace_days": subscription.GRACE_DAYS, "sms_mode": sms.mode(),
     })
@@ -151,6 +152,46 @@ def submit_purchase(request, slug, acc, choices, pending):
         activity.record(request, activity.SETTINGS, f"درخواست تمدید اشتراک پیستون: {plan.name}", amount=plan.price)
         messages.success(request, "درخواست تمدید ثبت شد. بعد از تأیید واریز، اشتراک خودکار تمدید می‌شود.")
     return back, form, form_kind
+
+
+@owner_required
+@require_POST
+def rate(request):
+    """امتیاز صاحب تعمیرگاه به پیستون (از کارت داشبورد یا صفحه اشتراک)."""
+    acc, _rating = ratings.current(getattr(request, "tenant", None))
+    if acc is None:
+        raise Http404
+    back = redirect(safe_next(request, "/"))
+    if request.POST.get("action") == "later":
+        back.set_cookie(ratings.SNOOZE_COOKIE, "1", max_age=ratings.SNOOZE_DAYS * 86400, samesite="Lax",
+                        secure=request.is_secure(), httponly=True)
+        return back
+    raw = (request.POST.get("score") or "").strip()
+    if raw not in {"1", "2", "3", "4", "5"}:
+        messages.error(request, "یک امتیاز از ۱ تا ۵ ستاره انتخاب کنید.")
+        return back
+    comment = " ".join((request.POST.get("comment") or "").split())[:300]
+    ratings.save(acc, int(raw), comment, request.POST.get("public_ok") == "1")
+    activity.record(request, activity.SETTINGS, f"امتیاز به پیستون: {raw} از ۵")
+    messages.success(request, "ممنون از نظرتان! به بهتر شدن پیستون کمک می‌کند.")
+    return back
+
+
+def demo_try(request):
+    """دموی زنده با یک کلیک (فقط demo.pistonlabs.ir): بدون رمز با کاربر نمونه وارد می‌شود.
+
+    دمو هر شب از نو ساخته می‌شود، پیامک نمی‌فرستد و رمز و کاربرهایش قفل است (views_settings._demo_locked).
+    """
+    from .management.commands.create_tenant import DEMO_USER
+
+    if getattr(request, "tenant", None) != tenancy.DEMO:
+        raise Http404
+    user = User.objects.filter(username=DEMO_USER, is_active=True).first()
+    if user is None:
+        raise Http404
+    if request.user != user:
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("crm:dashboard")
 
 
 @owner_required

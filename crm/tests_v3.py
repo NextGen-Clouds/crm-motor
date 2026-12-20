@@ -1106,9 +1106,9 @@ class TenancyTests(TestCase):
         from io import StringIO
 
         self.call("create_tenant", "demo", demo=True, stdout=StringIO())
-        # دمو دیگر روی سایت عمومی نیست (جایش ثبت‌نام آمده)، ولی خودش هنوز کار می‌کند
+        # دمو با یک کلیک از سایت (درخواست صاحب پیستون، آذر ۱۴۰۵)؛ ورود مرکزی هنوز آن را نشان نمی‌دهد
         landing = self.client.get("/", HTTP_HOST="pistonlabs.ir")
-        self.assertNotContains(landing, "demo.pistonlabs.ir")
+        self.assertContains(landing, "demo.pistonlabs.ir/try/")
         self.assertNotContains(self.client.get("/login/", HTTP_HOST="pistonlabs.ir"), "دمو")
         self.login("demo.pistonlabs.ir", "demo", "demo")
         page = self.client.get("/", HTTP_HOST="demo.pistonlabs.ir")
@@ -2795,6 +2795,108 @@ class GatewayReadinessPagesTests(PlatformBase):
         self.assertContains(page, "تهران، خیابان آزادی")
         self.assertContains(page, "tel:02112345678")
         self.assertContains(page, "trustseal.enamad.ir")
+
+
+class LandingExtrasTests(PlatformBase):
+    """دموی یک‌کلیکی، پشتیبانی شناور و امتیاز واقعی تعمیرگاه‌ها."""
+
+    def owner(self):
+        self.signup()
+        return self.shop_client()
+
+    def age_account(self, days):
+        from .models import ShopAccount
+
+        with self.platform():
+            ShopAccount.objects.filter(slug="newshop").update(created_at=timezone.now() - datetime.timedelta(days=days))
+
+    def test_one_click_demo(self):
+        from io import StringIO
+
+        self.call("create_tenant", "demo", demo=True, stdout=StringIO())
+        home = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(home, "http://demo.pistonlabs.ir/try/")
+        self.assertContains(home, "امتحان دمو")
+        self.assertRedirects(self.client.get("/demo/", HTTP_HOST="pistonlabs.ir"), "http://demo.pistonlabs.ir/try/",
+                             fetch_redirect_response=False)
+        self.assertContains(self.client.get("/login/", HTTP_HOST="demo.pistonlabs.ir"), "ورود سریع به دمو")
+        visitor = Client()
+        self.assertRedirects(visitor.get("/try/", HTTP_HOST="demo.pistonlabs.ir"), "/", fetch_redirect_response=False)
+        page = visitor.get("/", HTTP_HOST="demo.pistonlabs.ir")
+        self.assertContains(page, "نسخه نمایشی")
+        self.assertContains(page, "http://pistonlabs.ir/register/")
+        self.assertNotEqual(visitor.get("/manage/", HTTP_HOST="demo.pistonlabs.ir").status_code, 200)  # مدیریت پیشرفته بسته
+        # فقط در دمو؛ در تعمیرگاه واقعی هیچ‌کس بی‌رمز وارد نمی‌شود
+        self.assertEqual(Client().get("/try/", HTTP_HOST="shop2.pistonlabs.ir").status_code, 404)
+        self.assertNotContains(self.client.get("/login/", HTTP_HOST="shop2.pistonlabs.ir"), "ورود سریع")
+
+    def test_support_button_banner_and_in_app_card(self):
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        bad = panel.post("/panel/site/", {"telegram": "bad id!"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(bad, "آیدی تلگرام")
+        panel.post("/panel/site/", {"telegram": "https://t.me/piston_help", "support_hours": "هر روز ۱۰ تا ۲۲",
+                                    "whatsapp": "۰۹۱۲۱۲۳۴۵۶۷"}, HTTP_HOST="pistonlabs.ir")
+        home = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        for text in ("support-fab", "https://t.me/piston_help", "هر روز ۱۰ تا ۲۲", "جوابتان را پیدا نکردید", "https://wa.me/989121234567"):
+            self.assertContains(home, text)
+        self.assertContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "support-fab")
+        shop = self.owner()
+        self.assertContains(shop.get("/more/", HTTP_HOST="newshop.pistonlabs.ir"), "پشتیبانی پیستون")
+
+    def test_ratings_are_real_and_need_permission_to_show(self):
+        from django.contrib.auth.models import User
+
+        from . import ratings
+        from .models import ShopAccount, ShopRating
+
+        shop = self.owner()
+        dash = lambda: shop.get("/", HTTP_HOST="newshop.pistonlabs.ir")  # noqa: E731
+        self.assertNotContains(dash(), "پیستون را چطور می‌بینید")  # هنوز دو هفته نشده
+        self.age_account(ratings.ASK_AFTER_DAYS + 1)
+        self.assertContains(dash(), "پیستون را چطور می‌بینید")
+        later = shop.post("/rate/", {"action": "later", "next": "/"}, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertIn(ratings.SNOOZE_COOKIE, later.cookies)
+        self.assertNotContains(dash(), "پیستون را چطور می‌بینید")
+        shop.post("/rate/", {"score": "9"}, HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            self.assertFalse(ShopRating.objects.exists())
+        shop.post("/rate/", {"score": "5", "comment": " خیلی   خوب است ", "public_ok": "1", "next": "https://evil.example/"},
+                  HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            rating = ShopRating.objects.get()
+        self.assertEqual((rating.score, rating.comment, rating.public_ok, rating.featured), (5, "خیلی خوب است", True, False))
+        self.assertContains(shop.get("/account/", HTTP_HOST="newshop.pistonlabs.ir"), "۵ از ۵")
+        # شاگرد امتیاز نمی‌دهد
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("worker", password="pass-12345")
+        worker = self.shop_client(user="worker", password="pass-12345")
+        worker.post("/rate/", {"score": "1"}, HTTP_HOST="newshop.pistonlabs.ir")
+        with self.platform():
+            self.assertEqual(ShopRating.objects.get().score, 5)
+        # سایت: نظر فقط بعد از انتخاب پنل؛ میانگین فقط با رأی کافی
+        home = lambda: self.client.get("/", HTTP_HOST="pistonlabs.ir")  # noqa: E731
+        self.assertNotContains(home(), "خیلی خوب است")
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(panel.get("/panel/ratings/", HTTP_HOST="pistonlabs.ir"), "خیلی خوب است")
+        panel.post("/panel/ratings/", {"id": rating.pk, "action": "feature"}, HTTP_HOST="pistonlabs.ir")
+        page = home()
+        self.assertContains(page, "خیلی خوب است")
+        self.assertContains(page, "رضا موتور")
+        self.assertNotContains(page, "رأی صاحبان تعمیرگاه")  # یک رأی برای میانگین کافی نیست
+        # اجازه پس گرفته شد: از سایت هم برداشته می‌شود
+        shop.post("/rate/", {"score": "4", "comment": "خیلی خوب است"}, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertNotContains(home(), "خیلی خوب است")
+        self.assertNotContains(home(), "تعمیرگاه در پیستون ثبت‌نام کرده‌اند")  # کمتر از ۲۰ تعمیرگاه: عددی نشان نمی‌دهد
+        with self.platform():
+            for i in range(20):
+                acc = ShopAccount.objects.create(slug=f"r{i:02d}", shop_name=f"تعمیرگاه {i}")
+                if i < ratings.PUBLIC_MIN_VOTES:
+                    ShopRating.objects.create(account=acc, score=5)
+        page = home()
+        self.assertContains(page, "رأی صاحبان تعمیرگاه")
+        self.assertContains(page, "بیش از ۲۰ تعمیرگاه در پیستون ثبت‌نام کرده‌اند")  # ۲۱ حساب + تعمیرگاه اصلی، رو به پایین
 
 
 class CalendarPickerTests(Base):

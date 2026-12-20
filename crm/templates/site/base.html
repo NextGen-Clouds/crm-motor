@@ -47,10 +47,11 @@
     <div class="foot-brand">
       <span class="logo"><img src="{% static 'crm/logo.svg' %}" alt="" width="30" height="30">پیستون</span>
       <p>نرم‌افزار ساده تعمیرگاه موتور؛ پذیرش، کارت کار، پیامک، انبار و صندوق روی گوشی و کامپیوتر.</p>
-      {% if contact.instagram or contact.whatsapp or contact.phone or contact.email %}
+      {% if contact.instagram or contact.whatsapp or contact.phone or contact.email or contact.telegram %}
       <div class="socials">
         {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noopener" aria-label="اینستاگرام" title="اینستاگرام">{% icon "camera" %}</a>{% endif %}
         {% if contact.whatsapp %}<a href="{{ contact.whatsapp }}" rel="noopener" aria-label="واتس‌اپ" title="واتس‌اپ">{% icon "message" %}</a>{% endif %}
+        {% if contact.telegram %}<a href="{{ contact.telegram }}" rel="noopener" aria-label="تلگرام" title="تلگرام">{% icon "send" %}</a>{% endif %}
         {% if contact.phone %}<a href="tel:{{ contact.phone }}" aria-label="تلفن" title="تلفن">{% icon "phone" %}</a>{% endif %}
         {% if contact.email %}<a href="mailto:{{ contact.email }}" aria-label="ایمیل" title="ایمیل">{% icon "send" %}</a>{% endif %}
       </div>
@@ -84,11 +85,11 @@
 <div class="mobile-bar" id="mobile-bar" aria-hidden="true" inert>
   {% if signup_open %}<a class="btn primary" href="/register/">{% if trial_days %}شروع رایگان · {{ trial_days|fa }} روز{% else %}ثبت‌نام{% endif %}</a>
   {% else %}<a class="btn primary" href="/#contact">{% icon "message" %}پیام بدهید</a>{% endif %}
-  {% if contact.whatsapp %}<a class="btn wa" href="{{ contact.whatsapp }}" rel="noopener" aria-label="واتس‌اپ">{% icon "message" %}</a>{% endif %}
   <a class="btn ghost" href="/login/">ورود</a>
 </div>
 
 {% endif %}
+{% include "site/_support.html" %}
 <script src="{% static 'site/home.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
