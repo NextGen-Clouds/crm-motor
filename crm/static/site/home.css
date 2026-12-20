@@ -329,3 +329,50 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 .rv-on .rv { opacity: 0; transform: translateY(16px); transition: opacity .55s ease, transform .55s ease; }
 .rv-on .rv.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+/* ---- تصویر اصلی: خود برنامه روی گوشی، با کارت‌های شناور (به‌جای عکس) ---- */
+.hero-visual { position: relative; display: grid; place-items: center; min-height: 600px; isolation: isolate; }
+.hv-glow {
+  position: absolute; z-index: -1; inset: 4% 6% 2%; border-radius: 44px; transform: rotate(-5deg);
+  background:
+    radial-gradient(circle at 1px 1px, #f9731633 1.2px, transparent 1.6px) 0 0 / 18px 18px,
+    linear-gradient(150deg, #ffe7d4 0%, #fff4eb 55%, #ffd9bf 100%);
+  box-shadow: inset 0 0 0 1px #fb923c22;
+}
+.hv-phone { width: 272px; height: 560px; padding: 7px; border-radius: 40px; animation: floaty 7s ease-in-out infinite; }
+.hv-phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 33px; }
+.hv-chip {
+  position: absolute; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 16px; border-radius: 16px;
+  background: #fff; border: 1px solid #121b2812; box-shadow: 0 16px 36px -12px #10172038; color: var(--night);
+  animation: floaty 6s ease-in-out infinite;
+}
+.hv-chip small { display: block; font-size: .74rem; color: #656a73; }
+.hv-chip b { display: block; font-size: 1rem; line-height: 1.5; }
+.hv-chip b i { font-style: normal; font-size: .74rem; color: #656a73; font-weight: 600; }
+.hv-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; flex: none; }
+.hv-ic .i { width: 19px; height: 19px; }
+.hv-income { top: 74px; right: 2%; animation-delay: -2s; }
+.hv-income .hv-ic { background: #e7f8f0; color: #059669; }
+.hv-remind { top: 47%; left: 0; animation-delay: -4s; }
+.hv-remind .hv-ic { background: #fff1e7; color: var(--orange); }
+.hero-visual .job-sample { left: auto; right: 0; bottom: 36px; width: min(282px, 58%); }
+.hero-visual .sample-sms { top: 22px; bottom: auto; left: 4%; }
+@media (max-width: 1080px) {
+  .hero-visual { min-height: 540px; }
+  .hv-phone { width: 240px; height: 500px; }
+  .hv-income { right: -2%; } .hv-remind { left: -3%; }
+  .hero-visual .job-sample { width: min(252px, 62%); right: -4%; }
+}
+@media (max-width: 759px) {
+  .hero-visual { min-height: 470px; max-width: 420px; margin: 6px auto 0; }
+  .hv-glow { inset: 2% 3% 4%; border-radius: 32px; }
+  .hv-phone { width: 210px; height: 430px; border-radius: 32px; padding: 6px; }
+  .hv-phone img { border-radius: 27px; }
+  .hv-chip { padding: 7px 10px; gap: 7px; border-radius: 13px; }
+  .hv-chip b { font-size: .84rem; } .hv-chip small { font-size: .66rem; }
+  .hv-ic { width: 28px; height: 28px; border-radius: 9px; } .hv-ic .i { width: 15px; height: 15px; }
+  .hv-income { top: 46px; right: 0; } .hv-remind { display: none; }
+  .hero-visual .job-sample { right: 0; bottom: 10px; width: min(226px, 62%); }
+  .hero-visual .sample-sms { top: 6px; left: 2%; }
+}
+@media (prefers-reduced-motion: reduce) { .hv-phone, .hv-chip { animation: none; } }

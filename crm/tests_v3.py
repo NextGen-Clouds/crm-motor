@@ -936,8 +936,9 @@ class LandingSiteTests(TestCase):
         self.assertIn('href="#learn" data-watch', html)
         self.assertIn('id="learn"', html)
         self.assertIn("site/video/3-1-paziresh", html)
-        self.assertIn("site/img/workshop-small", html)
-        self.assertRegex(html, r"site/img/workshop(?:\.[a-f0-9]+)?\.webp")
+        # تصویر اصلی خود برنامه روی گوشی است، نه عکس آماده
+        self.assertRegex(html, r"site/img/dashboard(?:\.[a-f0-9]+)?\.jpg")
+        self.assertNotIn("site/img/workshop", html)
         self.assertNotIn("site/img/garage", html)
         self.assertIn('fetchpriority="high"', html)
         screens = re.findall(r'data-screen="([^"]+)"', html)

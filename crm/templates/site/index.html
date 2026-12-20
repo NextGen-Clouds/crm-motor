@@ -33,13 +33,12 @@
         <a href="#trust">{% icon "shield" %}نماد اعتماد</a>
       </div>
     </div>
-    {# عکس از Andrea Piacquadio با مجوز Pexels. نمونهٔ کارت کار ساختگی است. #}
-    <div class="workshop">
-      <picture class="garage">
-        <source media="(max-width: 700px)" srcset="{% static 'site/img/workshop-small.webp' %}">
-        <img src="{% static 'site/img/workshop.webp' %}" width="1440" height="960" fetchpriority="high"
-             alt="تعمیرکار در حال تنظیم قطعات یک موتورسیکلت در تعمیرگاه">
-      </picture>
+    <div class="workshop hero-visual">
+      <span class="hv-glow" aria-hidden="true"></span>
+      <div class="hv-phone phone"><img src="{% static 'site/img/dashboard.jpg' %}" width="600" height="1298" fetchpriority="high"
+           alt="داشبورد پیستون روی گوشی: پذیرش موتور، موتورهای داخل تعمیرگاه و دریافتی امروز"></div>
+      <div class="hv-chip hv-income" aria-hidden="true"><span class="hv-ic">{% icon "chart" %}</span><span><small>دریافتی امروز</small><b>۴٬۸۵۰٬۰۰۰ <i>تومان</i></b></span></div>
+      <div class="hv-chip hv-remind" aria-hidden="true"><span class="hv-ic">{% icon "bell" %}</span><span><small>یادآوری سرویس</small><b>۳ مشتری امروز</b></span></div>
       <a class="job-sample" href="#tour" data-screen="job" aria-label="دیدن نمونه کارت کار در پیستون">
         <span class="sample-top">
           <span class="sample-icon">{% icon "wrench" %}</span>
