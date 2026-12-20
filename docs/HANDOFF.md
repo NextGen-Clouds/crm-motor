@@ -381,6 +381,9 @@ tech company. Zero starting capital, very small team.
     `@media screen { html.dark { ... } }` block at the end of `app.css` (print, receipt, customer page `/j/`, login
     and the Piston panel stay light). New light-grey tokens `--soft`, `--soft-2`, `--soft-3`, `--brand-200` replaced
     hard-coded greys; when adding UI, use tokens (never `#fff` for a surface) so night mode keeps working.
+    - SMS credit badge at the top (mobile top bar + desktop header, owners only, links to `/wallet/`):
+      `context_processors._sms_pill` (lazy, one platform query); green > 20, amber 1–20, rose 0; hidden for the
+      main shop (unlimited), demo, and when the panel SMS is off.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).

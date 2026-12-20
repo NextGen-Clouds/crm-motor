@@ -2502,6 +2502,25 @@ class FarapayamakSmsTests(PlatformBase):
         self.assertContains(wallet, "۵۰۰ <small>پیامک</small>", html=False)
         self.assertContains(wallet, "تأیید شد")
 
+    def test_sms_credit_pill_at_the_top_for_owners(self):
+        from django.contrib.auth.models import User
+
+        with self.tenancy.using("shop2"):
+            User.objects.create_user("worker", password="pass-12345")
+        owner = self.shop_client("shop2.pistonlabs.ir", "admin", "pass-12345")
+        for credit, tone in ((120, "green"), (5, "amber"), (0, "rose")):
+            self.set_credit(credit)
+            page = owner.get("/", HTTP_HOST="shop2.pistonlabs.ir").content.decode()
+            self.assertIn(f"sms-pill tone-{tone}", page)
+            self.assertIn('href="/wallet/"', page)
+        self.set_credit(120)
+        self.assertContains(owner.get("/customers/", HTTP_HOST="shop2.pistonlabs.ir"), "۱۲۰</b>")
+        worker = self.shop_client("shop2.pistonlabs.ir", "worker", "pass-12345")
+        self.assertNotContains(worker.get("/", HTTP_HOST="shop2.pistonlabs.ir"), "sms-pill")
+        # پنل پیامک خاموش (ارسال از گوشی): اعتباری هم نشان داده نمی‌شود
+        self.sitecfg.save_sms(dict(self.sitecfg.sms(), enabled=False))
+        self.assertNotContains(owner.get("/", HTTP_HOST="shop2.pistonlabs.ir"), "sms-pill")
+
     def test_wallet_logs_sends_and_is_owner_only(self):
         from django.contrib.auth.models import User
 

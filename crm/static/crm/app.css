@@ -926,6 +926,28 @@ input.jdp-input { cursor: pointer; padding-left: 2.4rem;
   html.dark .header { background: rgba(11, 18, 32, .88); }
 }
 
+/* اعتبار پیامک بالای صفحه (فقط صاحب تعمیرگاه) → کیف پول پیامک */
+.sms-pill { display: inline-flex; align-items: center; gap: .3rem; height: 32px; padding: 0 .6rem; border-radius: 999px;
+  font-size: .82rem; font-weight: 700; white-space: nowrap; border: 1px solid transparent; }
+.topbar .sms-pill { background: rgba(148, 163, 184, .14); color: #e2e8f0; }
+.topbar .sms-pill.tone-green .i { color: #34d399; }
+.topbar .sms-pill.tone-amber { background: rgba(251, 191, 36, .16); color: #fde68a; }
+.topbar .sms-pill.tone-rose { background: rgba(244, 63, 94, .2); color: #fecdd3; }
+.header .sms-pill { height: 36px; background: var(--card); border-color: var(--line-2); color: var(--ink); }
+.header .sms-pill span { color: var(--muted); font-weight: 400; }
+.header .sms-pill.tone-green .i { color: var(--green); }
+.header .sms-pill.tone-amber { background: var(--amber-50); border-color: var(--amber-100); }
+.header .sms-pill.tone-amber .i, .header .sms-pill.tone-amber b { color: var(--amber); }
+.header .sms-pill.tone-rose { background: var(--rose-50); border-color: var(--rose-100); }
+.header .sms-pill.tone-rose .i, .header .sms-pill.tone-rose b { color: var(--rose); }
+.topbar .actions { display: flex; align-items: center; gap: .1rem; flex: none; }
+.topbar .brand-mark .names strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 420px) {
+  .topbar { gap: .4rem; padding-inline: .75rem; }
+  .topbar .icon-btn { width: 36px; height: 36px; }
+  .topbar .sms-pill { height: 30px; padding: 0 .5rem; font-size: .78rem; }
+}
+
 /* کلید حالت شب: در شب آیکن خورشید، در روز ماه */
 .theme-sun { display: none; }
 html.dark .theme-sun { display: inline; }

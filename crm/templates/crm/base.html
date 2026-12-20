@@ -77,6 +77,7 @@
       </a>
       <div class="actions">
         <button class="icon-btn" type="button" onclick="var s=document.getElementById('msearch');s.hidden=!s.hidden;if(!s.hidden)s.querySelector('input').focus()" aria-label="جستجو">{% icon "search" %}</button>
+        {% if sms_pill %}<a class="sms-pill tone-{{ sms_pill.tone }}" href="{% url 'crm:sms_wallet' %}" aria-label="اعتبار پیامک: {{ sms_pill.credit|fa }}" title="کیف پول پیامک">{% icon "message" "sm" %}<b>{{ sms_pill.credit|fa }}</b></a>{% endif %}
         <button class="icon-btn" type="button" data-theme-toggle aria-label="حالت شب / روز">{% icon "moon" "theme-moon" %}{% icon "sun" "theme-sun" %}</button>
         <a class="icon-btn" href="{% url 'crm:due_list' %}" aria-label="یادآوری‌ها">{% icon "bell" %}{% if badges.pending or badges.recos %}<span class="dot"></span>{% endif %}</a>
       </div>
@@ -90,6 +91,7 @@
         {% icon "search" %}<input type="search" name="q" value="{{ q|default:'' }}" placeholder="جستجو: نام، موبایل، پلاک، شماره کار، قطعه…" aria-label="جستجو">
       </form>
       <div class="actions">
+        {% if sms_pill %}<a class="sms-pill wide tone-{{ sms_pill.tone }}" href="{% url 'crm:sms_wallet' %}" title="کیف پول پیامک">{% icon "message" "sm" %}<span>اعتبار پیامک</span><b>{{ sms_pill.credit|fa }}</b></a>{% endif %}
         <button class="btn secondary sm" type="button" data-theme-toggle aria-label="حالت شب / روز" title="حالت شب / روز">{% icon "moon" "sm theme-moon" %}{% icon "sun" "sm theme-sun" %}</button>
         <a class="btn secondary sm" href="{% url 'crm:sale_new' %}">{% icon "store" "sm" %}فروش قطعه</a>
         <a class="btn secondary sm" href="{% url 'crm:visit_new' %}">{% icon "zap" "sm" %}سرویس سریع</a>

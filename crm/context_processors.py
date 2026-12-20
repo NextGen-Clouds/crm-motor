@@ -42,6 +42,21 @@ def _activity_badge():
     return unseen_count()
 
 
+SMS_LOW = 20  # مثل داشبورد: زیر این، نشانه کهربایی
+
+
+def _sms_pill():
+    """اعتبار پیامک برای نشانه بالای صفحه (فقط صاحب تعمیرگاه). None = نشان نده (اصلی/دمو/ارسال از گوشی)."""
+    from . import sms
+
+    if sms.mode() != "panel":
+        return None
+    credit = sms.credit()
+    if credit is None:  # تعمیرگاه اصلی: بی‌محدودیت
+        return None
+    return {"credit": credit, "tone": "green" if credit > SMS_LOW else ("amber" if credit else "rose")}
+
+
 def shop(request):
     ctx = {
         "brand": {
@@ -60,6 +75,7 @@ def shop(request):
         "nav": NAV.get(match.url_name if match else "", ""),
         "badges": SimpleLazyObject(_badges),
         "activity_new": SimpleLazyObject(_activity_badge) if request.user.is_staff else 0,
+        "sms_pill": SimpleLazyObject(_sms_pill) if request.user.is_staff else None,
         "app_version": app_version(),
         "demo_site": _demo_site(request),
     })
