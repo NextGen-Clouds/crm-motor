@@ -8,25 +8,37 @@ description: Write hooks, cover text, reel scripts and captions for Piston's Ins
 Audience: Iranian motorcycle repair shop owners and mechanics, mostly 20-30 years old, scrolling fast.
 Reply to the user in short, simple Persian.
 
-## 1. What the page's own numbers say (Dec 2026 screenshot)
+## 1. What the page's own numbers say (insights, Dec 2026)
 
-| Post | Views | Why |
-|---|---|---|
-| «اول تأیید، بعد آچار.» (face, wrench) | 30.3K | a rule they already live by, said like a slogan |
-| «استاد! این خط نبود!» (two faces, tank scratch) | 17.6K | a line every mechanic has heard, in the customer's voice |
-| «مشتری‌هاتو برگردون!» (rider, SMS chip) | 10.6K | a direct command + a desire |
-| «رمز گوشیتو به شاگردت دادی؟» (phone mockup) | 1.7K | no face, the question feels like an ad |
-| «استاد، آماده شد؟» (face on phone) | 1.5K | weak hook: no tension, no surprise |
-| «لنت داریم؟ فکر کنم...» (brake pad only) | 284 | product photo, no person |
+| Reel | Views | Skip rate | Avg watch | Share / Save rate | Follows | Hook ends with |
+|---|---|---|---|---|---|---|
+| «اول تأیید، بعد آچار.» | 30,385 | **23.3%** | 13s | 0.7% / 2.0% | 187 | . (slogan) |
+| «استاد! این خط نبود!» | 17.6K | n/a | ~27s reel | 33 shares / 115 saves | 26 | ! (overheard) |
+| «مشتری‌هاتو برگردون!» | 10,634 | **24.9%** | 11s | 0.7% / 2.3% | 44 | ! (command) |
+| «رمز گوشیتو به شاگردت دادی؟» | 1,743 | **28.2%** | 15s | 0.3% / 1.1% | 3 | ? (question) |
+| «استاد، آماده شد؟» | 1,523 | **32.3%** | 12s | **1.5% / 2.4%** | 11 | ? (question) |
+| «لنت داریم؟ فکر کنم...» | 284 | n/a | n/a | n/a | n/a | ? (question, no face) |
 
-The **hook** decides the views, not the topic. Update this table when the user sends new numbers.
+What this shows:
+- **Skip rate decides reach.** Instagram ranks it first. Under ~25% the reel went to non-followers (98-99.6%);
+  at 28-32% it stalled within the first hour (the «آماده شد؟» reel was 19.5% followers: it never broke out).
+- **Content quality alone does not save it.** «آماده شد؟» had the best share/like/save rates of all and still
+  died at 1.5K, because a third of people skipped in the first seconds.
+- **Every flop is a question; every winner is a statement or exclamation.** Small sample (6), but consistent.
+- **Face looking at the camera** with a clear expression (30K) beats a face looking away or on the phone (1.5K)
+  and beats a phone mockup or product (1.7K, 284).
+- People watch 11-15 s on average and the 27-30 s reels lose almost everyone at the end: aim for 15-20 s.
+- Audience: 18-34 is ~75-80%; 13-17 is 6-13%. Reach is from the Reels tab (~75%) and Explore (~16-26%).
+
+Update this table when the user sends new insights.
 
 ## 2. Hook rules (check every hook against all of them)
 
 1. **2 lines, max ~7 words total.** Line 1 white, line 2 orange. Readable in 1 second.
 2. **Spoken Persian, shop slang** (استاد، شاگرد، اوستا، داداش، نسیه، کارت). Never formal words or app words
    (سامانه، مدیریت، نرم‌افزار، قابلیت، امکانات) in the hook.
-3. **One of these shapes:**
+3. **A statement or exclamation, never a question** (all question hooks flopped, see section 1).
+   **One of these shapes:**
    - **Overheard line**: a sentence the mechanic hears daily, in quotes. «استاد! این خط نبود!»
    - **Shop rule / slogan**: short, rhythmic, sounds like workshop wisdom. «اول تأیید، بعد آچار.»
    - **Direct command + gain**: «مشتری‌هاتو برگردون!»
@@ -40,11 +52,11 @@ The **hook** decides the views, not the topic. Update this table when the user s
 
 Always write **10 hooks**, score each 1-10 against the rules, and show the top 3 to the user with one line why.
 
-## 3. Reel structure (15-25 s)
+## 3. Reel structure (15-20 s)
 
 | Time | Part |
 |---|---|
-| 0-2 s | Hook: face + the 2-line text, already on the first frame (no fade-in, no logo intro) |
+| 0-2 s | Hook: face looking at the camera + the 2-line text, on the first frame (no fade-in, no logo intro, slight motion/zoom) |
 | 2-8 s | The pain: the situation everyone knows, short text beats |
 | 8-18 s | The fix: real app screen recording from the demo shop, finger taps, one feature only |
 | 18-25 s | Payoff line + CTA: «دموی رایگان: لینک بیو» or «کامنت بذار "دمو"» |
