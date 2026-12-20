@@ -1,0 +1,89 @@
+---
+name: piston-instagram
+description: Write hooks, cover text, reel scripts and captions for Piston's Instagram (@piston.labs), and build the reel/cover files. Use for ANY Piston Instagram post, reel, story, cover, caption or content idea. Holds the hook formula taken from the page's own best and worst posts, the audience, brand rules and the reel build steps.
+---
+
+# Piston Instagram content
+
+Audience: Iranian motorcycle repair shop owners and mechanics, mostly 20-30 years old, scrolling fast.
+Reply to the user in short, simple Persian.
+
+## 1. What the page's own numbers say (Dec 2026 screenshot)
+
+| Post | Views | Why |
+|---|---|---|
+| «اول تأیید، بعد آچار.» (face, wrench) | 30.3K | a rule they already live by, said like a slogan |
+| «استاد! این خط نبود!» (two faces, tank scratch) | 17.6K | a line every mechanic has heard, in the customer's voice |
+| «مشتری‌هاتو برگردون!» (rider, SMS chip) | 10.6K | a direct command + a desire |
+| «رمز گوشیتو به شاگردت دادی؟» (phone mockup) | 1.7K | no face, the question feels like an ad |
+| «استاد، آماده شد؟» (face on phone) | 1.5K | weak hook: no tension, no surprise |
+| «لنت داریم؟ فکر کنم...» (brake pad only) | 284 | product photo, no person |
+
+The **hook** decides the views, not the topic. Update this table when the user sends new numbers.
+
+## 2. Hook rules (check every hook against all of them)
+
+1. **2 lines, max ~7 words total.** Line 1 white, line 2 orange. Readable in 1 second.
+2. **Spoken Persian, shop slang** (استاد، شاگرد، اوستا، داداش، نسیه، کارت). Never formal words or app words
+   (سامانه، مدیریت، نرم‌افزار، قابلیت، امکانات) in the hook.
+3. **One of these shapes:**
+   - **Overheard line**: a sentence the mechanic hears daily, in quotes. «استاد! این خط نبود!»
+   - **Shop rule / slogan**: short, rhythmic, sounds like workshop wisdom. «اول تأیید، بعد آچار.»
+   - **Direct command + gain**: «مشتری‌هاتو برگردون!»
+   - **Uncomfortable truth / call-out**: «نصف نسیه‌هات دیگه برنمی‌گرده.»
+   - **Pattern break**: something unexpected or a little funny that makes them stop.
+4. **Tension or a feeling** (anger, shame, money lost, pride). A neutral question = dead hook.
+5. **No product name, no logo, no feature in the hook.** Piston shows up only after the hook pays off.
+6. **A real-looking person's face** (Iranian mechanic or rider, 20-40, emotion visible) fills the cover.
+   Object-only or phone-only covers flop.
+7. Would a mechanic **send it to a friend** or **comment "دقیقاً"**? If not, rewrite.
+
+Always write **10 hooks**, score each 1-10 against the rules, and show the top 3 to the user with one line why.
+
+## 3. Reel structure (15-25 s)
+
+| Time | Part |
+|---|---|
+| 0-2 s | Hook: face + the 2-line text, already on the first frame (no fade-in, no logo intro) |
+| 2-8 s | The pain: the situation everyone knows, short text beats |
+| 8-18 s | The fix: real app screen recording from the demo shop, finger taps, one feature only |
+| 18-25 s | Payoff line + CTA: «دموی رایگان: لینک بیو» or «کامنت بذار "دمو"» |
+
+Text on screen changes every 1.5-2.5 s. Captions must read without sound.
+
+## 4. Caption
+
+- First line = the hook again or a stronger twist (it shows above "more").
+- 2-4 short lines, one question to drive comments («تو هم شده؟ کامنت کن 👇»).
+- 4-6 hashtags: #تعمیرگاه_موتور #تعمیرکار_موتور #موتورسیکلت #نرم_افزار_تعمیرگاه #پیستون
+
+## 5. Covers / photos
+
+Claude cannot make photoreal people here. For each post, write an image prompt (English) the user can
+run in an image tool: Iranian mechanic, specific emotion, real workshop in Iran, motorcycle model common
+in Iran (Honda 125, Pulsar, Click), warm light, 9:16, empty top/bottom third for text, no text in the image.
+When the user sends the photo, add the text layer with the brand layout (below).
+
+## 6. Brand and layout
+
+- Colors: orange `#f97316` / `#ea580c`, navy `#0f172a`, light `#f6f7fb`. Font: Vazirmatn (`crm/static/crm/fonts/`).
+- Small «پیستون» tag + logo (`crm/static/crm/logo.svg`) in a top corner, never big.
+- Hook text bottom third, heavy weight, line 2 orange, dark gradient behind it.
+- Safe area: keep text out of the top 250 px and bottom 350 px of 1080x1920; 60 px side margins.
+- Reel: 1080x1920 MP4, H.264, 30 fps, under ~30 s. Cover: 1080x1920 (grid crops to 1080x1350, keep text in it).
+- Previous kit: `docs/brand/instagram/`, tutorial clips: `crm/static/site/video/`.
+
+## 7. Hard rules
+
+- Only demo data: record from a local dev server with `python manage.py create_tenant demo --demo` (or `seed_demo`).
+- Never show or name the main pilot shop or any real shop, and never name competitors.
+- No fake testimonials, user counts or results. Real numbers only if the user gives them.
+- Free trial length is a setting (`crm/sitecfg.py`, default `trial_days` 7, changeable in the panel): ask before quoting it.
+- Demo link: `pistonlabs.ir/demo`. Site: `pistonlabs.ir`. Instagram: `@piston.labs`.
+- Deliver files with SendUserFile. Never push to `claude/v3-accounting-inventory-redesign`.
+
+## 8. If the Social Media Skills / Marketing plugins are enabled
+
+Use their `hook-writer`, `viral-reverse-engineering`, `reels-script` and `caption-writer` skills for raw ideas,
+then **filter everything through sections 1-2 above**: those are generic and English, this file is what works
+for this page.
