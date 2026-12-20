@@ -367,6 +367,10 @@ tech company. Zero starting capital, very small team.
       («نظرها», `/panel/ratings/`) picked it; withdrawing permission removes it. Hero pill «بیش از N تعمیرگاه …»
       shows only from 20 shops, rounded down to tens.
     - «بدون پیستون / با پیستون» comparison section after the features.
+    - **Hero picture = the app itself** (owner's choice over the stock photo): a phone whose screen scrolls through
+      three real demo-shop pages (`site/img/hero-dashboard|jobs|close.webp`, fixed `hero-topbar.webp`, 18 s loop,
+      pure CSS `hvshot`), floating chips «دریافتی امروز» / «یادآوری سرویس» and the live job card. To refresh the
+      screens, capture full-page shots of `demo.pistonlabs.ir` at 390 px wide and rebuild the webp files (600 px).
     - Not done on purpose: AI chat (foreign AI services and cost), forever-free tier (business decision), night
       mode for the app (planned next).
 
