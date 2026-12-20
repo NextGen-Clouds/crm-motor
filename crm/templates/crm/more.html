@@ -45,6 +45,24 @@
   </div>
 </div>
 {% endif %}
+<div class="card theme-card" style="margin-bottom:1.2rem">
+  <div class="card-head"><h2>{% icon "moon" %}ظاهر برنامه</h2></div>
+  <div class="theme-pick" role="group" aria-label="حالت روز و شب">
+    <button type="button" data-theme-set="auto">{% icon "sliders" "sm" %}خودکار</button>
+    <button type="button" data-theme-set="light">{% icon "sun" "sm" %}روز</button>
+    <button type="button" data-theme-set="dark">{% icon "moon" "sm" %}شب</button>
+  </div>
+  <p class="muted small" style="margin:.5rem 0 0">«خودکار» مثل تنظیم گوشی یا کامپیوترتان عوض می‌شود. انتخاب فقط برای همین دستگاه است.</p>
+</div>
+<script>
+  (function () {
+    var buttons = document.querySelectorAll("[data-theme-set]");
+    function mark() { var p = window.pistonTheme.pref(); buttons.forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.themeSet === p); }); }
+    buttons.forEach(function (b) { b.addEventListener("click", function () { window.pistonTheme.set(b.dataset.themeSet); mark(); }); });
+    document.addEventListener("piston-theme", mark);
+    mark();
+  })();
+</script>
 {% if support.whatsapp or support.telegram or support.instagram or support.phone %}
 <div class="card support-in">
   <div class="support-in-head"><span class="bubble">{% icon "headset" %}</span>

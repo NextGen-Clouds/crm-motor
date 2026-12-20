@@ -374,6 +374,14 @@ tech company. Zero starting capital, very small team.
     - Not done on purpose: AI chat (foreign AI services and cost), forever-free tier (business decision), night
       mode for the app (planned next).
 
+31. **Night mode for the shop app (Dec 2026).** `html.dark` is set by a tiny script at the top of `crm/base.html`
+    (before the CSS, so no white flash): «خودکار» follows the phone/computer setting, «روز»/«شب» are a manual choice
+    saved in `localStorage` (`piston-theme`, per device). Quick toggle (moon/sun) in the mobile top bar and desktop
+    header; three-way picker on «منو». All colours go through the tokens in `:root`; the dark values live in one
+    `@media screen { html.dark { ... } }` block at the end of `app.css` (print, receipt, customer page `/j/`, login
+    and the Piston panel stay light). New light-grey tokens `--soft`, `--soft-2`, `--soft-3`, `--brand-200` replaced
+    hard-coded greys; when adding UI, use tokens (never `#fff` for a surface) so night mode keeps working.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

@@ -2900,6 +2900,26 @@ class LandingExtrasTests(PlatformBase):
         self.assertContains(page, "بیش از ۲۰ تعمیرگاه در پیستون ثبت‌نام کرده‌اند")  # ۲۱ حساب + تعمیرگاه اصلی، رو به پایین
 
 
+class NightModeTests(Base):
+    def test_app_pages_offer_night_mode_but_print_and_customer_pages_stay_light(self):
+        page = self.client.get("/").content.decode()
+        self.assertIn('localStorage.getItem("piston-theme")', page)  # پیش از CSS، بدون چشمک سفید
+        self.assertLess(page.index("piston-theme"), page.index("crm/app.css"))
+        self.assertIn("data-theme-toggle", page)
+        more = self.client.get("/more/").content.decode()
+        for value in ("auto", "light", "dark"):
+            self.assertIn(f'data-theme-set="{value}"', more)
+        job = self.job()
+        self.assertNotIn("piston-theme", self.client.get(f"/jobs/{job.pk}/receipt/").content.decode())
+        self.assertNotIn("piston-theme", Client().get(f"/j/{job.token.hex}/").content.decode())
+        from pathlib import Path
+
+        from django.conf import settings
+
+        css = (Path(settings.BASE_DIR) / "crm/static/crm/app.css").read_text(encoding="utf-8")
+        self.assertIn("@media screen {\n  html.dark {", css)  # چاپ همیشه روشن
+
+
 class CalendarPickerTests(Base):
     def test_date_fields_open_the_jalali_calendar(self):
         appointments = self.client.get("/appointments/").content.decode()
