@@ -2636,7 +2636,11 @@ class OnlinePaymentTests(PlatformBase):
         calls = []
         with self.gateway(calls):
             resp = self.pay(self.monthly)
-        self.assertRedirects(resp, "https://payment.zarinpal.com/pg/StartPay/" + self.AUTHORITY, fetch_redirect_response=False)
+        go = f"/pay/go/{self.last().code}/"
+        self.assertRedirects(resp, "http://pistonlabs.ir" + go, fetch_redirect_response=False)  # از دامنه اصلی، نه زیردامنه
+        hop = self.client.get(go, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(hop, "https://payment.zarinpal.com/pg/StartPay/" + self.AUTHORITY)
+        self.assertEqual(hop["Referrer-Policy"], "origin")  # زرین‌پال دامنه ثبت‌شده را از Referer می‌فهمد
         url, body = calls[0]
         self.assertEqual(url, "https://payment.zarinpal.com/pg/v4/payment/request.json")
         self.assertEqual((body["merchant_id"], body["amount"]), (self.MERCHANT, 5000000))  # ریال، واحد پیش‌فرض زرین‌پال
@@ -2656,6 +2660,8 @@ class OnlinePaymentTests(PlatformBase):
         self.assertContains(done, "newshop.pistonlabs.ir/account/")
         self.assertContains(again, "تمدید شد")
         self.assertEqual(len(calls), 1)  # بار دوم دوباره استعلام و تمدید نمی‌شود
+        self.assertRedirects(self.client.get(go, HTTP_HOST="pistonlabs.ir"), back.split("?")[0],
+                             fetch_redirect_response=False)  # پرداخت‌شده دوباره به بانک نمی‌رود
         self.assertEqual(calls[0][1], {"merchant_id": self.MERCHANT, "amount": 5000000, "authority": self.AUTHORITY})
         with self.platform():
             acc = ShopAccount.objects.get(slug="newshop")
@@ -2757,8 +2763,10 @@ class OnlinePaymentTests(PlatformBase):
             self.assertRedirects(small, "/wallet/", fetch_redirect_response=False)
             self.assertEqual(calls, [])  # کمتر از حداقل شارژ
             resp = self.topup("۲۰۰٬۰۰۰")
-        self.assertRedirects(resp, "https://gateway.zibal.ir/start/555666", fetch_redirect_response=False)
         pay = self.last()
+        self.assertRedirects(resp, f"http://pistonlabs.ir/pay/go/{pay.code}/", fetch_redirect_response=False)
+        self.assertContains(self.client.get(f"/pay/go/{pay.code}/", HTTP_HOST="pistonlabs.ir"),
+                            "https://gateway.zibal.ir/start/555666")
         self.assertEqual((pay.kind, pay.sms_count, pay.amount), ("sms", 1333, 200000))
         self.sitecfg.save_sms_price({"base": 200, "markup": 50})  # تغییر قیمت بعد از شروع پرداخت اثری ندارد
         self.assertEqual(calls[0][0], "https://gateway.zibal.ir/v1/request")
@@ -2790,8 +2798,8 @@ class OnlinePaymentTests(PlatformBase):
         self.assertEqual((cfg["provider"], cfg["merchant"], cfg["sandbox"], cfg["enabled"]), ("zibal", "mymerchant", True, False))
         with self.gateway(calls):
             start = panel.post("/panel/payment/", {"action": "test"}, HTTP_HOST="pistonlabs.ir")
-            self.assertEqual(start["Location"], "https://gateway.zibal.ir/start/555666")
             test = self.last()
+            self.assertEqual(start["Location"], f"http://pistonlabs.ir/pay/go/{test.code}/")
             self.assertIsNone(test.account)
             self.assertEqual(calls[-1][1]["amount"], 10000)
             page = self.client.get(f"/pay/back/{test.code}/?success=1&trackId=555666", HTTP_HOST="pistonlabs.ir")

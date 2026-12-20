@@ -15,6 +15,7 @@ urlpatterns = [
     path("terms/", views_site.terms, name="site_terms"),
     path("contact/", views_site.contact_page, name="site_contact"),
     # برگشت از درگاه پرداخت (دامنه ثبت‌شده در درگاه همین سایت است، نه زیردامنه تعمیرگاه)
+    path("pay/go/<str:code>/", views_site.pay_go, name="site_pay_go"),
     path("pay/back/<str:code>/", views_site.pay_back, name="site_pay_back"),
     # پنل مدیریت پیستون (حساب‌های جدا در دیتابیس پلتفرم)
     path("panel/", views_panel.home, name="panel_home"),

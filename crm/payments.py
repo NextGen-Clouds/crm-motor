@@ -142,7 +142,16 @@ def start(base_url, plan=None, account=None, username="", topup=0):
             logger.warning("Payment request failed (%s): %s", cfg["provider"], error)
             raise PaymentError(f"درگاه پرداخت جواب نداد: {error}")
         Payment.objects.filter(pk=pay.pk).update(token=token[:64])
-    return url
+    # مستقیم به بانک نمی‌رویم: زرین‌پال فقط از دامنه ثبت‌شده (pistonlabs.ir) قبول می‌کند و آن را از Referer
+    # می‌فهمد؛ صفحه کوتاه /pay/go/ روی همان دامنه، فقط «https://pistonlabs.ir/» را می‌فرستد (نه زیردامنه تعمیرگاه).
+    return f"{base_url}/pay/go/{pay.code}/"
+
+
+def gateway_url(pay):
+    """آدرس صفحه پرداخت بانک برای پرداختی که از درگاه شناسه گرفته است."""
+    if pay.provider == "zibal":
+        return ZIBAL + "start/" + urllib.parse.quote(pay.token)
+    return ZARINPAL[pay.sandbox] + "StartPay/" + urllib.parse.quote(pay.token)
 
 
 def finish(code, params):

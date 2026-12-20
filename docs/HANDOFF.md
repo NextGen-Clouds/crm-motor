@@ -392,6 +392,10 @@ tech company. Zero starting capital, very small team.
     60 s; 5 sends/hour per number, 10 per IP; wrong codes count in the same 15-minute login lock as wrong
     passwords. OTP SMS are free for shops (`sms.FREE_KINDS`: not charged, not in the wallet history).
     Zarinpal: a -9 now shows Zarinpal's own field message (panel, payment list, log); request has no `currency`.
+    Zarinpal also refuses StartPay unless the browser's Referer is the registered domain («دسترسی از این دامنه مجاز
+    نمی باشد»). Django's default Referrer-Policy (same-origin) sends none, and shop payments start on subdomains, so
+    every payment now goes shop/panel → `https://pistonlabs.ir/pay/go/<code>/` (`views_site.pay_go`, header
+    `Referrer-Policy: origin`, only the bare origin leaves the site) → bank. The rest of the site keeps same-origin.
 
 33. **SMS wallet: any amount, online only (Dec 2026).** Fixed SMS packs are gone from the shop and `/pricing`. The
     panel sets «قیمت پیامک برای تعمیرگاه‌ها» on `/panel/sms/` (`sitecfg.sms_price()`: Farapayamak base rate in toman +

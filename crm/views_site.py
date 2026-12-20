@@ -312,6 +312,30 @@ def to_app(request):
 
 
 @never_cache
+def pay_go(request, code):
+    """رفتن به بانک از روی دامنه اصلی سایت (زرین‌پال Referer را با دامنه ثبت‌شده مقایسه می‌کند)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from . import payments
+    from .models import OnlinePayment
+
+    if tenancy.current() != tenancy.PLATFORM or not re.fullmatch(r"[A-Za-z0-9_-]{16,32}", code):
+        raise Http404
+    pay = OnlinePayment.objects.filter(code=code).first()
+    fresh = pay is not None and pay.created_at >= timezone.now() - datetime.timedelta(minutes=30)
+    if pay is None or pay.status != OnlinePayment.PENDING or not pay.token or not fresh:
+        if pay is None:
+            raise Http404
+        return redirect(f"/pay/back/{pay.code}/")
+    response = render(request, "site/pay_go.html", {"url": payments.gateway_url(pay), "pay": pay})
+    # فقط نشانی اصلی سایت به بانک برسد (نه مسیر و نه زیردامنه)؛ بقیه سایت همان same-origin پیش‌فرض است
+    response["Referrer-Policy"] = "origin"
+    return response
+
+
+@never_cache
 def pay_back(request, code):
     """برگشت از درگاه پرداخت (زرین‌پال/زیبال). استعلام سرور به سرور؛ پارامترهای آدرس فقط شناسه‌اند."""
     from . import payments
