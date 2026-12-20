@@ -2594,7 +2594,8 @@ class OnlinePaymentTests(PlatformBase):
                 raise urllib.error.URLError("timed out")
             if url.endswith("request.json"):
                 if not request_ok:
-                    return gateway_reply({"data": [], "errors": {"code": -10, "message": "bad merchant"}})
+                    return gateway_reply({"data": [], "errors": {"code": -9, "message": "The input params invalid, validation error.",
+                                                                 "validations": [{"callback_url": "The callback url format is invalid."}]}})
                 return gateway_reply({"data": {"code": 100, "message": "Success", "authority": self.AUTHORITY}, "errors": []})
             if url.endswith("verify.json"):
                 if verify in (100, 101):
@@ -2633,7 +2634,8 @@ class OnlinePaymentTests(PlatformBase):
         self.assertRedirects(resp, "https://payment.zarinpal.com/pg/StartPay/" + self.AUTHORITY, fetch_redirect_response=False)
         url, body = calls[0]
         self.assertEqual(url, "https://payment.zarinpal.com/pg/v4/payment/request.json")
-        self.assertEqual((body["merchant_id"], body["amount"], body["currency"]), (self.MERCHANT, 5000000, "IRR"))
+        self.assertEqual((body["merchant_id"], body["amount"]), (self.MERCHANT, 5000000))  # ریال، واحد پیش‌فرض زرین‌پال
+        self.assertNotIn("currency", body)
         self.assertEqual(body["metadata"], {"mobile": "09121112233"})
         pay = self.last()
         self.assertEqual((pay.status, pay.token, pay.amount, pay.account.slug), ("pending", self.AUTHORITY, 500000, "newshop"))
@@ -2720,6 +2722,7 @@ class OnlinePaymentTests(PlatformBase):
             failed = self.pay(self.monthly)
         self.assertRedirects(failed, "/account/", fetch_redirect_response=False)
         self.assertEqual(self.last().status, "failed")
+        self.assertIn("callback_url: The callback url format is invalid.", self.last().error)  # علت دقیق -9
         # شاگرد نمی‌تواند پرداخت را شروع کند
         with self.tenancy.using("newshop"):
             User.objects.create_user("worker", password="pass-12345")

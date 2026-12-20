@@ -204,7 +204,8 @@ def _returned(provider, params):
 def _post(url, payload):
     """(پاسخ, خطا). خطای HTTP درگاه هم معمولاً بدنه JSON دارد."""
     data = json.dumps(payload).encode()
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "Accept": "application/json"})
+    req = urllib.request.Request(url, data=data, headers={
+        "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "PistonLabs/1.0 (+https://pistonlabs.ir)"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             raw = resp.read()
@@ -239,14 +240,33 @@ def _zarinpal_code(body):
         return data, None
 
 
-def _zarinpal_error(code):
-    return f"{ZARINPAL_ERRORS.get(code, 'خطای درگاه')} (کد {code})"
+def _zarinpal_detail(body):
+    """توضیح خود زرین‌پال (مثلاً کدام فیلد ایراد دارد)؛ برای -9 تنها راه فهمیدن علت است."""
+    errors = body.get("errors") if isinstance(body, dict) and isinstance(body.get("errors"), dict) else {}
+    parts = []
+    validations = errors.get("validations")
+    items = validations if isinstance(validations, list) else [validations] if validations else []
+    for item in items:
+        if isinstance(item, dict):
+            parts += [f"{k}: {v}" for k, v in item.items()]
+        elif item:
+            parts.append(str(item))
+    if not parts and errors.get("message"):
+        parts.append(str(errors["message"]))
+    detail = "؛ ".join(parts)
+    return re.sub(r"[0-9A-Za-z]{8}-[0-9A-Za-z-]{27}", "…", detail)[:160]  # مرچنت در گزارش نیاید
+
+
+def _zarinpal_error(code, body=None):
+    text = f"{ZARINPAL_ERRORS.get(code, 'خطای درگاه')} (کد {code})"
+    detail = _zarinpal_detail(body) if body else ""
+    return f"{text}: {detail}" if detail else text
 
 
 def _zarinpal_request(cfg, pay, callback, description, phone):
     base = ZARINPAL[pay.sandbox]
-    payload = {"merchant_id": merchant(cfg), "amount": _rial(pay), "currency": "IRR",
-               "callback_url": callback, "description": description}
+    # همان شکل استاندارد مستندات زرین‌پال: مبلغ به ریال (واحد پیش‌فرض)، بدون فیلدهای اختیاری اضافه
+    payload = {"merchant_id": merchant(cfg), "amount": _rial(pay), "callback_url": callback, "description": description}
     if phone:
         payload["metadata"] = {"mobile": phone}
     body, error = _post(base + "v4/payment/request.json", payload)
@@ -256,7 +276,7 @@ def _zarinpal_request(cfg, pay, callback, description, phone):
     authority = str(data.get("authority") or "")
     if code == 100 and authority:
         return authority, base + "StartPay/" + urllib.parse.quote(authority), ""
-    return "", "", _zarinpal_error(code)
+    return "", "", _zarinpal_error(code, body)
 
 
 def _zarinpal_verify(cfg, pay):
@@ -269,7 +289,7 @@ def _zarinpal_verify(cfg, pay):
     data, code = _zarinpal_code(body)
     if code in (100, 101):  # ۱۰۱ = قبلاً تأیید شده (مثلاً صفحه دوباره باز شد)
         return True, str(data.get("ref_id") or ""), str(data.get("card_pan") or ""), "", True
-    return False, "", "", _zarinpal_error(code), code not in ZARINPAL_RETRY
+    return False, "", "", _zarinpal_error(code, body), code not in ZARINPAL_RETRY
 
 
 # ---------- زیبال ----------
