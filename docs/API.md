@@ -1,0 +1,30 @@
+# API نسخه ۱ (اپ اندروید)
+
+همه روی آدرس خود تعمیرگاه: `https://<slug>.pistonlabs.ir/api/v1/` — کد: `crm/api/` (و کارهای مشترک با وب در `crm/job_actions.py`).
+
+- ورود: `Authorization: Token pst_…`. کوکی نشست وب قبول نمی‌شود (پس CSRF ندارد). توکن فقط hash در `ApiToken` همان
+  دیتابیس تعمیرگاه است؛ عوض شدن رمز کاربر همه توکن‌هایش را باطل می‌کند.
+- خطا: `{"error": "<کد>", "message": "<متن فارسی برای نمایش>", ...}` با کد HTTP مناسب
+  (401 ورود دوباره، 402 اشتراک تمام شده، 403 دسترسی/کارت بسته، 409 لغو نیازمند تصمیم، 429 قفل/محدودیت).
+- تاریخ‌ها: `{"iso": "...", "fa": "۱۴۰۵/۰۹/۳۰"}`. مبلغ‌ها عدد صحیح تومان. فرم‌ها همان فرم‌های وب‌اند (ارقام فارسی قبول).
+
+| روش | مسیر | کار |
+|---|---|---|
+| POST | `pistonlabs.ir/api/v1/find-shop/` | `{"q": آدرس یا موبایل}` → `{"shops": [{slug, host, name}]}` (۲۰ بار در ساعت) |
+| GET | `pistonlabs.ir/api/v1/app/` | آخرین نسخه اپ (`version_code`, `url`, `notes`) |
+| POST | `auth/login/` | `{username, password, device}` → `{token, user, shop, subscription, sms}` |
+| POST | `auth/code/` | ورود با کد پیامکی: `{action: send|verify, phone, code}` |
+| POST | `auth/logout/` | حذف همین توکن |
+| POST | `auth/web/` | `{next}` → لینک یک‌بارمصرف (۶۰ ثانیه) برای باز کردن وب در WebView با نشست |
+| GET | `me/`, `dashboard/`, `catalog/` | کاربر و تعمیرگاه؛ داشبورد (پول فقط برای مدیر)؛ داده فرم‌ها |
+| GET/POST | `jobs/` | فهرست (`bucket=open|progress|ready|delivered|all`, `q`, `page`) / پذیرش تازه (فیلدهای JobIntakeForm) |
+| POST | `quick/` | سرویس سریع (QuickVisitForm) |
+| GET | `jobs/<id>/` | کارت کار کامل با `can` (edit, pay, status[], money) |
+| POST | `jobs/<id>/status/` | `{status}`؛ لغو با قطعه/پرداخت: 409 و بعد `{status, parts: {line_id: used|return}, paid}` |
+| POST/DELETE | `jobs/<id>/lines/`, `jobs/<id>/lines/<lid>/` | ردیف اجرت/قطعه (JobLineForm) |
+| POST/DELETE | `jobs/<id>/payments/`, `…/<pid>/` | پرداخت (PaymentForm) |
+| POST | `jobs/<id>/photos/` | multipart: `photos`, `stage=before|after` |
+| GET | `photos/<id>/` | فایل عکس (با توکن) |
+| POST | `jobs/<id>/sms/` | `{kind: ready|estimate}` از سرور؛ وگرنه متن برای ارسال از گوشی |
+| GET | `customers/`, `customers/<id>/`, `lookup/?phone=`, `parts/?q=`, `search/?q=` | |
+| GET/POST | `due/`, `due/<id>/sent/`, `due/send-all/` | یادآوری‌های سرویس |

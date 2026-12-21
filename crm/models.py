@@ -1429,6 +1429,28 @@ def _delete_record_photo(sender, instance, **kwargs):
 
 
 # ---------------------------------------------------------------------------
+class ApiToken(models.Model):
+    """ورود اپ اندروید (هر دستگاه یک توکن). فقط hash توکن نگه داشته می‌شود.
+
+    با عوض شدن رمز کاربر (یا رمز تازه از پنل) همه توکن‌هایش باطل می‌شوند (session_hash).
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_tokens")
+    key_hash = models.CharField(max_length=64, unique=True)
+    session_hash = models.CharField(max_length=128)
+    device = models.CharField("دستگاه", max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "ورود اپ"
+        verbose_name_plural = "ورودهای اپ"
+
+    def __str__(self):
+        return f"{self.user} · {self.device or 'اپ'}"
+
+
+# ---------------------------------------------------------------------------
 class SmsLog(models.Model):
     """هر پیامکی که از سرور (پنل پیامک پیستون) برای مشتری این تعمیرگاه رفت یا نرفت؛ برای «کیف پول پیامک»."""
 

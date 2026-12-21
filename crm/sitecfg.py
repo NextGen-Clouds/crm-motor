@@ -136,6 +136,28 @@ def save_rewards(values):
     _write(data)
 
 
+APP_DEFAULTS = {"version_code": 0, "version_name": "", "notes": "", "file": ""}
+
+
+def app_release():
+    """آخرین نسخه اپ اندروید که در پنل بارگذاری شده (پنل ← اپ). file = نام فایل در پوشه دانلود."""
+    saved = _load().get("app") or {}
+    out = dict(APP_DEFAULTS)
+    out.update({k: saved[k] for k in APP_DEFAULTS if k in saved})
+    try:
+        out["version_code"] = int(out["version_code"])
+    except (TypeError, ValueError):
+        out["version_code"] = 0
+    out["url"] = "/app/piston.apk" if out["file"] else ""
+    return out
+
+
+def save_app_release(values):
+    data = _load()
+    data["app"] = {k: values.get(k, APP_DEFAULTS[k]) for k in APP_DEFAULTS}
+    _write(data)
+
+
 SEO_KEYS = ("google", "bing")
 
 

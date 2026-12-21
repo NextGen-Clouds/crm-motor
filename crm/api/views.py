@@ -1,0 +1,545 @@
+"""نقطه‌های API نسخه ۱ برای اپ اندروید. همه روی آدرس خود تعمیرگاه: https://<slug>.pistonlabs.ir/api/v1/...
+
+قانون‌ها همان قانون‌های وب است (crm/job_actions.py): شاگرد پول و سود را نمی‌بیند، کارت بسته فقط با مدیر، و
+هر کار در «چه کسی چه کرد» ثبت می‌شود.
+"""
+import secrets
+
+from django.conf import settings
+from django.contrib.auth import login as auth_login, user_logged_in
+from django.core.cache import cache
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Max, Q
+from django.http import FileResponse, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare
+
+from .. import activity, job_actions, rewards, services, sitecfg, sms, tenancy
+from ..auth import ShopLoginForm, fail_key, remember_shop
+from ..forms import JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm
+from ..models import (
+    Appointment, Customer, JobLine, JobPhoto, Reminder, ServiceType, ShopSettings, Technician, Visit,
+)
+from ..permissions import is_owner, safe_next
+from ..photos import read_image
+from ..utils import jalali_str, normalize_phone, to_en_digits
+from . import serialize as S
+from .base import ApiError, api, body, invalid, issue_token, ok
+
+API_VERSION = 1
+MIN_APP_VERSION = 1  # اپ قدیمی‌تر از این باید به‌روز شود
+
+
+# ---------- ورود ----------
+
+def _locked(request):
+    return (cache.get(fail_key(request)) or 0) >= settings.LOGIN_MAX_FAILURES
+
+
+def _failed(request, username=""):
+    key = fail_key(request)
+    failures = (cache.get(key) or 0) + 1
+    cache.set(key, failures, settings.LOGIN_LOCK_SECONDS)
+    if failures == settings.LOGIN_MAX_FAILURES:
+        activity.record(
+            request, activity.LOGIN,
+            f"{failures} بار رمز اشتباه در اپ با نام کاربری «{username[:40]}»؛ ورود از این دستگاه "
+            f"{settings.LOGIN_LOCK_SECONDS // 60} دقیقه قفل شد",
+            sensitive=True,
+        )
+
+
+def _locked_error():
+    return ApiError(429, "locked", f"چند بار اشتباه زده شد؛ {settings.LOGIN_LOCK_SECONDS // 60} دقیقه دیگر دوباره امتحان کنید.")
+
+
+def _signed_in(request, user, device):
+    token = issue_token(user, device)
+    request.user = user
+    user_logged_in.send(sender=user.__class__, request=request, user=user)  # last_login + گزارش ورود
+    return ok({"token": token, **_me(request, user)})
+
+
+@api(methods=("POST",), auth=False)
+def login(request):
+    data = body(request)
+    if _locked(request):
+        raise _locked_error()
+    form = ShopLoginForm(request, data={"username": str(data.get("username", ""))[:150],
+                                        "password": str(data.get("password", ""))[:256]})
+    if not form.is_valid():
+        _failed(request, str(data.get("username", "")))
+        raise ApiError(400, "bad_credentials", "نام کاربری یا رمز درست نیست.")
+    cache.delete(fail_key(request))
+    return _signed_in(request, form.get_user(), str(data.get("device", "")))
+
+
+@api(methods=("POST",), auth=False)
+def login_code(request):
+    """ورود با کد پیامکی: {"action": "send", "phone"} بعد {"action": "verify", "phone", "code"}"""
+    from .. import otp
+
+    data = body(request)
+    if not sms.otp_ready():
+        raise ApiError(400, "otp_off", "ورود با کد پیامکی برای این تعمیرگاه روشن نیست؛ با رمز وارد شوید.")
+    phone = otp.clean_phone(str(data.get("phone", "")))
+    if not phone:
+        raise ApiError(400, "phone", "شماره موبایل را درست بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.")
+    if data.get("action") == "verify":
+        if _locked(request):
+            raise _locked_error()
+        user, message = otp.check_code(request, phone, str(data.get("code", "")))
+        if user is None:
+            _failed(request, phone)
+            raise ApiError(400, "bad_code", message)
+        cache.delete(fail_key(request))
+        return _signed_in(request, user, str(data.get("device", "")))
+    sent, message = otp.send_code(request, phone)
+    if not sent:
+        raise ApiError(429, "otp_wait", message)
+    return ok({"sent": True, "message": "اگر این شماره در این تعمیرگاه حساب داشته باشد، کد ۵ رقمی پیامک می‌شود."})
+
+
+@api(methods=("POST",))
+def logout(request):
+    request.api_token.delete()
+    return ok()
+
+
+@api(methods=("POST",))
+def web_session(request):
+    """لینک یک‌بارمصرف ورود به نسخه وب (برای صفحه‌هایی که اپ خودش ندارد، داخل WebView)."""
+    code = secrets.token_urlsafe(24)
+    nxt = str(body(request).get("next") or "/")
+    if not nxt.startswith("/") or nxt.startswith("//"):
+        nxt = "/"
+    cache.set(_web_key(request, code), (request.user.pk, request.user.get_session_auth_hash()), 60)
+    return ok({"url": request.build_absolute_uri(f"/api/v1/auth/web/{code}/?next={nxt}")})
+
+
+def _web_key(request, code):
+    return f"api-web:{request.get_host()}:{code}"
+
+
+def web_enter(request, code):
+    """باز کردن همان لینک در WebView: نشست وب ساخته می‌شود و به صفحه خواسته‌شده می‌رود."""
+    from django.contrib.auth.models import User
+
+    key = _web_key(request, code)
+    ticket = cache.get(key) if code.replace("-", "").replace("_", "").isalnum() else None
+    if not ticket or not cache.delete(key):
+        return HttpResponseRedirect("/login/")
+    user = User.objects.filter(pk=ticket[0], is_active=True).first()
+    if user is None or not constant_time_compare(ticket[1], user.get_session_auth_hash()):
+        return HttpResponseRedirect("/login/")
+    auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    response = HttpResponseRedirect(safe_next(request, "/"))
+    remember_shop(request, response)
+    return response
+
+
+# ---------- من و تعمیرگاه ----------
+
+def _me(request, user):
+    shop = ShopSettings.load()
+    sub = getattr(request, "subscription", None)
+    slug = tenancy.current()
+    owner = is_owner(user)
+    return {
+        "api": API_VERSION, "min_app": MIN_APP_VERSION,
+        "user": {"id": user.pk, "username": user.get_username(), "name": user.get_full_name() or user.get_username(),
+                 "owner": owner},
+        "shop": {"name": shop.name, "slug": slug or tenancy.main_slug(), "phone": shop.phone, "host": request.get_host(),
+                 "demo": slug == tenancy.DEMO},
+        "subscription": ({"until": S.d(sub["until"]), "days_left": sub["days_left"], "status": sub["status"]}
+                         if sub else None),
+        "sms": {"auto": sms.can_send("ready"), "credit": sms.credit() if owner and sms.mode() == "panel" else None},
+    }
+
+
+@api()
+def me(request):
+    return ok(_me(request, request.user))
+
+
+# ---------- داشبورد ----------
+
+@api()
+def dashboard(request):
+    from ..accounting import balances, day_summary
+
+    services.prepare_reminders()
+    today = timezone.localdate()
+    owner = is_owner(request.user)
+    open_jobs = Visit.objects.filter(status__in=Visit.OPEN_STATUSES).select_related(
+        "motorcycle__customer", "technician").order_by("-urgent", "date", "id")[:12]
+    data = {
+        "today": S.d(today),
+        "stats": services.dashboard_stats(today),
+        "statuses": [{"code": s["code"], "label": s["label"], "count": s["count"]} for s in services.status_counts()],
+        "open_jobs": [S.job_brief(v) for v in open_jobs],
+        "appointments": [{"id": a.pk, "name": a.name, "phone": a.phone, "time": a.time.strftime("%H:%M") if a.time else "",
+                          "service": a.service, "bike": a.bike}
+                         for a in Appointment.objects.filter(date=today, status=Appointment.STATUS_BOOKED)[:8]],
+        "recos_due": services.recommendations_due(today, extra_days=0).count(),
+        "first_job": not Visit.objects.exists(),
+        "start_bonus": rewards.start_progress(tenancy.current()) if owner else None,
+        "money": None,
+    }
+    if owner:
+        day = day_summary(today)
+        bal = balances()
+        data["money"] = {"in": day["in"], "out": day["out"], "cash": bal["cash"], "bank": bal["bank"]}
+    return ok(data)
+
+
+# ---------- اطلاعات ثابت برای فرم‌ها ----------
+
+@api()
+def catalog(request):
+    shop = ShopSettings.load()
+    return ok({
+        "bikes": services.bike_catalog(),
+        "services": [{"id": s.pk, "name": s.name, "price": s.default_price}
+                     for s in ServiceType.objects.filter(is_active=True).order_by("name")],
+        "technicians": [{"id": t.pk, "name": str(t)} for t in Technician.objects.filter(is_active=True)],
+        "faults": shop.fault_list, "checks": shop.check_list, "items": shop.item_list,
+        "statuses": [{"code": c, "label": l, "open": c in Visit.OPEN_STATUSES} for c, l in Visit.STATUS_CHOICES],
+        "pay_methods": [{"code": c, "label": l} for c, l in PaymentForm.base_fields["method"].choices],
+        "photo_stages": [{"code": c, "label": l} for c, l in JobPhoto.STAGE_CHOICES],
+        "line_kinds": [{"code": c, "label": l} for c, l in JobLine.KIND_CHOICES],
+    })
+
+
+# ---------- کارها ----------
+
+BUCKETS = {
+    "open": Q(status__in=Visit.OPEN_STATUSES),
+    "ready": Q(status=Visit.STATUS_READY),
+    "progress": Q(status__in=[Visit.STATUS_RECEIVED, Visit.STATUS_WAITING_APPROVAL, Visit.STATUS_IN_PROGRESS,
+                              Visit.STATUS_WAITING_PARTS]),
+    "delivered": Q(status=Visit.STATUS_DELIVERED, opening=False),
+    "all": Q(opening=False),
+}
+
+
+def _page(request, qs, fn, per=30):
+    page = Paginator(qs, per).get_page(request.GET.get("page"))
+    return {"results": [fn(x) for x in page.object_list], "page": page.number, "pages": page.paginator.num_pages,
+            "count": page.paginator.count}
+
+
+@api(methods=("GET", "POST"))
+def jobs(request):
+    if request.method == "POST":
+        return _intake(request, JobIntakeForm, quick=False)
+    bucket = request.GET.get("bucket", "open")
+    qs = Visit.objects.filter(BUCKETS.get(bucket, BUCKETS["open"])).select_related("motorcycle__customer", "technician")
+    q = to_en_digits(request.GET.get("q", "")).strip()
+    if q:
+        cond = (Q(motorcycle__customer__first_name__icontains=q) | Q(motorcycle__customer__last_name__icontains=q)
+                | Q(motorcycle__customer__phone__contains=q) | Q(motorcycle__plate__icontains=q)
+                | Q(motorcycle__model__icontains=q))
+        if q.lstrip("#").isdigit():
+            cond |= Q(number=int(q.lstrip("#")))
+        qs = qs.filter(cond)
+    order = ("-urgent", "promised_date", "date", "id") if bucket in ("open", "progress", "ready") else ("-date", "-id")
+    return ok(_page(request, qs.order_by(*order), S.job_brief))
+
+
+@api(methods=("POST",))
+def quick(request):
+    return _intake(request, QuickVisitForm, quick=True)
+
+
+def _intake(request, form_class, quick):
+    raw = body(request)
+    data = dict(raw) if isinstance(raw, dict) else raw.dict()
+    data.setdefault("date", jalali_str(timezone.localdate()))
+    data.setdefault("sms_consent", True)
+    form = form_class(data)
+    if not form.is_valid():
+        raise invalid(form)
+    with transaction.atomic():
+        key = form.cleaned_data.get("submission_id")
+        existing = Visit.objects.filter(submission_id=key).first() if key else None
+        if existing:
+            return ok({"job": S.job_full(request, existing), "created": False})
+        visit = form.save()
+        notes = []
+        if quick:
+            if job_actions.record_quick(request, visit):
+                notes.append("این مشتری با پیامک یادآوری برگشته است. ✔")
+        else:
+            job_actions.record_intake(request, visit, form.deposit_payment)
+    sms_result = None if quick else job_actions.job_sms(request, visit, "intake")
+    days = rewards.check_start(tenancy.current())
+    if days:
+        notes.append(f"🎁 {days} روز هدیه به اشتراک پیستون شما اضافه شد.")
+    visit = _job(visit.pk)
+    return ok({"job": S.job_full(request, visit), "created": True, "sms": sms_result, "notes": notes}, status=201)
+
+
+def _job(pk):
+    return get_object_or_404(
+        Visit.objects.select_related("motorcycle__customer", "technician").prefetch_related(
+            "lines", "payments", "photos"), pk=pk)
+
+
+@api()
+def job(request, pk):
+    return ok(S.job_full(request, _job(pk)))
+
+
+@api(methods=("POST",))
+def job_status(request, pk):
+    data = body(request)
+    status = str(data.get("status", ""))
+    with transaction.atomic():
+        visit = get_object_or_404(Visit.objects.select_for_update(), pk=pk)
+        if status == visit.status:
+            return ok({"job": S.job_full(request, _job(pk))})
+        problem = job_actions.status_problem(request.user, visit, status)
+        if problem:
+            raise ApiError(403 if "مدیر" in problem else 400, "status", problem)
+        consumed = []
+        if status == Visit.STATUS_CANCELLED:
+            parts = list(visit.lines.filter(kind="part", part__isnull=False))
+            decisions = data.get("parts") if isinstance(data.get("parts"), dict) else None
+            if (parts or visit.paid) and (
+                    decisions is None or any(str(decisions.get(str(l.pk))) not in ("used", "return") for l in parts)
+                    or int(data.get("paid", -1) or 0) != visit.paid):
+                raise ApiError(409, "cancel_details", "برای لغو، تکلیف قطعه‌ها و پرداخت‌ها را مشخص کنید.",
+                               parts=[{"id": l.pk, "description": l.description, "qty": float(l.qty)} for l in parts],
+                               paid=visit.paid)
+            consumed = [l.pk for l in parts if decisions.get(str(l.pk)) == "used"] if parts else []
+        job_actions.change_status(request, visit, status, consumed)
+    sms_result = job_actions.job_sms(request, visit, "ready") if status == Visit.STATUS_READY else None
+    return ok({"job": S.job_full(request, _job(pk)), "sms": sms_result})
+
+
+@api(methods=("POST",))
+def job_lines(request, pk):
+    with transaction.atomic():
+        visit = get_object_or_404(Visit, pk=pk)
+        if job_actions.locked(request.user, visit):
+            raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
+        form = JobLineForm(body(request))
+        if not form.is_valid():
+            raise invalid(form)
+        _line, warning = job_actions.add_line(request, visit, form)
+    return ok({"job": S.job_full(request, _job(pk)), "warning": warning}, status=201)
+
+
+@api(methods=("DELETE",))
+def job_line(request, pk, line_id):
+    with transaction.atomic():
+        line = get_object_or_404(JobLine.objects.select_related("visit"), pk=line_id, visit_id=pk)
+        if job_actions.locked(request.user, line.visit):
+            raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
+        job_actions.delete_line(request, line)
+    return ok({"job": S.job_full(request, _job(pk))})
+
+
+@api(methods=("POST",))
+def job_payments(request, pk):
+    raw = body(request)
+    data = dict(raw) if isinstance(raw, dict) else raw.dict()
+    data.setdefault("date", jalali_str(timezone.localdate()))
+    with transaction.atomic():
+        visit = get_object_or_404(Visit, pk=pk)
+        if job_actions.locked(request.user, visit, allow_payment=True):
+            raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
+        form = PaymentForm(data)
+        if not form.is_valid():
+            raise invalid(form)
+        created = job_actions.add_payment(request, visit, form) is not None
+    return ok({"job": S.job_full(request, _job(pk)), "created": created}, status=201 if created else 200)
+
+
+@api(methods=("DELETE",))
+def job_payment(request, pk, payment_id):
+    from ..models import Payment
+
+    with transaction.atomic():
+        payment = get_object_or_404(Payment.objects.select_related("visit"), pk=payment_id, visit_id=pk)
+        if job_actions.locked(request.user, payment.visit):
+            raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
+        problem = job_actions.payment_delete_problem(request.user, payment)
+        if problem:
+            raise ApiError(403, "closed_day", problem)
+        job_actions.delete_payment(request, payment)
+    return ok({"job": S.job_full(request, _job(pk))})
+
+
+@api(methods=("POST",))
+def job_photos(request, pk):
+    visit = get_object_or_404(Visit, pk=pk)
+    stage = request.POST.get("stage")
+    if stage not in dict(JobPhoto.STAGE_CHOICES):
+        stage = JobPhoto.STAGE_BEFORE
+    saved = 0
+    for upload in request.FILES.getlist("photos")[:10]:
+        content, ext = read_image(upload)
+        if content is None:
+            raise ApiError(400, "not_image", "فایل عکس نبود یا خیلی بزرگ بود.")
+        photo = JobPhoto(visit=visit, stage=stage, caption=request.POST.get("caption", "")[:100])
+        photo.image.save(f"photo.{ext}", content, save=True)
+        saved += 1
+    if not saved:
+        raise ApiError(400, "no_photo", "عکسی فرستاده نشد.")
+    activity.record(request, activity.JOB, f"{saved} عکس به کار #{visit.no} اضافه شد (اپ)",
+                    url=f"/jobs/{visit.pk}/", visit=visit)
+    return ok({"job": S.job_full(request, _job(pk))}, status=201)
+
+
+@api()
+def photo_file(request, photo_id):
+    photo = get_object_or_404(JobPhoto, pk=photo_id)
+    try:
+        handle = photo.image.open("rb")
+    except (OSError, ValueError) as exc:
+        raise ApiError(404, "not_found", "عکس پیدا نشد.") from exc
+    import mimetypes
+
+    response = FileResponse(handle, content_type=mimetypes.guess_type(photo.image.name)[0] or "image/jpeg")
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
+
+
+@api(methods=("POST",))
+def job_sms(request, pk):
+    """{"kind": "ready" | "estimate"} از سرور (اگر ممکن است)؛ وگرنه متن برای ارسال از گوشی برمی‌گردد."""
+    visit = _job(pk)
+    kind = str(body(request).get("kind", "ready"))
+    if kind not in ("ready", "estimate"):
+        raise ApiError(400, "kind", "نوع پیامک درست نیست.")
+    link = job_actions.public_link(request, visit)
+    text = services.job_message(visit, kind, link)
+    if sms.can_send(kind) and visit.customer.sms_consent:
+        result = job_actions.send_job_sms(request, visit, kind)
+        return ok({"sent": result["ok"], "error": result["error"], "text": text, "phone": visit.customer.phone})
+    return ok({"sent": False, "error": "", "text": text, "phone": visit.customer.phone})
+
+
+# ---------- مشتری‌ها ----------
+
+@api()
+def customers(request):
+    q = to_en_digits(request.GET.get("q", "")).strip()
+    qs = Customer.objects.annotate(last_visit=Max("motorcycles__visits__date"))
+    if q:
+        cond = (Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(phone__contains=q)
+                | Q(motorcycles__plate__icontains=q) | Q(motorcycles__model__icontains=q))
+        phone = normalize_phone(q)
+        if phone:
+            cond |= Q(phone=phone)
+        qs = qs.filter(cond).distinct()
+    qs = qs.order_by("-last_visit", "-created_at").prefetch_related("motorcycles")
+
+    def row(c):
+        return {**S.customer_brief(c), "last_visit": S.d(c.last_visit),
+                "bikes": [b.title or "موتور" for b in c.motorcycles.all()][:3]}
+
+    return ok(_page(request, qs, row))
+
+
+@api()
+def customer(request, pk):
+    c = get_object_or_404(Customer, pk=pk)
+    visits = Visit.objects.filter(motorcycle__customer=c).select_related("motorcycle__customer", "technician")
+    owner = is_owner(request.user)
+    return ok({
+        **S.customer_brief(c), "notes": c.notes, "bikes": [S.bike(b) for b in c.motorcycles.all()],
+        "jobs": [S.job_brief(v) for v in visits.order_by("-date", "-id")[:50]],
+        "balance": c.balance() if owner else None,
+        "web_url": f"/customers/{c.pk}/",
+    })
+
+
+@api()
+def lookup(request):
+    """برای فرم پذیرش: با موبایل، مشتری قبلی و موتورهایش."""
+    phone = normalize_phone(request.GET.get("phone", ""))
+    if not phone:
+        return ok({"found": False, "valid": False})
+    c = Customer.objects.filter(phone=phone).prefetch_related("motorcycles").first()
+    if not c:
+        return ok({"found": False, "valid": True})
+    return ok({"found": True, "valid": True, "customer": {**S.customer_brief(c), "first_name": c.first_name,
+                                                          "last_name": c.last_name},
+               "bikes": [S.bike(b) for b in c.motorcycles.all()]})
+
+
+@api()
+def parts(request):
+    q = to_en_digits(request.GET.get("q", "")).strip()
+    qs = services.parts_with_stock().filter(is_active=True)
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(code__iexact=q) | Q(fits__icontains=q))
+    owner = is_owner(request.user)
+    return ok({"results": [
+        {"id": p.pk, "name": p.name, "code": p.code, "price": p.sell_price, "stock": float(p.stock), "unit": p.unit,
+         **({"buy": p.buy_price} if owner else {})}
+        for p in qs.order_by("name")[:40]
+    ]})
+
+
+@api()
+def search(request):
+    results = services.search_all(request.GET.get("q", ""))
+    if not results:
+        return ok({"customers": [], "jobs": [], "bikes": [], "parts": []})
+    return ok({
+        "customers": [S.customer_brief(c) for c in results["customers"]],
+        "jobs": [S.job_brief(v) for v in results["jobs"]],
+        "bikes": [{**S.bike(b), "customer": S.customer_brief(b.customer)} for b in results["bikes"]],
+        "parts": [{"id": p.pk, "name": p.name, "price": p.sell_price, "stock": float(p.stock)} for p in results["parts"]],
+    })
+
+
+# ---------- یادآوری‌ها ----------
+
+@api()
+def due(request):
+    services.prepare_reminders()
+    groups = services.pending_groups()
+    return ok({
+        "auto": sms.auto_send_enabled(),
+        "reminders": [{
+            "id": r.pk, "customer": S.customer_brief(r.customer), "bike": r.motorcycle.title or "موتور",
+            "service": r.visit_item.service_type.name, "due": S.d(r.visit_item.next_due_date), "message": r.message,
+            "status": r.status,
+        } for r in groups],
+        "recos": [{"id": r.pk, "customer": S.customer_brief(r.motorcycle.customer), "bike": r.motorcycle.title,
+                   "text": r.description, "estimate": r.estimate, "message": services.recommendation_message(r)}
+                  for r in services.recommendations_due(timezone.localdate())],
+    })
+
+
+@api(methods=("POST",))
+def due_sent(request, pk):
+    reminder = get_object_or_404(services.pending_reminders(), pk=pk)
+    services.mark_group_sent(reminder, Reminder.CHANNEL_PHONE)
+    return ok()
+
+
+@api(methods=("POST",))
+def due_send_all(request):
+    if not sms.auto_send_enabled():
+        raise ApiError(400, "sms_off", "پنل پیامک تنظیم نیست؛ از گوشی خودتان بفرستید.")
+    sent, failed = services.send_pending_via_panel()
+    return ok({"sent": sent, "failed": failed})
+
+
+# ---------- نسخه اپ ----------
+
+def app_info(request):
+    """بدون ورود: آخرین نسخه اپ و لینک دانلود (روی سایت هم کار می‌کند)."""
+    from django.http import JsonResponse
+
+    info = sitecfg.app_release()
+    return JsonResponse({"api": API_VERSION, "min_app": MIN_APP_VERSION, **info},
+                        json_dumps_params={"ensure_ascii": False})

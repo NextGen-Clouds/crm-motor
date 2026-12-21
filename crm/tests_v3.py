@@ -3879,6 +3879,152 @@ class ReferralTests(PlatformBase):
         self.assertIsNone(rewards.add_days(self.acc("newshop").pk, 10))
 
 
+class AndroidApiTests(PlatformBase):
+    """API اپ اندروید: ورود با توکن، کارها، مشتری‌ها؛ قانون‌ها همان وب."""
+
+    HOST = "newshop.pistonlabs.ir"
+
+    def setUp(self):
+        super().setUp()
+        self.signup()
+
+    def req(self, method, path, data=None, token=None, host=None, **extra):
+        import json
+
+        headers = {"HTTP_HOST": host or self.HOST}
+        if token:
+            headers["HTTP_AUTHORIZATION"] = f"Token {token}"
+        fn = getattr(Client(), method.lower())
+        if method in ("POST", "DELETE") and data is not None and not extra.get("multipart"):
+            return fn(path, json.dumps(data), content_type="application/json", **headers)
+        if extra.get("multipart"):
+            return fn(path, data, **headers)
+        return fn(path, data or {}, **headers)
+
+    def login(self, user="09121112233", password="Kavir-Motor-1405", host=None):
+        r = self.req("POST", "/api/v1/auth/login/", {"username": user, "password": password, "device": "Test"}, host=host)
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        return r.json()["token"]
+
+    def test_find_shop_and_login(self):
+        found = self.req("POST", "/api/v1/find-shop/", {"q": "۰۹۱۲۱۱۱۲۲۳۳"}, host="pistonlabs.ir")
+        self.assertEqual(found.json()["shops"][0]["host"], self.HOST)
+        self.assertEqual(self.req("POST", "/api/v1/find-shop/", {"q": "https://newshop.pistonlabs.ir/"},
+                                   host="pistonlabs.ir").json()["shops"][0]["slug"], "newshop")
+        self.assertEqual(self.req("POST", "/api/v1/find-shop/", {"q": "nope"}, host="pistonlabs.ir").status_code, 404)
+        bad = self.req("POST", "/api/v1/auth/login/", {"username": "09121112233", "password": "wrong-pass"})
+        self.assertEqual((bad.status_code, bad.json()["error"]), (400, "bad_credentials"))
+        token = self.login()
+        me = self.req("GET", "/api/v1/me/", token=token).json()
+        self.assertTrue(me["user"]["owner"])
+        self.assertEqual(me["shop"]["slug"], "newshop")
+        self.assertEqual(self.req("GET", "/api/v1/me/").status_code, 401)
+        # توکن یک تعمیرگاه در تعمیرگاه دیگر کار نمی‌کند
+        self.assertEqual(self.req("GET", "/api/v1/me/", token=token, host="shop2.pistonlabs.ir").status_code, 401)
+        # نشست وب (کوکی) بدون توکن قبول نیست
+        web = self.shop_client()
+        self.assertEqual(web.get("/api/v1/me/", HTTP_HOST=self.HOST).status_code, 401)
+        # عوض شدن رمز، توکن را باطل می‌کند
+        with self.tenancy.using("newshop"):
+            u = User.objects.get(username="09121112233")
+            u.set_password("Another-Pass-1405")
+            u.save()
+        self.assertEqual(self.req("GET", "/api/v1/me/", token=token).status_code, 401)
+        # قفل بعد از چند رمز اشتباه
+        from django.conf import settings as conf
+
+        for _ in range(conf.LOGIN_MAX_FAILURES):
+            self.req("POST", "/api/v1/auth/login/", {"username": "09121112233", "password": "bad-bad-bad"})
+        locked = self.req("POST", "/api/v1/auth/login/", {"username": "09121112233", "password": "Another-Pass-1405"})
+        self.assertEqual(locked.status_code, 429)
+
+    def test_job_flow(self):
+        token = self.login()
+        cat = self.req("GET", "/api/v1/catalog/", token=token).json()
+        self.assertTrue(cat["statuses"])
+        made = self.req("POST", "/api/v1/jobs/", {
+            "phone": "۰۹۱۲۵۵۵۶۶۷۷", "first_name": "سارا", "motorcycle": "new", "bike_brand": "Honda",
+            "bike_model": "Click 125", "complaint": "صدای زنجیر", "submission_id": "11111111-1111-1111-1111-111111111111",
+        }, token=token)
+        self.assertEqual(made.status_code, 201, made.content[:400])
+        job = made.json()["job"]
+        self.assertEqual(job["customer"]["phone"], "09125556677")
+        again = self.req("POST", "/api/v1/jobs/", {
+            "phone": "09125556677", "motorcycle": "new", "submission_id": "11111111-1111-1111-1111-111111111111",
+        }, token=token)
+        self.assertFalse(again.json()["created"])  # دوباره زدن، کار تکراری نمی‌سازد
+        pk = job["id"]
+        with self.tenancy.using("newshop"):
+            service = ServiceType.objects.filter(is_active=True).first()
+        line = self.req("POST", f"/api/v1/jobs/{pk}/lines/", {"kind": "labor", "service_type": service.pk,
+                                                                "description": service.name, "qty": "1",
+                                                                "unit_price": "۲۰۰٬۰۰۰"}, token=token)
+        self.assertEqual(line.status_code, 201, line.content[:300])
+        self.assertEqual(line.json()["job"]["grand_total"], 200000)
+        ready = self.req("POST", f"/api/v1/jobs/{pk}/status/", {"status": "ready"}, token=token)
+        self.assertEqual(ready.json()["job"]["status"], "ready")
+        paid = self.req("POST", f"/api/v1/jobs/{pk}/payments/", {"amount": "200000", "method": "cash"}, token=token)
+        self.assertEqual(paid.json()["job"]["balance"], 0)
+        payment_id = paid.json()["job"]["payments"][0]["id"]
+        self.assertEqual(self.req("GET", "/api/v1/jobs/", {"bucket": "ready"}, token=token).json()["count"], 1)
+        # لغو با پرداخت: اول باید تکلیف روشن شود
+        cancel = self.req("POST", f"/api/v1/jobs/{pk}/status/", {"status": "cancelled"}, token=token)
+        self.assertEqual((cancel.status_code, cancel.json()["paid"]), (409, 200000))
+        gone = self.req("DELETE", f"/api/v1/jobs/{pk}/payments/{payment_id}/", {}, token=token)
+        self.assertEqual(gone.json()["job"]["paid"], 0)
+        # گزارش کارها
+        with self.tenancy.using("newshop"):
+            self.assertTrue(ActivityLog.objects.filter(text__contains="پذیرش موتور").exists())
+            self.assertTrue(ActivityLog.objects.filter(text__contains="دریافت نقد").exists())
+        # مشتری‌ها و جستجو
+        self.assertEqual(self.req("GET", "/api/v1/lookup/", {"phone": "09125556677"}, token=token).json()["bikes"][0]["model"],
+                         "Click 125")
+        self.assertEqual(self.req("GET", "/api/v1/customers/", {"q": "سارا"}, token=token).json()["count"], 1)
+        self.assertTrue(self.req("GET", "/api/v1/search/", {"q": "Click"}, token=token).json()["bikes"])
+
+    def test_worker_rules_photos_and_web_bridge(self):
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("worker", password="Worker-Pass-1405")
+            c = Customer.objects.create(phone="09124443322", first_name="مینا")
+            v = Visit.objects.create(motorcycle=Motorcycle.objects.create(customer=c, model="کلیک"),
+                                     date=timezone.localdate())
+            v.set_status(Visit.STATUS_DELIVERED)
+        owner = self.login()
+        worker = self.login("worker", "Worker-Pass-1405")
+        dash = self.req("GET", "/api/v1/dashboard/", token=worker).json()
+        self.assertIsNone(dash["money"])
+        self.assertIsNotNone(self.req("GET", "/api/v1/dashboard/", token=owner).json()["money"])
+        job = self.req("GET", f"/api/v1/jobs/{v.pk}/", token=worker).json()
+        self.assertFalse(job["can"]["edit"])
+        self.assertEqual(self.req("POST", f"/api/v1/jobs/{v.pk}/status/", {"status": "ready"}, token=worker).status_code, 403)
+        # عکس
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        up = self.req("POST", f"/api/v1/jobs/{v.pk}/photos/",
+                      {"photos": SimpleUploadedFile("a.png", PNG, "image/png"), "stage": "after"}, token=owner,
+                      multipart=True)
+        self.assertEqual(up.status_code, 201, up.content[:300])
+        photo_url = up.json()["job"]["photos"][0]["url"]
+        self.assertEqual(self.req("GET", photo_url, token=owner).status_code, 200)
+        self.assertEqual(self.req("GET", photo_url).status_code, 401)
+        # ورود به وب داخل اپ با لینک یک‌بارمصرف
+        link = self.req("POST", "/api/v1/auth/web/", {"next": "/money/"}, token=owner).json()["url"]
+        path = link.split(self.HOST, 1)[1]
+        web = Client()
+        first = web.get(path, HTTP_HOST=self.HOST)
+        self.assertEqual((first.status_code, first["Location"]), (302, "/money/"))
+        self.assertEqual(web.get("/money/", HTTP_HOST=self.HOST).status_code, 200)
+        self.assertEqual(Client().get(path, HTTP_HOST=self.HOST)["Location"], "/login/")  # یک بار
+
+    def test_expired_subscription_answers_json(self):
+        token = self.login()
+        self.set_until("newshop", -10)
+        r = self.req("GET", "/api/v1/jobs/", token=token)
+        self.assertEqual((r.status_code, r.json()["error"]), (402, "subscription_expired"))
+        me = self.req("GET", "/api/v1/me/", token=token)
+        self.assertEqual(me.json()["subscription"]["status"], "expired")
+
+
 class SignupDuplicatesTests(PlatformBase):
     def panel(self):
         c = Client()

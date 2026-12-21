@@ -1,11 +1,14 @@
 from django.urls import path, re_path
 
 from . import views_panel, views_site
+from .api import site as api_site, views as api_views
 
 urlpatterns = [
     path("", views_site.home, name="site_home"),
     path("robots.txt", views_site.robots),
     path("sitemap.xml", views_site.sitemap),
+    path("api/v1/find-shop/", api_site.find_shop, name="site_api_find_shop"),
+    path("api/v1/app/", api_views.app_info, name="site_api_app"),
     path("guide/", views_site.guide_index, name="site_guides"),
     path("guide/<slug:slug>/", views_site.guide_detail, name="site_guide"),
     # ورود مرکزی: «آدرس تعمیرگاه» را می‌پرسد و به همان تعمیرگاه می‌برد

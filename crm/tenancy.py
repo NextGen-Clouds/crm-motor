@@ -227,8 +227,12 @@ class TenantMiddleware:
                 if (request.subscription and request.subscription["status"] == "expired"
                         and not subscription.is_open_path(request.path)):
                     # اشتراک تمام شده: فقط صفحه تمدید (اطلاعات سر جایش است)
-                    from django.http import HttpResponseRedirect
+                    from django.http import HttpResponseRedirect, JsonResponse
 
+                    if request.path.startswith("/api/"):  # اپ: پیام روشن به‌جای redirect
+                        return JsonResponse({"error": "subscription_expired",
+                                             "message": "اشتراک پیستون تمام شده؛ از صفحه «اشتراک» تمدید کنید."},
+                                            status=402, json_dumps_params={"ensure_ascii": False})
                     return HttpResponseRedirect("/account/")
         if slug is None:
             return self.get_response(request)

@@ -1,10 +1,11 @@
-from django.urls import path
+from django.urls import include, path
 
 from . import views, views_account, views_extra, views_money, views_settings
 
 app_name = "crm"
 
 urlpatterns = [
+    path("api/v1/", include("crm.api.urls")),  # اپ اندروید (crm/api/)
     path("media/<path:name>", views_extra.private_image, name="private_image"),
     path("j/<uuid:token>/photo/<int:pk>/", views_extra.public_image, name="public_image"),
     path("", views.dashboard, name="dashboard"),

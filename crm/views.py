@@ -12,18 +12,18 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import accounting, activity, ratings, rewards, services, sitecfg, sms, tenancy, tour
+from . import accounting, activity, job_actions, ratings, rewards, services, sitecfg, sms, tenancy, tour
 from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
     RecommendationForm, StockAdjustForm, StockInForm,
 )
 from .models import (
-    Appointment, CashClosing, Customer, JobLine, JobPhoto, Motorcycle, Part,
+    Appointment, Customer, JobLine, JobPhoto, Motorcycle, Part,
     Payment, Recommendation, Reminder, ServiceType, ShopSettings, Visit, VisitItem,
 )
 from .photos import ERROR_NOT_IMAGE, set_photo
-from .templatetags.crm_tags import jdate, qty
+from .templatetags.crm_tags import qty
 from .utils import normalize_phone, to_en_digits
 
 
@@ -114,13 +114,8 @@ def visit_new(request):
             if not created:
                 return redirect("crm:customer_detail", pk=visit.motorcycle.customer_id)
             customer = visit.motorcycle.customer
-            activity.record(
-                request, activity.JOB, f"سرویس سریع: کار #{visit.no} – {customer.full_name or customer.phone}",
-                amount=visit.total_price, url=reverse("crm:job_detail", args=[visit.pk]), visit=visit,
-            )
             msg = "سرویس ثبت شد."
-            returned = visit.attributed_reminders.filter(status=Reminder.STATUS_SENT).exists()
-            if returned:
+            if job_actions.record_quick(request, visit):
                 msg += " این مشتری با پیامک یادآوری برگشته است. ✔"
             messages.success(request, msg)
             rewards.after_job(request)
@@ -378,19 +373,8 @@ def job_new(request):
             visit, created = _save_intake(form, appt)
             if not created:
                 return redirect("crm:job_detail", pk=visit.pk)
-            customer = visit.customer
-            url = reverse("crm:job_detail", args=[visit.pk])
-            activity.record(
-                request, activity.JOB, f"پذیرش موتور: کار #{visit.no} – {customer.full_name or customer.phone}",
-                url=url, visit=visit,
-            )
             deposit = form.deposit_payment
-            if deposit:
-                activity.record(
-                    request, activity.MONEY,
-                    f"بیعانه {deposit.get_method_display()} از {customer.full_name or customer.phone} برای کار #{visit.no}",
-                    amount=deposit.amount, url=url, visit=visit,
-                )
+            job_actions.record_intake(request, visit, deposit)
             messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.no}" + ("؛ بیعانه ثبت شد." if deposit else ""))
             rewards.after_job(request)
             _auto_job_sms(request, visit, "intake")
@@ -415,7 +399,7 @@ def job_new(request):
 
 
 def _public_link(request, visit):
-    return request.build_absolute_uri(reverse("crm:public_job", args=[visit.token.hex]))
+    return job_actions.public_link(request, visit)
 
 
 @login_required
@@ -470,20 +454,15 @@ def job_status(request, pk):
     with transaction.atomic():
         visit = get_object_or_404(Visit, pk=pk)
         previous = visit.status
-        if status not in dict(Visit.STATUS_CHOICES):
-            messages.error(request, "وضعیت نامعتبر است.")
+        if status in dict(Visit.STATUS_CHOICES) and previous == status:
             return back
-        if previous == status:
-            return back
-        if previous in (Visit.STATUS_DELIVERED, Visit.STATUS_CANCELLED) and not is_owner(request.user):
-            messages.error(request, "فقط مدیر می‌تواند کارت بسته را تغییر دهد.")
+        problem = job_actions.status_problem(request.user, visit, status)
+        if problem:
+            messages.error(request, problem)
             return back
         consumed = []
         if status == Visit.STATUS_CANCELLED:
             parts = list(visit.lines.filter(kind="part", part__isnull=False).select_related("part"))
-            if visit.paid and not is_owner(request.user):
-                messages.error(request, "لغو کار دارای پرداخت فقط با مدیر است.")
-                return back
             if parts or visit.paid:
                 decisions = {line.pk: request.POST.get(f"part_{line.pk}") for line in parts}
                 if (any(v not in ("used", "return") for v in decisions.values())
@@ -491,16 +470,10 @@ def job_status(request, pk):
                         or request.POST.get("quote") != visit.quote_digest()):
                     return render(request, "crm/job_cancel.html", {"job": visit, "parts": parts})
                 consumed = [key for key, value in decisions.items() if value == "used"]
-        visit.set_status(status, consumed=consumed)
+        job_actions.change_status(request, visit, status, consumed)
         if status == Visit.STATUS_CANCELLED and len(parts) > len(consumed):
             messages.info(request, f"{len(parts) - len(consumed)} ردیف قطعه به انبار برگشت.")
         messages.success(request, f"وضعیت: {visit.get_status_display()}")
-        activity.record(
-            request, activity.JOB,
-            f"وضعیت کار #{visit.no}: از «{dict(Visit.STATUS_CHOICES)[previous]}» به «{visit.get_status_display()}»",
-            url=reverse("crm:job_detail", args=[pk]), visit=visit,
-            sensitive=status == Visit.STATUS_CANCELLED or previous == Visit.STATUS_DELIVERED,
-        )
     if status == Visit.STATUS_READY:
         _auto_job_sms(request, visit, "ready")
     return back
@@ -508,31 +481,18 @@ def job_status(request, pk):
 
 def _auto_job_sms(request, visit, kind):
     """اگر پنل پیامک تنظیم شده، پیامک «پذیرش» یا «آماده تحویل» خودکار می‌رود."""
-    shop = ShopSettings.load()
-    customer = visit.customer
-    wanted = shop.auto_intake_sms if kind == "intake" else shop.auto_status_sms
-    if not (wanted and customer.sms_consent and customer.phone and sms.can_send(kind)):
+    result = job_actions.job_sms(request, visit, kind)
+    if result is None:
         return
-    from . import shortlinks
-
-    # لینک کوتاه pistonlabs.ir/j/<کد>: فراپیامک لینک داخل متغیر الگو را قبول نمی‌کند (crm/shortlinks.py)
-    code = shortlinks.code_for(visit.token.hex)
-    link = shortlinks.url_for(code, request.scheme) if code else _public_link(request, visit)
-    text = services.job_message(visit, kind, link, shop)
-    args = services.job_sms_args(visit, kind, code, shop) if code else None
-    ok, error = sms.send(customer.phone, text, kind, args)
-    label = sms.PATTERNS[kind][0]
-    if ok:
-        messages.info(request, f"پیامک «{label}» برای مشتری فرستاده شد.")
+    if result["ok"]:
+        messages.info(request, f"پیامک «{result['label']}» برای مشتری فرستاده شد.")
     else:
-        messages.warning(request, f"پیامک «{label}» نرفت: {error}")
+        messages.warning(request, f"پیامک «{result['label']}» نرفت: {result['error']}")
 
 
 def _locked_job(request, visit, *, allow_payment=False):
-    if visit.status == Visit.STATUS_CANCELLED or (
-        visit.status == Visit.STATUS_DELIVERED and not allow_payment and not is_owner(request.user)
-    ):
-        messages.error(request, "ویرایش این کارت بسته است. با مدیر تعمیرگاه هماهنگ کنید.")
+    if job_actions.locked(request.user, visit, allow_payment=allow_payment):
+        messages.error(request, job_actions.LOCKED_TEXT)
         return True
     return False
 
@@ -582,22 +542,9 @@ def job_line_add(request, pk):
         return redirect("crm:job_detail", pk=pk)
     form = JobLineForm(request.POST)
     if form.is_valid():
-        line = form.save(visit)
-        reference = (
-            line.part.sell_price if line.part_id
-            else line.service_type.default_price if line.service_type_id else 0
-        )
-        below = bool(reference and line.unit_price < reference)
-        activity.record(
-            request, activity.JOB,
-            f"ردیف «{line.description}» به کار #{visit.no} اضافه شد"
-            + (f" (کمتر از قیمت {activity.toman(reference)})" if below else ""),
-            amount=int(line.amount), url=reverse("crm:job_detail", args=[pk]), visit=visit, sensitive=below,
-        )
-        if line.part_id:
-            stock = services.parts_with_stock().get(pk=line.part_id).stock
-            if stock < 0:
-                messages.warning(request, f"موجودی «{line.part.name}» در انبار منفی شد. خرید آن را در انبار ثبت کنید.")
+        _line, warning = job_actions.add_line(request, visit, form)
+        if warning:
+            messages.warning(request, warning)
     else:
         messages.error(request, "ردیف اضافه نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
     return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
@@ -611,13 +558,7 @@ def job_line_delete(request, pk, line_id):
     visit = line.visit
     if _locked_job(request, visit):
         return redirect("crm:job_detail", pk=pk)
-    text, amount = f"ردیف «{line.description}» از کار #{visit.no} حذف شد", int(line.amount)
-    line.delete()
-    visit.recalc()
-    activity.record(
-        request, activity.JOB, text, amount=amount, url=reverse("crm:job_detail", args=[pk]), visit=visit,
-        sensitive=not visit.is_open or visit.payments.exists(),
-    )
+    job_actions.delete_line(request, line)
     return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
 
 
@@ -630,20 +571,9 @@ def job_payment_add(request, pk):
         return redirect("crm:job_detail", pk=pk)
     form = PaymentForm(request.POST)
     if form.is_valid():
-        key = form.cleaned_data.get("submission_id")
-        if key and Payment.objects.filter(submission_id=key).exists():
+        if job_actions.add_payment(request, visit, form) is None:
             return redirect("crm:job_detail", pk=visit.pk)
-        payment = form.save(commit=False)
-        payment.submission_id = key
-        payment.visit = visit
-        payment.save()
         messages.success(request, "پرداخت ثبت شد.")
-        customer = visit.customer
-        activity.record(
-            request, activity.MONEY,
-            f"دریافت {payment.get_method_display()} از {customer.full_name or customer.phone} برای کار #{visit.no}",
-            amount=payment.amount, url=reverse("crm:job_detail", args=[pk]), visit=visit,
-        )
     else:
         messages.error(request, "پرداخت ثبت نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
     return redirect(reverse("crm:job_detail", args=[pk]) + "#payments")
@@ -658,17 +588,12 @@ def job_payment_delete(request, pk, payment_id):
     if _locked_job(request, visit):
         return redirect("crm:job_detail", pk=pk)
     back = reverse("crm:job_detail", args=[pk]) + "#payments"
-    closed_until = CashClosing.objects.aggregate(d=Max("date"))["d"]
-    if closed_until and payment.date <= closed_until and not is_owner(request.user):
-        messages.error(request, "صندوق آن روز بسته شده. فقط مدیر می‌تواند این پرداخت را حذف کند.")
+    problem = job_actions.payment_delete_problem(request.user, payment)
+    if problem:
+        messages.error(request, problem)
         return redirect(back)
-    payment.delete()
+    job_actions.delete_payment(request, payment)
     messages.success(request, "پرداخت حذف شد.")
-    activity.record(
-        request, activity.MONEY,
-        f"حذف دریافت {payment.get_method_display()} (تاریخ {jdate(payment.date)}) از کار #{payment.visit.no}",
-        amount=payment.amount, url=reverse("crm:job_detail", args=[pk]), visit=payment.visit, sensitive=True,
-    )
     return redirect(back)
 
 

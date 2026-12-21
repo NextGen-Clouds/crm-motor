@@ -24,7 +24,8 @@ WARN_DAYS = 5
 STATE_FILE = "account.json"
 # بعد از پایان مهلت هم این آدرس‌ها باز می‌مانند
 # (بکاپ هم باز است: اطلاعات مال خود تعمیرگاه است، حتی وقتی اشتراک تمام شده)
-OPEN_WHEN_EXPIRED = ("/account/", "/login/", "/logout/", "/welcome/", "/j/", "/static/", "/media/", "/settings/backup/")
+OPEN_WHEN_EXPIRED = ("/account/", "/login/", "/logout/", "/welcome/", "/j/", "/static/", "/media/", "/settings/backup/",
+                     "/api/v1/auth/", "/api/v1/me/", "/api/v1/app/")
 
 
 def _path(slug):
