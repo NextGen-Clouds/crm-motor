@@ -1,0 +1,154 @@
+package ir.pistonlabs.app.ui
+
+import android.net.Uri
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import ir.pistonlabs.app.Container
+import ir.pistonlabs.app.data.Account
+import ir.pistonlabs.app.ui.screens.CustomerScreen
+import ir.pistonlabs.app.ui.screens.DueScreen
+import ir.pistonlabs.app.ui.screens.FinderScreen
+import ir.pistonlabs.app.ui.screens.HomeScreen
+import ir.pistonlabs.app.ui.screens.IntakeScreen
+import ir.pistonlabs.app.ui.screens.JobDetailScreen
+import ir.pistonlabs.app.ui.screens.LoginScreen
+import ir.pistonlabs.app.ui.screens.Nav
+import ir.pistonlabs.app.ui.screens.SearchScreen
+import ir.pistonlabs.app.ui.screens.WebScreen
+import ir.pistonlabs.app.ui.screens.clearWebSession
+import ir.pistonlabs.app.widget.JobsWidget
+import kotlinx.coroutines.launch
+
+private fun enc(s: String) = Uri.encode(s)
+
+/** ورود: پیدا کردن تعمیرگاه ← رمز یا کد پیامکی */
+@Composable
+fun AuthFlow(c: Container) {
+    val nav = rememberNavController()
+    NavHost(nav, startDestination = "finder", enterTransition = { slideIn() }, exitTransition = { fadeOut(tween(150)) },
+        popEnterTransition = { fadeIn(tween(200)) }, popExitTransition = { slideOut() }) {
+        composable("finder") {
+            FinderScreen(c, onShop = { shop -> nav.navigate("login/${enc(shop.host)}?name=${enc(shop.name)}") }, onSignedIn = {})
+        }
+        composable("login/{host}?name={name}", listOf(navArgument("name") { defaultValue = "" })) { e ->
+            LoginScreen(c, e.arguments?.getString("host").orEmpty(), e.arguments?.getString("name").orEmpty(),
+                onBack = { nav.popBackStack() }, onSignedIn = {})
+        }
+    }
+}
+
+/**
+ * برنامه بعد از ورود. [link] آدرس داخلی (piston://…) از میان‌بر، ویجت یا اعلان است.
+ */
+@Composable
+fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () -> Unit) {
+    val nav = rememberNavController()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var flash by remember { mutableStateOf<String?>(null) }
+
+    val actions = remember(nav) {
+        object : Nav {
+            override fun job(id: Int) = nav.navigate("job/$id")
+            override fun intake(quick: Boolean, phone: String) = nav.navigate("intake?quick=$quick&phone=${enc(phone)}")
+            override fun customer(id: Int) = nav.navigate("customer/$id")
+            override fun search() = nav.navigate("search")
+            override fun due() = nav.navigate("due")
+            override fun web(path: String, title: String) = nav.navigate("web?path=${enc(path)}&title=${enc(title)}")
+            override fun tab(index: Int) = nav.navigate("home?tab=$index") { popUpTo(0) }
+            override fun signOut() {
+                scope.launch {
+                    c.api.logout()
+                    clearWebSession()
+                    c.forget()
+                    JobsWidget.refresh(context)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(link) {
+        if (link != null) {
+            openLink(nav, link)
+            onLinkHandled()
+        }
+    }
+
+    NavHost(nav, startDestination = "home?tab={tab}&bucket={bucket}", enterTransition = { slideIn() },
+        exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(200)) }, popExitTransition = { slideOut() }) {
+        composable("home?tab={tab}&bucket={bucket}", listOf(
+            navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
+            navArgument("bucket") { type = NavType.StringType; nullable = true; defaultValue = null },
+        )) { e ->
+            HomeScreen(c, account, actions, startTab = e.arguments?.getInt("tab") ?: 0, jobsBucket = e.arguments?.getString("bucket"))
+        }
+        composable("job/{id}", listOf(navArgument("id") { type = NavType.IntType })) { e ->
+            val message = flash
+            JobDetailScreen(c, account, e.arguments?.getInt("id") ?: 0, actions, onBack = { nav.popBackStack() }, flash = message)
+            LaunchedEffect(Unit) { flash = null }
+        }
+        composable("intake?quick={quick}&phone={phone}", listOf(
+            navArgument("quick") { type = NavType.BoolType; defaultValue = false },
+            navArgument("phone") { defaultValue = "" },
+        )) { e ->
+            IntakeScreen(c, e.arguments?.getBoolean("quick") ?: false, e.arguments?.getString("phone").orEmpty(),
+                onBack = { nav.popBackStack() },
+                onDone = { id, message ->
+                    flash = message
+                    nav.navigate("job/$id") { popUpTo("intake?quick={quick}&phone={phone}") { inclusive = true } }
+                })
+        }
+        composable("customer/{id}", listOf(navArgument("id") { type = NavType.IntType })) { e ->
+            CustomerScreen(c, e.arguments?.getInt("id") ?: 0, actions, onBack = { nav.popBackStack() })
+        }
+        composable("search") { SearchScreen(c, actions, onBack = { nav.popBackStack() }) }
+        composable("due") { DueScreen(c, actions, onBack = { nav.popBackStack() }) }
+        composable("web?path={path}&title={title}", listOf(
+            navArgument("path") { defaultValue = "/" }, navArgument("title") { defaultValue = "پیستون" },
+        )) { e ->
+            WebScreen(c, account.host, e.arguments?.getString("path") ?: "/", e.arguments?.getString("title").orEmpty(),
+                onBack = { nav.popBackStack() })
+        }
+    }
+}
+
+/** piston://intake | quick | search | due | home | jobs/<bucket> | job/<id> | customer/<id> */
+fun openLink(nav: NavHostController, link: String) {
+    val uri = Uri.parse(link)
+    if (uri.scheme != "piston") return
+    val first = uri.host.orEmpty()
+    val rest = uri.pathSegments.firstOrNull()
+    when (first) {
+        "intake" -> nav.navigate("intake?quick=false&phone=")
+        "quick" -> nav.navigate("intake?quick=true&phone=")
+        "search" -> nav.navigate("search")
+        "due" -> nav.navigate("due")
+        "home" -> nav.navigate("home?tab=0") { popUpTo(0) }
+        "jobs" -> nav.navigate("home?tab=1&bucket=${rest ?: "open"}") { popUpTo(0) }
+        "job" -> rest?.toIntOrNull()?.let { nav.navigate("job/$it") }
+        "customer" -> rest?.toIntOrNull()?.let { nav.navigate("customer/$it") }
+    }
+}
+
+// انتقال صفحه: از سمت چپ (برنامه راست‌به‌چپ است)
+private fun AnimatedContentTransitionScope<*>.slideIn() =
+    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(260)) + fadeIn(tween(200))
+
+private fun AnimatedContentTransitionScope<*>.slideOut() =
+    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(220)) + fadeOut(tween(180))

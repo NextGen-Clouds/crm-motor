@@ -1,0 +1,19 @@
+{
+    "customers": [
+        {
+            "id": 5,
+            "name": "رضا حسینی",
+            "phone": "09121031676",
+            "sms_consent": true
+        },
+        {
+            "id": 1,
+            "name": "علی رضایی",
+            "phone": "09121000000",
+            "sms_consent": true
+        }
+    ],
+    "jobs": [],
+    "bikes": [],
+    "parts": []
+}

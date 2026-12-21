@@ -1,0 +1,250 @@
+package ir.pistonlabs.app.data
+
+import ir.pistonlabs.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.serializer
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** خطای قابل نمایش. message همیشه فارسی و آماده نشان دادن است. */
+class ApiException(
+    val status: Int,
+    val code: String,
+    override val message: String,
+    val body: JsonObject? = null,
+) : Exception(message) {
+    val isAuth get() = status == 401
+    val isOffline get() = status == 0
+    val isExpired get() = status == 402
+
+    /** خطای یک فیلد فرم (از کلید fields پاسخ سرور) */
+    fun field(name: String): String? = runCatching {
+        body?.get("fields")?.jsonObject?.get(name)?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
+}
+
+val json = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    coerceInputValues = true
+    isLenient = true
+}
+
+/**
+ * ارتباط با سرور پیستون. سایت اصلی برای پیدا کردن تعمیرگاه؛ بقیه روی آدرس خود تعمیرگاه (https://<host>/api/v1/).
+ * [baseOverride] فقط برای تست است (مثلاً MockWebServer).
+ */
+class Api(
+    private val session: Session,
+    private val client: OkHttpClient = defaultClient(),
+    private val baseOverride: HttpUrl? = null,
+) {
+    private val _signedOut = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** وقتی سرور توکن را قبول نکرد (رمز عوض شده، خروج از دستگاه دیگر)؛ برنامه به صفحه ورود برمی‌گردد. */
+    val signedOut: SharedFlow<String> = _signedOut
+
+    private suspend fun shopBase(host: String? = null): HttpUrl {
+        baseOverride?.let { return it }
+        val h = host ?: session.current()?.host ?: throw ApiException(401, "auth", "اول وارد تعمیرگاه شوید.")
+        return "https://$h/api/v1/".toHttpUrl()
+    }
+
+    private fun siteBase(): HttpUrl = baseOverride ?: "${BuildConfig.SITE_URL}/api/v1/".toHttpUrl()
+
+    // ---------- پایه ----------
+
+    private suspend fun <T> call(
+        serializer: KSerializer<T>,
+        base: HttpUrl,
+        path: String,
+        method: String = "GET",
+        query: Map<String, String?> = emptyMap(),
+        body: RequestBody? = null,
+        auth: Boolean = true,
+    ): T = withContext(Dispatchers.IO) {
+        val url = base.newBuilder().addPathSegments(path.trim('/') + "/").apply {
+            query.forEach { (k, v) -> if (!v.isNullOrBlank()) addQueryParameter(k, v) }
+        }.build()
+        val builder = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "PistonAndroid/${BuildConfig.VERSION_NAME}")
+        if (auth) {
+            val token = session.current()?.token ?: throw ApiException(401, "auth", "دوباره وارد شوید.")
+            builder.header("Authorization", "Token $token")
+        }
+        when (method) {
+            "GET" -> builder.get()
+            "DELETE" -> builder.delete(body)
+            else -> builder.method(method, body ?: "{}".toRequestBody(JSON_TYPE))
+        }
+        val response = try {
+            client.newCall(builder.build()).execute()
+        } catch (e: IOException) {
+            throw ApiException(0, "offline", "اینترنت وصل نیست یا سرور جواب نداد. دوباره امتحان کنید.")
+        }
+        response.use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) {
+                val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                val code = obj?.get("error")?.jsonPrimitive?.contentOrNull ?: "http_${r.code}"
+                val message = obj?.get("message")?.jsonPrimitive?.contentOrNull ?: when (r.code) {
+                    401 -> "دوباره وارد شوید."
+                    404 -> "پیدا نشد."
+                    in 500..599 -> "سرور الان مشکل دارد؛ چند دقیقه دیگر امتحان کنید."
+                    else -> "درخواست انجام نشد (${r.code})."
+                }
+                if (r.code == 401 && auth) {
+                    session.signOut()
+                    _signedOut.tryEmit(message)
+                }
+                throw ApiException(r.code, code, message, obj)
+            }
+            try {
+                json.decodeFromString(serializer, text)
+            } catch (e: Exception) {
+                throw ApiException(-1, "parse", "پاسخ سرور خوانده نشد؛ برنامه را به‌روز کنید.")
+            }
+        }
+    }
+
+    private suspend inline fun <reified T> get(path: String, query: Map<String, String?> = emptyMap()): T =
+        call(serializer(), shopBase(), path, "GET", query)
+
+    private suspend inline fun <reified T> post(path: String, body: JsonObject = JsonObject(emptyMap())): T =
+        call(serializer(), shopBase(), path, "POST", body = body.toString().toRequestBody(JSON_TYPE))
+
+    private suspend inline fun <reified T> delete(path: String): T =
+        call(serializer(), shopBase(), path, "DELETE", body = "{}".toRequestBody(JSON_TYPE))
+
+    // ---------- ورود ----------
+
+    suspend fun findShop(q: String): List<ShopRef> =
+        call(FindShop.serializer(), siteBase(), "find-shop", "POST",
+            body = buildJsonObject { put("q", q) }.toString().toRequestBody(JSON_TYPE), auth = false).shops
+
+    suspend fun appRelease(): AppRelease = call(AppRelease.serializer(), siteBase(), "app", auth = false)
+
+    suspend fun login(host: String, username: String, password: String, device: String): Me =
+        call(Me.serializer(), shopBase(host), "auth/login", "POST", auth = false,
+            body = buildJsonObject { put("username", username); put("password", password); put("device", device) }
+                .toString().toRequestBody(JSON_TYPE))
+
+    suspend fun sendCode(host: String, phone: String): String {
+        val r = call(JsonObject.serializer(), shopBase(host), "auth/code", "POST", auth = false,
+            body = buildJsonObject { put("action", "send"); put("phone", phone) }.toString().toRequestBody(JSON_TYPE))
+        return r["message"]?.jsonPrimitive?.contentOrNull ?: ""
+    }
+
+    suspend fun verifyCode(host: String, phone: String, code: String, device: String): Me =
+        call(Me.serializer(), shopBase(host), "auth/code", "POST", auth = false,
+            body = buildJsonObject { put("action", "verify"); put("phone", phone); put("code", code); put("device", device) }
+                .toString().toRequestBody(JSON_TYPE))
+
+    /** نسخه نمایشی بدون رمز */
+    suspend fun loginDemo(): Me = call(Me.serializer(), shopBase(BuildConfig.DEMO_HOST), "auth/demo", "POST", auth = false)
+
+    suspend fun logout() {
+        runCatching { post<JsonObject>("auth/logout") }
+        session.signOut()
+    }
+
+    /** لینک یک‌بارمصرف برای باز کردن صفحه وب با همین حساب */
+    suspend fun webLink(next: String): String = post<WebLink>("auth/web", buildJsonObject { put("next", next) }).url
+
+    // ---------- داده ----------
+
+    suspend fun me(): Me = get("me")
+    suspend fun dashboardRaw(): String = call(JsonElement.serializer(), shopBase(), "dashboard").toString()
+    suspend fun dashboard(): Dashboard = json.decodeFromString(Dashboard.serializer(), dashboardRaw())
+    suspend fun catalog(): Catalog = get("catalog")
+
+    suspend fun jobs(bucket: String, q: String = "", page: Int = 1): Page<JobBrief> =
+        get("jobs", mapOf("bucket" to bucket, "q" to q, "page" to page.toString()))
+
+    suspend fun job(id: Int): Job = get("jobs/$id")
+
+    suspend fun intake(fields: JsonObject): JobResult = post("jobs", fields.withSubmission())
+    suspend fun quick(fields: JsonObject): JobResult = post("quick", fields.withSubmission())
+
+    suspend fun setStatus(id: Int, status: String, parts: Map<Int, String>? = null, paid: Long? = null): JobResult =
+        post("jobs/$id/status", buildJsonObject {
+            put("status", status)
+            if (parts != null) put("parts", JsonObject(parts.mapKeys { it.key.toString() }.mapValues { JsonPrimitive(it.value) }))
+            if (paid != null) put("paid", paid)
+        })
+
+    suspend fun addLine(id: Int, fields: JsonObject): JobResult = post("jobs/$id/lines", fields)
+    suspend fun deleteLine(id: Int, lineId: Int): JobResult = delete("jobs/$id/lines/$lineId")
+    suspend fun addPayment(id: Int, amount: Long, method: String): JobResult = post("jobs/$id/payments", buildJsonObject {
+        put("amount", amount.toString()); put("method", method); put("submission_id", UUID.randomUUID().toString())
+    })
+
+    suspend fun deletePayment(id: Int, paymentId: Int): JobResult = delete("jobs/$id/payments/$paymentId")
+
+    suspend fun jobSms(id: Int, kind: String): JobSms = post("jobs/$id/sms", buildJsonObject { put("kind", kind) })
+
+    suspend fun uploadPhoto(id: Int, stage: String, bytes: ByteArray): JobResult {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("stage", stage)
+            .addFormDataPart("photos", "photo.jpg", bytes.toRequestBody("image/jpeg".toMediaType()))
+            .build()
+        return call(JobResult.serializer(), shopBase(), "jobs/$id/photos", "POST", body = body)
+    }
+
+    /** آدرس کامل عکس (با توکن در هدر بارگذاری می‌شود) */
+    suspend fun absolute(path: String): String {
+        val base = shopBase()
+        return base.resolve(path)?.toString() ?: path
+    }
+
+    suspend fun customers(q: String = "", page: Int = 1): Page<CustomerRow> =
+        get("customers", mapOf("q" to q, "page" to page.toString()))
+
+    suspend fun customer(id: Int): CustomerDetail = get("customers/$id")
+    suspend fun lookup(phone: String): Lookup = get("lookup", mapOf("phone" to phone))
+    suspend fun parts(q: String): List<Part> = get<Parts>("parts", mapOf("q" to q)).results
+    suspend fun search(q: String): SearchResult = get("search", mapOf("q" to q))
+    suspend fun due(): Due = get("due")
+    suspend fun markSent(id: Int) { post<JsonObject>("due/$id/sent") }
+    suspend fun sendAll(): SendAll = post("due/send-all")
+
+    companion object {
+        val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+
+        private fun JsonObject.withSubmission(): JsonObject =
+            if (containsKey("submission_id")) this
+            else JsonObject(this + ("submission_id" to JsonPrimitive(UUID.randomUUID().toString())))
+    }
+}

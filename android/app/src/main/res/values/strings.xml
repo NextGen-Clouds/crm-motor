@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">پیستون</string>
+    <string name="widget_name">کارهای تعمیرگاه</string>
+    <string name="widget_desc">کارهای باز، موتورهای آماده و یادآوری‌ها؛ با دکمه پذیرش</string>
+</resources>

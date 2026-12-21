@@ -1,0 +1,165 @@
+{
+    "id": 45,
+    "no": 45,
+    "status": "ready",
+    "status_label": "آماده تحویل",
+    "date": {
+        "iso": "2026-12-11",
+        "fa": "۱۴۰۵/۰۹/۲۰"
+    },
+    "promised": null,
+    "late": false,
+    "urgent": false,
+    "customer": {
+        "id": 4,
+        "name": "مهدی موسوی",
+        "phone": "09121023757",
+        "sms_consent": true
+    },
+    "bike": {
+        "id": 4,
+        "title": "Yamaha NMAX 155",
+        "plate": "501-62175"
+    },
+    "technician": "رضا (شاگرد)",
+    "complaint": "سرویس کامل",
+    "total": 2150000,
+    "km": 34724,
+    "notes": "",
+    "customer_note": "",
+    "estimate": null,
+    "discount": 0,
+    "labor_total": 700000,
+    "parts_total": 1450000,
+    "grand_total": 2150000,
+    "paid": 400000,
+    "balance": 1750000,
+    "lines": [
+        {
+            "id": 105,
+            "kind": "labor",
+            "kind_label": "اجرت",
+            "description": "تعویض روغن موتور",
+            "qty": 1.0,
+            "unit_price": 250000,
+            "amount": 250000,
+            "part_id": null,
+            "service_id": 1
+        },
+        {
+            "id": 106,
+            "kind": "labor",
+            "kind_label": "اجرت",
+            "description": "تنظیم سوپاپ",
+            "qty": 1.0,
+            "unit_price": 450000,
+            "amount": 450000,
+            "part_id": null,
+            "service_id": 7
+        },
+        {
+            "id": 109,
+            "kind": "part",
+            "kind_label": "قطعه",
+            "description": "باتری ۱۲ ولت ۵ آمپر",
+            "qty": 1.0,
+            "unit_price": 1450000,
+            "amount": 1450000,
+            "part_id": 6,
+            "service_id": null
+        }
+    ],
+    "payments": [
+        {
+            "id": 38,
+            "amount": 400000,
+            "method": "pos",
+            "method_label": "کارت‌خوان",
+            "date": {
+                "iso": "2026-12-21",
+                "fa": "۱۴۰۵/۰۹/۳۰"
+            },
+            "note": ""
+        }
+    ],
+    "photos": [],
+    "checklist": [
+        {
+            "label": "آینه‌ها",
+            "ok": true
+        },
+        {
+            "label": "چراغ جلو",
+            "ok": true
+        },
+        {
+            "label": "چراغ عقب و ترمز",
+            "ok": false
+        },
+        {
+            "label": "راهنماها",
+            "ok": false
+        },
+        {
+            "label": "بوق",
+            "ok": true
+        },
+        {
+            "label": "ترمز جلو",
+            "ok": false
+        },
+        {
+            "label": "ترمز عقب",
+            "ok": true
+        },
+        {
+            "label": "لاستیک‌ها",
+            "ok": false
+        },
+        {
+            "label": "باتری و استارت",
+            "ok": false
+        },
+        {
+            "label": "کیلومترشمار",
+            "ok": false
+        },
+        {
+            "label": "بدنه و قاب‌ها",
+            "ok": false
+        },
+        {
+            "label": "قفل و سوئیچ",
+            "ok": false
+        }
+    ],
+    "items_received": [],
+    "timeline": [
+        {
+            "code": "ready",
+            "label": "آماده تحویل",
+            "at": {
+                "iso": "2026-12-14T16:25:12.167119+03:30",
+                "fa": "۱۴۰۵/۰۹/۲۳",
+                "time": "16:25"
+            }
+        }
+    ],
+    "approved": null,
+    "delivered": null,
+    "public_link": "http://demo.pistonlabs.ir/j/93e96ebf5814479895cfabab14561dbf/",
+    "web_url": "/jobs/45/",
+    "can": {
+        "edit": true,
+        "pay": true,
+        "status": [
+            "received",
+            "approval",
+            "progress",
+            "parts",
+            "delivered",
+            "cancelled"
+        ],
+        "money": true
+    }
+}

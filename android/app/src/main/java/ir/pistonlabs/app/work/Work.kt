@@ -1,0 +1,121 @@
+package ir.pistonlabs.app.work
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import ir.pistonlabs.app.MainActivity
+import ir.pistonlabs.app.PistonApp
+import ir.pistonlabs.app.R
+import ir.pistonlabs.app.data.Dashboard
+import ir.pistonlabs.app.data.json
+import ir.pistonlabs.app.util.Fa
+import ir.pistonlabs.app.widget.JobsWidget
+import kotlinx.coroutines.flow.first
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
+
+/** کارهای پس‌زمینه: خلاصه صبح (اعلان) و تازه کردن ویجت */
+object Work {
+    const val CHANNEL = "daily"
+    private const val MORNING = "morning"
+    private const val SYNC = "widget-sync"
+    private const val MORNING_HOUR = 9
+
+    private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    fun schedule(context: Context, morning: Boolean = true) {
+        val wm = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
+        if (morning) {
+            val request = PeriodicWorkRequestBuilder<MorningWorker>(1, TimeUnit.DAYS)
+                .setInitialDelay(untilNext(MORNING_HOUR), TimeUnit.MILLISECONDS)
+                .setConstraints(online)
+                .build()
+            wm.enqueueUniquePeriodicWork(MORNING, ExistingPeriodicWorkPolicy.KEEP, request)
+        } else {
+            wm.cancelUniqueWork(MORNING)
+        }
+        val sync = PeriodicWorkRequestBuilder<SyncWorker>(2, TimeUnit.HOURS).setConstraints(online).build()
+        wm.enqueueUniquePeriodicWork(SYNC, ExistingPeriodicWorkPolicy.KEEP, sync)
+    }
+
+    /** چند میلی‌ثانیه تا ساعت [hour] بعدی */
+    fun untilNext(hour: Int, now: Calendar = Calendar.getInstance()): Long {
+        val next = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            if (!after(now)) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return next.timeInMillis - now.timeInMillis
+    }
+
+    /** متن اعلان صبح؛ اگر چیزی برای گفتن نیست null */
+    fun morningText(d: Dashboard): String? {
+        val parts = buildList {
+            if (d.stats.pending > 0) add("${Fa.digits(d.stats.pending)} یادآوری سرویس")
+            if (d.stats.readyJobs > 0) add("${Fa.digits(d.stats.readyJobs)} موتور آماده تحویل")
+            if (d.appointments.isNotEmpty()) add("${Fa.digits(d.appointments.size)} نوبت")
+            val late = d.openJobs.count { it.late }
+            if (late > 0) add("${Fa.digits(late)} کار دیرشده")
+        }
+        return if (parts.isEmpty()) null else "امروز: " + parts.joinToString("، ")
+    }
+}
+
+/** داده خانه را می‌گیرد، ذخیره می‌کند و ویجت را تازه می‌کند */
+private suspend fun refresh(context: Context): Dashboard? {
+    val c = (context.applicationContext as PistonApp).container
+    if (c.session.current() == null) return null
+    val raw = runCatching { c.api.dashboardRaw() }.getOrNull() ?: return null
+    c.session.cacheDashboard(raw)
+    JobsWidget.refresh(context)
+    return runCatching { json.decodeFromString(Dashboard.serializer(), raw) }.getOrNull()
+}
+
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        refresh(applicationContext)
+        return Result.success()
+    }
+}
+
+class MorningWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val c = (applicationContext as PistonApp).container
+        if (!c.session.prefs.first().notify) return Result.success()
+        val d = refresh(applicationContext) ?: return Result.success()
+        val text = Work.morningText(d) ?: return Result.success()
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
+        val link = if (d.stats.pending > 0) "piston://due" else "piston://jobs/ready"
+        val open = PendingIntent.getActivity(
+            applicationContext, 9,
+            Intent(applicationContext, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(link)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val shop = c.session.current()?.shopName.orEmpty()
+        val notification = NotificationCompat.Builder(applicationContext, Work.CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_piston)
+            .setColor(0xFFEA580C.toInt())
+            .setContentTitle(if (shop.isNotBlank()) "صبح بخیر، $shop" else "صبح بخیر")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(applicationContext).notify(1, notification) }
+        return Result.success()
+    }
+}

@@ -1,0 +1,1 @@
+{"found": true, "valid": true, "customer": {"id": 5, "name": "رضا حسینی", "phone": "09121031676", "sms_consent": true, "first_name": "رضا", "last_name": "حسینی"}, "bikes": [{"id": 5, "title": "Yamaha NMAX 155", "brand": "Yamaha", "model": "NMAX 155", "plate": "126-19216", "km": 32957, "daily_km": 30}]}

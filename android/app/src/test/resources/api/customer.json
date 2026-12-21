@@ -1,0 +1,130 @@
+{
+    "id": 5,
+    "name": "رضا حسینی",
+    "phone": "09121031676",
+    "sms_consent": true,
+    "notes": "",
+    "bikes": [
+        {
+            "id": 5,
+            "title": "Yamaha NMAX 155",
+            "brand": "Yamaha",
+            "model": "NMAX 155",
+            "plate": "126-19216",
+            "km": 32957,
+            "daily_km": 30
+        }
+    ],
+    "jobs": [
+        {
+            "id": 44,
+            "no": 44,
+            "status": "parts",
+            "status_label": "منتظر قطعه",
+            "date": {
+                "iso": "2026-12-14",
+                "fa": "۱۴۰۵/۰۹/۲۳"
+            },
+            "promised": null,
+            "late": false,
+            "urgent": false,
+            "customer": {
+                "id": 5,
+                "name": "رضا حسینی",
+                "phone": "09121031676",
+                "sms_consent": true
+            },
+            "bike": {
+                "id": 5,
+                "title": "Yamaha NMAX 155",
+                "plate": "126-19216"
+            },
+            "technician": "رضا (شاگرد)",
+            "complaint": "دود می‌کند",
+            "total": 2250000
+        },
+        {
+            "id": 43,
+            "no": 43,
+            "status": "progress",
+            "status_label": "در حال تعمیر",
+            "date": {
+                "iso": "2026-12-14",
+                "fa": "۱۴۰۵/۰۹/۲۳"
+            },
+            "promised": null,
+            "late": false,
+            "urgent": false,
+            "customer": {
+                "id": 5,
+                "name": "رضا حسینی",
+                "phone": "09121031676",
+                "sms_consent": true
+            },
+            "bike": {
+                "id": 5,
+                "title": "Yamaha NMAX 155",
+                "plate": "126-19216"
+            },
+            "technician": "امیر (سرپرست)",
+            "complaint": "دود می‌کند",
+            "total": 1000000
+        },
+        {
+            "id": 10,
+            "no": 10,
+            "status": "delivered",
+            "status_label": "تحویل شد",
+            "date": {
+                "iso": "2026-11-22",
+                "fa": "۱۴۰۵/۰۹/۰۱"
+            },
+            "promised": null,
+            "late": false,
+            "urgent": false,
+            "customer": {
+                "id": 5,
+                "name": "رضا حسینی",
+                "phone": "09121031676",
+                "sms_consent": true
+            },
+            "bike": {
+                "id": 5,
+                "title": "Yamaha NMAX 155",
+                "plate": "126-19216"
+            },
+            "technician": "امیر (سرپرست)",
+            "complaint": "",
+            "total": 1700000
+        },
+        {
+            "id": 9,
+            "no": 9,
+            "status": "delivered",
+            "status_label": "تحویل شد",
+            "date": {
+                "iso": "2026-11-09",
+                "fa": "۱۴۰۵/۰۸/۱۸"
+            },
+            "promised": null,
+            "late": false,
+            "urgent": false,
+            "customer": {
+                "id": 5,
+                "name": "رضا حسینی",
+                "phone": "09121031676",
+                "sms_consent": true
+            },
+            "bike": {
+                "id": 5,
+                "title": "Yamaha NMAX 155",
+                "plate": "126-19216"
+            },
+            "technician": "امیر (سرپرست)",
+            "complaint": "",
+            "total": 470000
+        }
+    ],
+    "balance": 235000,
+    "web_url": "/customers/5/"
+}

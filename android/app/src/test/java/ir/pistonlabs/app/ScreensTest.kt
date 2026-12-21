@@ -1,0 +1,113 @@
+package ir.pistonlabs.app
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import ir.pistonlabs.app.data.Account
+import ir.pistonlabs.app.data.Me
+import ir.pistonlabs.app.data.json
+import ir.pistonlabs.app.ui.screens.CustomerScreen
+import ir.pistonlabs.app.ui.screens.DueScreen
+import ir.pistonlabs.app.ui.screens.FinderScreen
+import ir.pistonlabs.app.ui.screens.HomeScreen
+import ir.pistonlabs.app.ui.screens.IntakeScreen
+import ir.pistonlabs.app.ui.screens.JobDetailScreen
+import ir.pistonlabs.app.ui.screens.LoginScreen
+import ir.pistonlabs.app.ui.screens.Nav
+import ir.pistonlabs.app.ui.screens.SearchScreen
+import ir.pistonlabs.app.ui.theme.PistonTheme
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * عکس هر صفحه با داده واقعی نسخه نمایشی (روشن و تیره). خروجی: app/build/outputs/roborazzi/
+ * اجرا: gradle recordRoborazziDebug
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h860dp-xhdpi")
+class ScreensTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val server = MockWebServer()
+    private lateinit var c: Container
+    private val account = Account("demo.pistonlabs.ir", "تعمیرگاه نمونه", "pst_test", "رضا", owner = true)
+
+    private val nav = object : Nav {
+        override fun job(id: Int) {}
+        override fun intake(quick: Boolean, phone: String) {}
+        override fun customer(id: Int) {}
+        override fun search() {}
+        override fun due() {}
+        override fun web(path: String, title: String) {}
+        override fun tab(index: Int) {}
+        override fun signOut() {}
+    }
+
+    @Before
+    fun setUp() = runBlocking {
+        server.dispatcher = Fixtures.shop
+        server.start()
+        c = Container(ApplicationProvider.getApplicationContext(), server.url("/api/v1/"))
+        val me = json.decodeFromString<Me>(Fixtures.read("me")).copy(token = "pst_test")
+        c.session.signIn("demo.pistonlabs.ir", me)
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+        runBlocking { c.session.signOut() }
+    }
+
+    private fun shot(name: String, waitFor: String?, dark: Boolean = false, content: @Composable () -> Unit) {
+        rule.setContent { PistonTheme(if (dark) "dark" else "light") { content() } }
+        if (waitFor != null) {
+            rule.waitUntil(15_000) { rule.onAllNodes(hasText(waitFor, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun dashboard() = shot("01-dashboard", "کارهای باز") { HomeScreen(c, account, nav) }
+    @Test fun dashboardDark() = shot("01-dashboard-dark", "کارهای باز", dark = true) { HomeScreen(c, account, nav) }
+    @Test fun jobs() = shot("02-jobs", "#") { HomeScreen(c, account, nav, startTab = 1) }
+    @Test fun job() = shot("03-job", "جمع کل") { JobDetailScreen(c, account, 45, nav, onBack = {}) }
+    @Test fun jobDark() = shot("03-job-dark", "جمع کل", dark = true) { JobDetailScreen(c, account, 45, nav, onBack = {}) }
+    @Test fun intake() = shot("04-intake", "موبایل مشتری") { IntakeScreen(c, false, "", onBack = {}, onDone = { _, _ -> }) }
+    @Test fun intakeKnownCustomer() = shot("04-intake-customer", "مشتری قدیمی") {
+        IntakeScreen(c, false, "09121031676", onBack = {}, onDone = { _, _ -> })
+    }
+    @Test fun quick() = shot("05-quick", "کار انجام") { IntakeScreen(c, true, "", onBack = {}, onDone = { _, _ -> }) }
+    @Test fun customers() = shot("06-customers", "۰۹") { HomeScreen(c, account, nav, startTab = 2) }
+    @Test fun customer() = shot("07-customer", "سابقه کارها") { CustomerScreen(c, 5, nav, onBack = {}) }
+    @Test fun due() = shot("08-due", "یادآوری") { DueScreen(c, nav, onBack = {}) }
+    @Test fun menu() = shot("09-menu", "کار روزانه") { HomeScreen(c, account, nav, startTab = 3) }
+    @Test fun menuDark() = shot("09-menu-dark", "کار روزانه", dark = true) { HomeScreen(c, account, nav, startTab = 3) }
+    @Test fun search() = shot("10-search", "هر چیزی") { SearchScreen(c, nav, onBack = {}) }
+    @Test fun finder() = shot("11-finder", null) { FinderScreen(c, onShop = {}, onSignedIn = {}) }
+    @Test fun login() = shot("12-login", null) { LoginScreen(c, "kavir-javadieh.pistonlabs.ir", "کویر موتور", onBack = {}, onSignedIn = {}) }
+
+    @Test
+    fun jobLineSheet() {
+        shot("13-job-add-line", "جمع کل") { JobDetailScreen(c, account, 45, nav, onBack = {}) }
+        rule.onNodeWithText("+ افزودن").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("افزودن به کارت کار")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/13-job-add-line.png")
+    }
+}

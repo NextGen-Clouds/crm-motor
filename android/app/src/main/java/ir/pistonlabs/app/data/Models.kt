@@ -1,0 +1,300 @@
+package ir.pistonlabs.app.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** مدل‌های JSON همان چیزی است که crm/api/serialize.py می‌سازد (docs/API.md). */
+
+@Serializable
+data class DateFa(val iso: String = "", val fa: String = "", val time: String? = null)
+
+@Serializable
+data class UserInfo(val id: Int, val username: String, val name: String = "", val owner: Boolean = false)
+
+@Serializable
+data class ShopInfo(val name: String = "", val slug: String? = null, val phone: String = "", val host: String = "",
+                    val demo: Boolean = false)
+
+@Serializable
+data class SubInfo(val until: DateFa? = null, @SerialName("days_left") val daysLeft: Int = 0, val status: String = "ok")
+
+@Serializable
+data class SmsInfo(val auto: Boolean = false, val credit: Int? = null)
+
+@Serializable
+data class Me(
+    val token: String? = null,
+    val api: Int = 1,
+    @SerialName("min_app") val minApp: Int = 1,
+    val user: UserInfo,
+    val shop: ShopInfo,
+    val subscription: SubInfo? = null,
+    val sms: SmsInfo = SmsInfo(),
+)
+
+@Serializable
+data class ShopRef(val slug: String, val host: String, val name: String = "")
+
+@Serializable
+data class FindShop(val shops: List<ShopRef> = emptyList())
+
+@Serializable
+data class CustomerBrief(val id: Int, val name: String = "", val phone: String = "",
+                         @SerialName("sms_consent") val smsConsent: Boolean = true) {
+    val display get() = name.ifBlank { phone }
+}
+
+@Serializable
+data class BikeRef(val id: Int, val title: String = "", val plate: String = "")
+
+@Serializable
+data class JobBrief(
+    val id: Int,
+    val no: Int,
+    val status: String,
+    @SerialName("status_label") val statusLabel: String = "",
+    val date: DateFa? = null,
+    val promised: DateFa? = null,
+    val late: Boolean = false,
+    val urgent: Boolean = false,
+    val customer: CustomerBrief,
+    val bike: BikeRef,
+    val technician: String = "",
+    val complaint: String = "",
+    val total: Long = 0,
+)
+
+@Serializable
+data class Stats(
+    @SerialName("today_visits") val todayVisits: Int = 0,
+    @SerialName("open_jobs") val openJobs: Int = 0,
+    @SerialName("ready_jobs") val readyJobs: Int = 0,
+    @SerialName("month_visits") val monthVisits: Int = 0,
+    @SerialName("month_revenue") val monthRevenue: Long = 0,
+    val customers: Int = 0,
+    @SerialName("returned_30") val returned30: Int = 0,
+    val pending: Int = 0,
+)
+
+@Serializable
+data class StatusCount(val code: String, val label: String, val count: Int)
+
+@Serializable
+data class Appointment(val id: Int, val name: String = "", val phone: String = "", val time: String = "",
+                       val service: String = "", val bike: String = "")
+
+@Serializable
+data class StartBonus(val jobs: Int, val days: Int, val count: Int, val left: Int)
+
+@Serializable
+data class Money(@SerialName("in") val income: Long = 0, val out: Long = 0, val cash: Long = 0, val bank: Long = 0)
+
+@Serializable
+data class Dashboard(
+    val today: DateFa? = null,
+    val stats: Stats = Stats(),
+    val statuses: List<StatusCount> = emptyList(),
+    @SerialName("open_jobs") val openJobs: List<JobBrief> = emptyList(),
+    val appointments: List<Appointment> = emptyList(),
+    @SerialName("recos_due") val recosDue: Int = 0,
+    @SerialName("first_job") val firstJob: Boolean = false,
+    @SerialName("start_bonus") val startBonus: StartBonus? = null,
+    val money: Money? = null,
+)
+
+@Serializable
+data class BrandCat(val name: String, val fa: String = "", val iranian: Boolean = false, val models: List<String> = emptyList())
+
+@Serializable
+data class ServiceItem(val id: Int, val name: String, val price: Long = 0)
+
+@Serializable
+data class Named(val id: Int, val name: String)
+
+@Serializable
+data class CodeLabel(val code: String, val label: String, val open: Boolean = false)
+
+@Serializable
+data class Catalog(
+    val bikes: List<BrandCat> = emptyList(),
+    val services: List<ServiceItem> = emptyList(),
+    val technicians: List<Named> = emptyList(),
+    val faults: List<String> = emptyList(),
+    val checks: List<String> = emptyList(),
+    val items: List<String> = emptyList(),
+    val statuses: List<CodeLabel> = emptyList(),
+    @SerialName("pay_methods") val payMethods: List<CodeLabel> = emptyList(),
+    @SerialName("photo_stages") val photoStages: List<CodeLabel> = emptyList(),
+    @SerialName("line_kinds") val lineKinds: List<CodeLabel> = emptyList(),
+)
+
+@Serializable
+data class Line(
+    val id: Int,
+    val kind: String,
+    @SerialName("kind_label") val kindLabel: String = "",
+    val description: String = "",
+    val qty: Double = 1.0,
+    @SerialName("unit_price") val unitPrice: Long = 0,
+    val amount: Long = 0,
+    @SerialName("part_id") val partId: Int? = null,
+    @SerialName("service_id") val serviceId: Int? = null,
+)
+
+@Serializable
+data class PaymentRow(val id: Int, val amount: Long, val method: String, @SerialName("method_label") val methodLabel: String = "",
+                      val date: DateFa? = null, val note: String = "")
+
+@Serializable
+data class Photo(val id: Int, val stage: String, @SerialName("stage_label") val stageLabel: String = "", val caption: String = "",
+                 val url: String, val created: DateFa? = null)
+
+@Serializable
+data class CheckRow(val label: String, val ok: Boolean)
+
+@Serializable
+data class TimelineRow(val code: String? = null, val label: String = "", val at: DateFa? = null)
+
+@Serializable
+data class Can(val edit: Boolean = false, val pay: Boolean = false, val status: List<String> = emptyList(), val money: Boolean = false)
+
+@Serializable
+data class Job(
+    val id: Int,
+    val no: Int,
+    val status: String,
+    @SerialName("status_label") val statusLabel: String = "",
+    val date: DateFa? = null,
+    val promised: DateFa? = null,
+    val late: Boolean = false,
+    val urgent: Boolean = false,
+    val customer: CustomerBrief,
+    val bike: BikeRef,
+    val technician: String = "",
+    val complaint: String = "",
+    val total: Long = 0,
+    val km: Long? = null,
+    val notes: String = "",
+    @SerialName("customer_note") val customerNote: String = "",
+    val estimate: Long? = null,
+    val discount: Long = 0,
+    @SerialName("labor_total") val laborTotal: Long = 0,
+    @SerialName("parts_total") val partsTotal: Long = 0,
+    @SerialName("grand_total") val grandTotal: Long = 0,
+    val paid: Long = 0,
+    val balance: Long = 0,
+    val lines: List<Line> = emptyList(),
+    val payments: List<PaymentRow> = emptyList(),
+    val photos: List<Photo> = emptyList(),
+    val checklist: List<CheckRow> = emptyList(),
+    @SerialName("items_received") val itemsReceived: List<String> = emptyList(),
+    val timeline: List<TimelineRow> = emptyList(),
+    val approved: DateFa? = null,
+    val delivered: DateFa? = null,
+    @SerialName("public_link") val publicLink: String = "",
+    @SerialName("web_url") val webUrl: String = "",
+    val can: Can = Can(),
+)
+
+@Serializable
+data class SmsResult(val label: String = "", val ok: Boolean = false, val error: String = "")
+
+@Serializable
+data class JobResult(
+    val job: Job,
+    val created: Boolean = true,
+    val sms: SmsResult? = null,
+    val notes: List<String> = emptyList(),
+    val warning: String = "",
+)
+
+@Serializable
+data class CancelPart(val id: Int, val description: String, val qty: Double = 1.0)
+
+@Serializable
+data class JobSms(val sent: Boolean = false, val error: String = "", val text: String = "", val phone: String = "")
+
+@Serializable
+data class Page<T>(val results: List<T> = emptyList(), val page: Int = 1, val pages: Int = 1, val count: Int = 0)
+
+@Serializable
+data class CustomerRow(
+    val id: Int,
+    val name: String = "",
+    val phone: String = "",
+    @SerialName("sms_consent") val smsConsent: Boolean = true,
+    @SerialName("last_visit") val lastVisit: DateFa? = null,
+    val bikes: List<String> = emptyList(),
+) {
+    val display get() = name.ifBlank { phone }
+}
+
+@Serializable
+data class Bike(val id: Int, val title: String = "", val brand: String = "", val model: String = "", val plate: String = "",
+                val km: Long? = null, @SerialName("daily_km") val dailyKm: Int? = null)
+
+@Serializable
+data class CustomerDetail(
+    val id: Int,
+    val name: String = "",
+    val phone: String = "",
+    @SerialName("sms_consent") val smsConsent: Boolean = true,
+    val notes: String = "",
+    val bikes: List<Bike> = emptyList(),
+    val jobs: List<JobBrief> = emptyList(),
+    val balance: Long? = null,
+    @SerialName("web_url") val webUrl: String = "",
+) {
+    val display get() = name.ifBlank { phone }
+}
+
+@Serializable
+data class LookupCustomer(val id: Int, val name: String = "", val phone: String = "",
+                          @SerialName("first_name") val firstName: String = "", @SerialName("last_name") val lastName: String = "")
+
+@Serializable
+data class Lookup(val found: Boolean = false, val valid: Boolean = false, val customer: LookupCustomer? = null,
+                  val bikes: List<Bike> = emptyList())
+
+@Serializable
+data class Part(val id: Int, val name: String, val code: String = "", val price: Long = 0, val stock: Double = 0.0,
+                val unit: String = "")
+
+@Serializable
+data class Parts(val results: List<Part> = emptyList())
+
+@Serializable
+data class SearchBike(val id: Int, val title: String = "", val plate: String = "", val customer: CustomerBrief)
+
+@Serializable
+data class SearchResult(
+    val customers: List<CustomerBrief> = emptyList(),
+    val jobs: List<JobBrief> = emptyList(),
+    val bikes: List<SearchBike> = emptyList(),
+    val parts: List<Part> = emptyList(),
+)
+
+@Serializable
+data class Reminder(val id: Int, val customer: CustomerBrief, val bike: String = "", val service: String = "",
+                    val due: DateFa? = null, val message: String = "", val status: String = "")
+
+@Serializable
+data class Reco(val id: Int, val customer: CustomerBrief, val bike: String = "", val text: String = "",
+                val estimate: Long = 0, val message: String = "")
+
+@Serializable
+data class Due(val auto: Boolean = false, val reminders: List<Reminder> = emptyList(), val recos: List<Reco> = emptyList())
+
+@Serializable
+data class SendAll(val sent: Int = 0, val failed: Int = 0)
+
+@Serializable
+data class WebLink(val url: String)
+
+@Serializable
+data class AppRelease(
+    @SerialName("version_code") val versionCode: Int = 0,
+    @SerialName("version_name") val versionName: String = "",
+    val notes: String = "",
+    val url: String = "",
+)

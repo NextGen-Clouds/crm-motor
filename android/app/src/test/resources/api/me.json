@@ -1,0 +1,22 @@
+{
+    "api": 1,
+    "min_app": 1,
+    "user": {
+        "id": 1,
+        "username": "demo",
+        "name": "demo",
+        "owner": true
+    },
+    "shop": {
+        "name": "تعمیرگاه نمونه",
+        "slug": "demo",
+        "phone": "021-12345678",
+        "host": "demo.pistonlabs.ir",
+        "demo": true
+    },
+    "subscription": null,
+    "sms": {
+        "auto": false,
+        "credit": null
+    }
+}

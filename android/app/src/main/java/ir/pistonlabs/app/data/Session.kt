@@ -1,0 +1,98 @@
+package ir.pistonlabs.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "piston")
+
+/** حساب واردشده (یک تعمیرگاه) و تنظیمات کوچک برنامه. توکن فقط روی همین گوشی است. */
+data class Account(
+    val host: String,
+    val shopName: String,
+    val token: String,
+    val userName: String,
+    val owner: Boolean,
+)
+
+data class Prefs(
+    val theme: String = "auto",          // auto | light | dark
+    val lock: Boolean = false,           // قفل اثر انگشت
+    val notify: Boolean = true,          // اعلان صبح (یادآوری‌ها و آماده تحویل)
+)
+
+class Session(private val context: Context) {
+    private object K {
+        val host = stringPreferencesKey("host")
+        val shop = stringPreferencesKey("shop")
+        val token = stringPreferencesKey("token")
+        val user = stringPreferencesKey("user")
+        val owner = booleanPreferencesKey("owner")
+        val theme = stringPreferencesKey("theme")
+        val lock = booleanPreferencesKey("lock")
+        val notify = booleanPreferencesKey("notify")
+        val lastHost = stringPreferencesKey("last_host")
+        val lastShop = stringPreferencesKey("last_shop")
+        val dashboard = stringPreferencesKey("dashboard_cache")
+    }
+
+    val account: Flow<Account?> = context.store.data.map { p ->
+        val token = p[K.token]
+        val host = p[K.host]
+        if (token.isNullOrBlank() || host.isNullOrBlank()) null
+        else Account(host, p[K.shop] ?: "", token, p[K.user] ?: "", p[K.owner] ?: false)
+    }
+
+    val prefs: Flow<Prefs> = context.store.data.map { p ->
+        Prefs(theme = p[K.theme] ?: "auto", lock = p[K.lock] ?: false, notify = p[K.notify] ?: true)
+    }
+
+    /** آخرین تعمیرگاهی که انتخاب شد (برای ورود دوباره) */
+    val lastShop: Flow<ShopRef?> = context.store.data.map { p ->
+        val host = p[K.lastHost]
+        if (host.isNullOrBlank()) null else ShopRef(slug = host.substringBefore("."), host = host, name = p[K.lastShop] ?: "")
+    }
+
+    suspend fun current(): Account? = account.first()
+
+    suspend fun signIn(host: String, me: Me) {
+        context.store.edit { p ->
+            p[K.host] = host
+            p[K.shop] = me.shop.name
+            p[K.token] = me.token ?: ""
+            p[K.user] = me.user.name.ifBlank { me.user.username }
+            p[K.owner] = me.user.owner
+            p[K.lastHost] = host
+            p[K.lastShop] = me.shop.name
+        }
+    }
+
+    suspend fun updateMe(me: Me) {
+        context.store.edit { p ->
+            p[K.shop] = me.shop.name
+            p[K.user] = me.user.name.ifBlank { me.user.username }
+            p[K.owner] = me.user.owner
+        }
+    }
+
+    suspend fun signOut() {
+        context.store.edit { p ->
+            p.remove(K.token); p.remove(K.host); p.remove(K.user); p.remove(K.owner); p.remove(K.dashboard)
+        }
+    }
+
+    suspend fun setTheme(value: String) = context.store.edit { it[K.theme] = value }
+    suspend fun setLock(value: Boolean) = context.store.edit { it[K.lock] = value }
+    suspend fun setNotify(value: Boolean) = context.store.edit { it[K.notify] = value }
+
+    /** آخرین داشبورد برای باز شدن فوری برنامه و ویجت */
+    suspend fun cacheDashboard(json: String) = context.store.edit { it[K.dashboard] = json }
+    suspend fun cachedDashboard(): String? = context.store.data.first()[K.dashboard]
+}
