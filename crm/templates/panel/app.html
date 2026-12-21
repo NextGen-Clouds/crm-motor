@@ -1,0 +1,37 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}اپ اندروید{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "phone" %}اپ اندروید</h1>
+  {% if published %}<span class="pill c-green">منتشر شده · نسخه <span class="ltr">{{ a.version_name }}</span></span>{% else %}<span class="pill c-gray">منتشر نشده</span>{% endif %}
+</div>
+{% if saved == "1" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد. گوشی‌هایی که اپ دارند، در منوی اپ «نسخه تازه» را می‌بینند.</li></ul>{% endif %}
+{% if saved == "removed" %}<ul class="messages"><li>{% icon "check" %}فایل از سایت برداشته شد.</li></ul>{% endif %}
+{% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+<p class="muted">فایل APK امضاشده (release) را این‌جا بگذارید. صفحه دانلود: <a href="/app/" class="ltr">pistonlabs.ir/app</a>
+  {% if published %} · <a href="/app/piston.apk" class="ltr">piston.apk</a> ({{ size|filesizeformat }}){% endif %}</p>
+
+<div class="card" style="max-width:720px">
+  <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+    <div class="field"><label for="apk">فایل APK{% if published %} (برای نسخه تازه){% endif %}</label>
+      <input type="file" id="apk" name="apk" accept=".apk,application/vnd.android.package-archive">
+      <div class="help">حداکثر ۲۴ مگابایت. همیشه با همان کلید امضا (piston-release.jks) بسازید، وگرنه روی نسخه قبلی نصب نمی‌شود.</div></div>
+    <div class="form-grid two">
+      <div class="field"><label for="version_code">شماره نسخه (versionCode)</label>
+        <input type="text" id="version_code" name="version_code" value="{{ a.version_code|default:'' }}" inputmode="numeric" class="ltr"></div>
+      <div class="field"><label for="version_name">نام نسخه</label>
+        <input type="text" id="version_name" name="version_name" value="{{ a.version_name }}" class="ltr" placeholder="1.0.0"></div>
+    </div>
+    <div class="field"><label for="notes">چه چیزی تازه است؟ (در اپ نشان داده می‌شود)</label>
+      <textarea id="notes" name="notes" rows="3" maxlength="300">{{ a.notes }}</textarea></div>
+    <button class="btn primary" type="submit">{% icon "check" %}{% if published %}ذخیره{% else %}انتشار{% endif %}</button>
+  </form>
+</div>
+{% if published %}
+<form method="post" style="margin-top:1rem" onsubmit="return confirm('فایل اپ از سایت برداشته شود؟')">{% csrf_token %}
+  <input type="hidden" name="action" value="remove">
+  <button class="btn ghost danger sm" type="submit">{% icon "trash" %}برداشتن فایل از سایت</button>
+</form>
+{% endif %}
+{% endblock %}

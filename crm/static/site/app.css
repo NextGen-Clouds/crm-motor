@@ -1,0 +1,25 @@
+/* صفحه دانلود اپ اندروید (pistonlabs.ir/app/) */
+.app-page { padding: 112px 0 72px; background: linear-gradient(180deg, var(--brand-50), #fff 420px); }
+.app-hero { display: grid; gap: 36px; align-items: center; }
+.app-hero h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -1px; line-height: 1.35; }
+.app-hero h1 span { color: var(--brand-600); }
+.app-hero .lead { color: var(--ink-2); font-size: 1.08rem; margin-top: 14px; max-width: 34em; }
+.app-get { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.app-get .meta { color: var(--muted); font-size: .9rem; }
+.app-soon { margin-top: 22px; padding: 14px 18px; border-radius: 16px; background: #fff; border: 1px solid var(--line); color: var(--ink-2); }
+.app-shots { display: flex; gap: 12px; justify-content: center; padding-top: 18px; }
+.app-shots img { width: 31%; max-width: 220px; height: auto; align-self: flex-start; border-radius: 26px; border: 6px solid var(--navy); box-shadow: var(--shadow); background: #fff; }
+.app-shots img:nth-child(2) { transform: translateY(-18px); }
+.app-features { margin-top: 64px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.app-features div { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; box-shadow: var(--shadow); }
+.app-features b { display: flex; gap: 8px; align-items: center; font-size: 1.02rem; }
+.app-features b .i { color: var(--brand-600); }
+.app-features p { color: var(--muted); margin-top: 4px; font-size: .95rem; }
+.app-install { margin-top: 56px; background: var(--navy); color: #fff; border-radius: 26px; padding: 28px 24px; }
+.app-install h2 { font-size: 1.4rem; }
+.app-install ol { margin: 14px 0 0; padding-inline-start: 1.3rem; display: grid; gap: 8px; color: #cbd5e1; }
+.app-install ol b { color: #fff; }
+.app-install .note { margin-top: 14px; color: #94a3b8; font-size: .9rem; }
+@media (min-width: 900px) {
+  .app-hero { grid-template-columns: 1.05fr 1fr; }
+}

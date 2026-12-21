@@ -111,7 +111,7 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         MenuItem("نوبت‌ها", Icons.Rounded.CalendarMonth, Brand.Blue) { nav.web("/appointments/", "نوبت‌ها") },
         MenuItem("جستجو", Icons.Rounded.Search, Brand.Slate) { nav.search() },
         MenuItem("قطعات و انبار", Icons.Rounded.Inventory2, Brand.Violet) { nav.web("/parts/", "قطعات و انبار") },
-        MenuItem("فروش پشت پیشخوان", Icons.Rounded.PointOfSale, Brand.Teal) { nav.web("/sales/new/", "فروش قطعه") },
+        MenuItem("فروش قطعه", Icons.Rounded.PointOfSale, Brand.Teal) { nav.web("/sales/new/", "فروش قطعه") },
         MenuItem("لیست خرید", Icons.Rounded.ShoppingCart, Brand.Orange600) { nav.web("/parts/shopping/", "لیست خرید") },
     )
     val money = listOf(

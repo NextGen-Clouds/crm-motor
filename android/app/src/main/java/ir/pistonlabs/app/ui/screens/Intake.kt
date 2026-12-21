@@ -565,13 +565,13 @@ fun Field(
 private fun BikeTile(title: String, plate: String, selected: Boolean, onClick: () -> Unit) {
     val color = if (selected) MaterialTheme.colorScheme.primary else LocalExtra.current.line
     Column(
-        Modifier.width(140.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.width(150.dp).clip(RoundedCornerShape(16.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else LocalExtra.current.soft)
             .border(1.5.dp, color, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(12.dp),
     ) {
         Icon(Icons.Rounded.TwoWheeler, null, tint = if (selected) MaterialTheme.colorScheme.primary else LocalExtra.current.muted)
         Spacer(Modifier.height(4.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
         Text(plate.ifBlank { " " }, style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.muted, maxLines = 1)
     }
 }

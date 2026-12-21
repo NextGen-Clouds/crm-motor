@@ -389,44 +389,56 @@ private fun ContactButton(label: String, icon: ImageVector, color: Color, modifi
 
 @Composable
 private fun StatusFlow(j: Job, enabled: Boolean, onPick: (String) -> Unit) {
-    CardBox(padding = PaddingValues(vertical = 14.dp)) {
-        Text("وضعیت کار", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp))
-        Spacer(Modifier.height(10.dp))
-        val labels = mapOf("received" to "پذیرش", "approval" to "تأیید مشتری", "progress" to "در حال تعمیر",
-            "parts" to "منتظر قطعه", "ready" to "آماده تحویل", "delivered" to "تحویل شد")
-        val reached = FLOW.indexOf(j.status)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            FLOW.forEachIndexed { i, code ->
-                val active = code == j.status
-                val done = reached >= 0 && i < reached
-                val color = statusColor(code)
-                Column(
-                    Modifier.clip(RoundedCornerShape(14.dp))
-                        .clickable(enabled = enabled && j.status != "cancelled") { onPick(code) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape)
-                            .background(if (active) color else if (done) color.copy(alpha = 0.18f) else LocalExtra.current.soft)
-                            .border(2.dp, if (active) color else Color.Transparent, CircleShape),
-                        contentAlignment = Alignment.Center,
+    // برچسب کوتاه تا هر شش مرحله بدون اسکرول در عرض گوشی جا شود
+    val labels = mapOf("received" to "پذیرش", "approval" to "تأیید", "progress" to "تعمیر",
+        "parts" to "قطعه", "ready" to "آماده", "delivered" to "تحویل")
+    val reached = FLOW.indexOf(j.status)
+    val line = LocalExtra.current.line
+    CardBox(padding = PaddingValues(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)) {
+        Text("وضعیت کار", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 8.dp))
+        Spacer(Modifier.height(14.dp))
+        Box {
+            // خط پشت دایره‌ها
+            Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp).padding(top = 17.dp).height(2.dp).background(line))
+            Row(Modifier.fillMaxWidth()) {
+                FLOW.forEachIndexed { i, code ->
+                    val active = code == j.status
+                    val done = reached >= 0 && i < reached
+                    val color = statusColor(code)
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = enabled && j.status != "cancelled" && !active) { onPick(code) }
+                            .padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (done) Icon(Icons.Rounded.Check, null, tint = color, modifier = Modifier.size(18.dp))
-                        else Text(Fa.digits(i + 1), color = if (active) Color.White else LocalExtra.current.muted, fontWeight = FontWeight.Bold)
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape)
+                                .background(LocalExtra.current.card)
+                                .background(if (active) color else if (done) color.copy(alpha = 0.16f) else LocalExtra.current.soft)
+                                .border(2.dp, if (active) color.copy(alpha = 0.35f) else Color.Transparent, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (done) Icon(Icons.Rounded.Check, null, tint = color, modifier = Modifier.size(18.dp))
+                            else Text(Fa.digits(i + 1), color = if (active) Color.White else LocalExtra.current.muted,
+                                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(labels[code] ?: code, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            color = if (active) color else LocalExtra.current.muted,
+                            fontWeight = if (active) FontWeight.Black else FontWeight.Medium)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(labels[code] ?: code, style = MaterialTheme.typography.labelSmall,
-                        color = if (active) color else LocalExtra.current.muted, fontWeight = if (active) FontWeight.Bold else null)
                 }
-                if (i < FLOW.lastIndex) Box(Modifier.width(14.dp).height(2.dp).background(LocalExtra.current.line))
             }
         }
         if (j.status == "cancelled") {
-            Text("این کار لغو شده است.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
-        } else if ("cancelled" in j.can.status) {
-            TextButton(onClick = { onPick("cancelled") }, enabled = enabled, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text("لغو کار", color = LocalExtra.current.muted)
+            Text("این کار لغو شده است.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp, 10.dp, 8.dp, 4.dp))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("برای تغییر، روی مرحله بزنید", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp))
+                if ("cancelled" in j.can.status) TextButton(onClick = { onPick("cancelled") }, enabled = enabled) {
+                    Text("لغو کار", color = LocalExtra.current.muted)
+                }
             }
         }
     }

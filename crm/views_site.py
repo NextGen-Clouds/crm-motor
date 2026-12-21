@@ -3,7 +3,7 @@ import re
 from fractions import Fraction
 
 from django.conf import settings
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -414,3 +414,25 @@ def terms(request):
 def contact_page(request):
     """درباره ما و تماس."""
     return render(request, "site/contact.html", {**_billing_ctx(), "contact": _contact()})
+
+
+def app_page(request):
+    """pistonlabs.ir/app/ : دانلود اپ اندروید پیستون."""
+    path = sitecfg.app_file()
+    return render(request, "site/app.html", {
+        **_billing_ctx(), "contact": _contact(), "app": sitecfg.app_release(), "published": path is not None,
+        "size_mb": round(path.stat().st_size / 1048576, 1) if path else 0,
+    })
+
+
+def app_download(request):
+    """pistonlabs.ir/app/piston.apk : همان فایلی که در پنل گذاشته شده."""
+    path = sitecfg.app_file()
+    if path is None:
+        raise Http404
+    info = sitecfg.app_release()
+    response = FileResponse(path.open("rb"), as_attachment=True,
+                            filename=f"piston-{info['version_name'] or info['version_code']}.apk",
+                            content_type="application/vnd.android.package-archive")
+    response["Cache-Control"] = "no-cache"
+    return response

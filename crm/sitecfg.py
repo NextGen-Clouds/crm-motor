@@ -148,8 +148,46 @@ def app_release():
         out["version_code"] = int(out["version_code"])
     except (TypeError, ValueError):
         out["version_code"] = 0
-    out["url"] = "/app/piston.apk" if out["file"] else ""
+    out["url"] = "/app/piston.apk" if app_file(out["file"]) else ""
     return out
+
+
+def app_dir():
+    """پوشه فایل APK کنار تنظیمات سایت (مال پلتفرم است، نه هیچ تعمیرگاهی)."""
+    return Path(settings.SITE_CONFIG_FILE).parent / "app"
+
+
+def app_file(name=None):
+    """مسیر APK منتشرشده، یا None."""
+    name = app_release()["file"] if name is None else name
+    if not name or not re.fullmatch(r"piston-\d{1,9}\.apk", name):
+        return None
+    path = app_dir() / name
+    return path if path.is_file() else None
+
+
+def publish_app(upload, version_code, version_name, notes):
+    """APK تازه را ذخیره می‌کند (فایل موقت + جابه‌جایی) و نسخه‌های قبلی را پاک می‌کند."""
+    folder = app_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"piston-{int(version_code)}.apk"
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".upload-", suffix=".apk")
+    with os.fdopen(fd, "wb") as f:
+        for chunk in upload.chunks():
+            f.write(chunk)
+    os.replace(tmp, folder / name)
+    save_app_release({"version_code": int(version_code), "version_name": version_name, "notes": notes, "file": name})
+    for old in folder.glob("piston-*.apk"):
+        if old.name != name:
+            old.unlink(missing_ok=True)
+    return name
+
+
+def unpublish_app():
+    for old in app_dir().glob("piston-*.apk"):
+        old.unlink(missing_ok=True)
+    current = app_release()
+    save_app_release({**current, "file": ""})
 
 
 def save_app_release(values):

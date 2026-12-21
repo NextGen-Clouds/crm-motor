@@ -4236,3 +4236,78 @@ class SignupDuplicatesTests(PlatformBase):
         self.assertEqual(panel.post("/panel/shops/_main/delete/", HTTP_HOST="pistonlabs.ir").status_code, 302)
         self.assertEqual(Client().post("/panel/shops/newshop/delete/", HTTP_HOST="pistonlabs.ir").status_code, 302)
         self.assertTrue(self.tenancy.exists("newshop"))
+
+
+class AndroidReleaseTests(PlatformBase):
+    """پنل ← اپ: انتشار APK؛ pistonlabs.ir/app برای دانلود؛ منوی اپ نسخه تازه را از api/v1/app می‌فهمد."""
+
+    def panel(self):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        return c
+
+    @staticmethod
+    def apk(name="piston.apk", ok=True):
+        import io
+        import zipfile
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("AndroidManifest.xml" if ok else "readme.txt", b"manifest")
+            z.writestr("classes.dex", b"dex")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="application/vnd.android.package-archive")
+
+    def publish(self, c, code="1", **extra):
+        data = {"version_code": code, "version_name": "1.0.0", "notes": "نسخه اول"}
+        data.update(extra)
+        return c.post("/panel/app/", data, HTTP_HOST="pistonlabs.ir")
+
+    def test_nothing_published_yet(self):
+        page = self.client.get("/app/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "به‌زودی")
+        self.assertNotContains(page, 'href="/app/piston.apk"')
+        self.assertEqual(self.client.get("/app/piston.apk", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/app/", HTTP_HOST="pistonlabs.ir").json()["url"], "")
+        # پنل بدون ورود باز نمی‌شود
+        self.assertEqual(self.client.get("/panel/app/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+
+    def test_publish_download_update_and_remove(self):
+        c = self.panel()
+        bad = self.publish(c, apk=self.apk(ok=False))
+        self.assertContains(bad, "APK اندروید نیست")
+        self.assertContains(self.publish(c, apk=self.apk("x.zip")), "‎.apk‎")
+        resp = self.publish(c, apk=self.apk())
+        self.assertRedirects(resp, "/panel/app/?saved=1", fetch_redirect_response=False)
+
+        info = self.client.get("/api/v1/app/", HTTP_HOST="pistonlabs.ir").json()
+        self.assertEqual((info["version_code"], info["version_name"], info["url"]), (1, "1.0.0", "/app/piston.apk"))
+        page = self.client.get("/app/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, 'href="/app/piston.apk"')
+        self.assertContains(page, "نسخه اول")
+        dl = self.client.get("/app/piston.apk", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(dl["Content-Type"], "application/vnd.android.package-archive")
+        self.assertIn('filename="piston-1.0.0.apk"', dl["Content-Disposition"])
+        self.assertEqual(b"".join(dl.streaming_content)[:2], b"PK")
+
+        # نسخه تازه باید شماره بزرگ‌تری داشته باشد؛ فایل قبلی پاک می‌شود
+        self.assertContains(self.publish(c, code="1", apk=self.apk()), "بیشتر باشد")
+        self.publish(c, code="2", version_name="1.1.0", apk=self.apk())
+        from . import sitecfg
+
+        self.assertEqual([p.name for p in sitecfg.app_dir().glob("*.apk")], ["piston-2.apk"])
+        # فقط توضیح را عوض کردن، بدون فایل
+        self.publish(c, code="2", version_name="1.1.1", notes="رفع اشکال")
+        self.assertEqual(sitecfg.app_release()["version_name"], "1.1.1")
+
+        c.post("/panel/app/", {"action": "remove"}, HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(self.client.get("/app/piston.apk", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        self.assertEqual(list(sitecfg.app_dir().glob("*.apk")), [])
+
+    def test_shop_menu_links_the_app_but_not_inside_it(self):
+        self.signup()
+        shop = self.shop_client()
+        self.assertNotContains(shop.get("/more/", HTTP_HOST="newshop.pistonlabs.ir"), "اپ اندروید پیستون")
+        self.publish(self.panel(), apk=self.apk())
+        self.assertContains(shop.get("/more/", HTTP_HOST="newshop.pistonlabs.ir"), "/app/")
+        inside = shop.get("/more/", HTTP_HOST="newshop.pistonlabs.ir", HTTP_USER_AGENT="Mozilla/5.0 PistonApp")
+        self.assertNotContains(inside, "اپ اندروید پیستون")

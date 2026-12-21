@@ -886,3 +886,72 @@ def sms_settings(request):
         "ready": sms._panel(cfg) is not None,
         "price": price, "price_errors": price_errors,
     })
+
+
+APK_MAX = 24 * 1024 * 1024  # nginx تا ۲۵ مگابایت اجازه می‌دهد
+
+
+def _apk_problem(upload):
+    """فایل باید APK واقعی باشد (zip با AndroidManifest.xml و classes.dex)."""
+    import zipfile
+
+    if upload.size > APK_MAX:
+        return "فایل بزرگ‌تر از ۲۴ مگابایت است؛ نسخه release بسازید."
+    if not upload.name.lower().endswith(".apk"):
+        return "فایل باید ‎.apk‎ باشد."
+    try:
+        upload.seek(0)
+        with zipfile.ZipFile(upload) as z:
+            names = set(z.namelist())
+    except (zipfile.BadZipFile, OSError):
+        return "این فایل APK نیست."
+    finally:
+        upload.seek(0)
+    if not {"AndroidManifest.xml", "classes.dex"} <= names:
+        return "این فایل APK اندروید نیست."
+    return ""
+
+
+@panel_required
+@never_cache
+def app_release(request):
+    """پنل ← اپ: انتشار نسخه تازه اپ اندروید؛ گوشی‌ها در منوی اپ «نسخه تازه» را می‌بینند."""
+    current = sitecfg.app_release()
+    errors, saved = {}, ""
+    if request.method == "POST" and request.POST.get("action") == "remove":
+        sitecfg.unpublish_app()
+        _log(request, "فایل اپ اندروید از سایت برداشته شد")
+        return redirect("/panel/app/?saved=removed")
+    if request.method == "POST":
+        upload = request.FILES.get("apk")
+        raw = request.POST.get("version_code", "").translate(PERSIAN_DIGITS).strip()
+        code = int(raw) if raw.isdigit() else 0
+        name = request.POST.get("version_name", "").translate(PERSIAN_DIGITS).strip()[:20]
+        notes = " ".join(request.POST.get("notes", "").split())[:300]
+        if upload is None and not current["file"]:
+            errors["apk"] = "فایل APK را انتخاب کنید."
+        if upload is not None:
+            problem = _apk_problem(upload)
+            if problem:
+                errors["apk"] = problem
+            if code <= current["version_code"]:
+                errors["version_code"] = (f"شماره نسخه باید از {current['version_code']} بیشتر باشد "
+                                          "(همان versionCode داخل build.gradle).")
+        elif code != current["version_code"]:
+            errors["version_code"] = "بدون فایل تازه، شماره نسخه عوض نمی‌شود."
+        if not name:
+            errors["version_name"] = "نام نسخه را بنویسید (مثلاً 1.0.0)."
+        if not errors:
+            if upload is not None:
+                sitecfg.publish_app(upload, code, name, notes)
+                _log(request, f"اپ اندروید نسخه {name} ({code}) منتشر شد")
+            else:
+                sitecfg.save_app_release({**current, "version_name": name, "notes": notes})
+                _log(request, "توضیح نسخه اپ اندروید عوض شد")
+            return redirect("/panel/app/?saved=1")
+        current = {**current, "version_code": code or current["version_code"], "version_name": name, "notes": notes}
+    path = sitecfg.app_file()
+    return _render(request, "panel/app.html", {
+        "nav": "app", "a": current, "errors": errors, "saved": request.GET.get("saved", saved),
+        "size": path.stat().st_size if path else 0, "published": path is not None,
+    })

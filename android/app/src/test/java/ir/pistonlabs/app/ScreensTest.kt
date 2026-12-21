@@ -83,8 +83,8 @@ class ScreensTest {
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
-    @Test fun dashboard() = shot("01-dashboard", "کارهای باز") { HomeScreen(c, account, nav) }
-    @Test fun dashboardDark() = shot("01-dashboard-dark", "کارهای باز", dark = true) { HomeScreen(c, account, nav) }
+    @Test fun dashboard() = shot("01-dashboard", "داخل تعمیرگاه") { HomeScreen(c, account, nav) }
+    @Test fun dashboardDark() = shot("01-dashboard-dark", "داخل تعمیرگاه", dark = true) { HomeScreen(c, account, nav) }
     @Test fun jobs() = shot("02-jobs", "#") { HomeScreen(c, account, nav, startTab = 1) }
     @Test fun job() = shot("03-job", "جمع کل") { JobDetailScreen(c, account, 45, nav, onBack = {}) }
     @Test fun jobDark() = shot("03-job-dark", "جمع کل", dark = true) { JobDetailScreen(c, account, 45, nav, onBack = {}) }

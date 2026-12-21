@@ -1,0 +1,51 @@
+{% extends "site/base.html" %}
+{% load static crm_tags %}
+{% block title %}دانلود اپ اندروید پیستون | نرم‌افزار تعمیرگاه موتور{% endblock %}
+{% block description %}اپ اندروید پیستون برای تعمیرگاه موتورسیکلت: پذیرش موتور با عکس، کارت کار، پیامک به مشتری، ویجت و یادآوری صبح.{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/app.css' %}">{% endblock %}
+{% block content %}
+<main class="app-page">
+  <div class="wrap">
+    <section class="app-hero">
+      <div>
+        <span class="overline">اپ اندروید پیستون</span>
+        <h1>تعمیرگاه <span>در جیب شما</span></h1>
+        <p class="lead">همان پیستون، سریع‌تر و راحت‌تر روی گوشی: پذیرش موتور با دوربین، کارت کار، تماس و پیامک به مشتری با یک لمس، و ویجت کارهای امروز روی صفحه گوشی.</p>
+        {% if published %}
+        <div class="app-get">
+          <a class="btn primary lg" href="/app/piston.apk" download>{% icon "arrow-down" %}دانلود اپ اندروید</a>
+          <span class="meta">نسخه <span dir="ltr">{{ app.version_name }}</span> · {{ size_mb|fa }} مگابایت · اندروید ۷ به بالا</span>
+        </div>
+        {% if app.notes %}<p class="app-soon">تازه‌ها: {{ app.notes }}</p>{% endif %}
+        {% else %}
+        <p class="app-soon">{% icon "clock" %} اپ اندروید به‌زودی همین‌جا منتشر می‌شود. تا آن موقع پیستون روی مرورگر گوشی هم کامل کار می‌کند: <a href="/login/">ورود به برنامه</a></p>
+        {% endif %}
+      </div>
+      <div class="app-shots">
+        <img src="{% static 'site/img/app-intake.webp' %}" alt="پذیرش موتور در اپ پیستون" width="540" height="1161" loading="lazy">
+        <img src="{% static 'site/img/app-dashboard.webp' %}" alt="صفحه اصلی اپ پیستون" width="540" height="1161">
+        <img src="{% static 'site/img/app-job.webp' %}" alt="کارت کار در اپ پیستون" width="540" height="1161" loading="lazy">
+      </div>
+    </section>
+
+    <section class="app-features" aria-label="امکانات اپ">
+      <div><b>{% icon "camera" %}پذیرش با عکس</b><p>موبایل مشتری را بنویسید؛ مشتری و موتورش خودش می‌آید. عکس بدنه را همان‌جا بگیرید.</p></div>
+      <div><b>{% icon "wrench" %}کارت کار کامل</b><p>وضعیت، اجرت و قطعه از انبار، دریافت پول و مانده حساب در یک صفحه.</p></div>
+      <div><b>{% icon "message" %}پیامک و واتساپ</b><p>خبر «آماده تحویل» و لینک فاکتور با یک لمس؛ تماس مستقیم با مشتری.</p></div>
+      <div><b>{% icon "grid" %}ویجت و میان‌بر</b><p>کارهای باز و آماده روی صفحه گوشی؛ نگه داشتن آیکون برای «پذیرش» و «جستجو».</p></div>
+      <div><b>{% icon "bell" %}خلاصه صبح</b><p>هر روز ساعت ۹: یادآوری سرویس مشتری‌ها، موتورهای آماده و نوبت‌ها.</p></div>
+      <div><b>{% icon "lock" %}قفل اثر انگشت</b><p>اگر گوشی دست دیگری است، حساب‌ها و پول تعمیرگاه امن می‌ماند.</p></div>
+    </section>
+
+    <section class="app-install">
+      <h2>نصب در یک دقیقه</h2>
+      <ol>
+        <li><b>دانلود</b> را از همین صفحه بزنید (فقط از pistonlabs.ir دانلود کنید).</li>
+        <li>فایل را باز کنید؛ اگر گوشی پرسید، <b>«اجازه نصب از این منبع»</b> را روشن کنید.</li>
+        <li>اپ را باز کنید و <b>آدرس تعمیرگاه یا موبایل خودتان</b> را بنویسید؛ با همان رمز همیشگی یا کد پیامکی وارد شوید.</li>
+      </ol>
+      <p class="note">اشتراک و اطلاعات همان نسخه وب است؛ اپ جدا پول نمی‌گیرد. نسخه تازه که بیاید، در منوی اپ خبر می‌دهد.</p>
+    </section>
+  </div>
+</main>
+{% endblock %}

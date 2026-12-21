@@ -467,8 +467,33 @@ tech company. Zero starting capital, very small team.
       duplicated, bikes deduped by plate or brand+model; sample file at `…/sample.xlsx`. The Finty importer stays at
       `/settings/import/` («انتقال از برنامه قبلی»).
 
+38. **Android app (Dec 2026).** Native Kotlin/Compose app in `android/` (package `ir.pistonlabs.app`, minSdk 24),
+    talking to the shop's API v1 (`crm/api/`, see `docs/API.md`; token `Authorization: Token pst_…`).
+    - Native screens: find shop (address or mobile via `pistonlabs.ir/api/v1/find-shop/`), login (password or SMS
+      code), demo (`auth/demo/`, demo tenant only), dashboard (cached for instant start), jobs, job card (status
+      steps, 409 `cancel_details` dialog for parts/payments, lines from services or stock, payments, photos with
+      camera/gallery, ready/estimate SMS from the server or the phone), intake and quick intake (phone lookup,
+      brand/model chips, faults, checklist, items, deposit, photos uploaded after save), customers, reminders
+      (SMS from the phone → «sent?» → `due/<id>/sent/`, or send-all via panel), search, menu.
+    - Everything else opens the web version inside the app (`WebScreen`): `auth/web/` gives a one-time link (60 s)
+      that signs the WebView in; only the shop host stays inside, other links open outside. UA contains `PistonApp`.
+    - Extras: Glance home-screen widget, launcher shortcuts (`piston://intake|quick|search|due`), 9:00 morning
+      notification (WorkManager), fingerprint/screen-lock option, light/dark, Vazirmatn FD font, forced RTL.
+      Backup is off (`allowBackup=false`) so the token never leaves the phone.
+    - Build: `cd android && gradle assembleRelease` (Gradle 8.14, AGP 8.13, JDK 17+; `local.properties` → SDK).
+      Signing reads `android/keystore.properties` + `piston-release.jks` (both git-ignored; the user keeps them —
+      every update must be signed with the same key). Release APK ≈ 3.5 MB.
+    - Tests: `gradle testDebugUnitTest` (Robolectric; JSON fixtures in `app/src/test/resources/api/` captured from
+      the demo shop) and `gradle recordRoborazziDebug` (screenshots of every screen → `app/build/outputs/roborazzi/`).
+      If an API response changes, refresh the fixtures, or `ModelsTest` will catch the mismatch.
+    - Distribution: panel ← «اپ» (`/panel/app/`) uploads the APK (zip check, ≤ 24 MB because nginx allows 25 MB,
+      versionCode must grow); stored next to `site.json` in `app/`, served at `pistonlabs.ir/app/piston.apk`;
+      page `pistonlabs.ir/app/`. The app's menu shows «نسخه تازه» when `api/v1/app/` has a bigger version_code.
+      The shop's web menu shows an «اپ اندروید» card once a file is published (hidden inside the app).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
+- Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
 - **HTTPS on pistonlabs.ir (Dec 2026).** DNS `@`, `www`, `*` point to 185.226.116.59 (ArvanCloud DNS, CDN proxy OFF).
   certbot (HTTP-01) failed for every host with `Timeout during connect`: Let's Encrypt, abroad, cannot open port 80
