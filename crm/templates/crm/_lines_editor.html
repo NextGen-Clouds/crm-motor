@@ -2,23 +2,23 @@
 {# ویرایشگر چندردیفی برای خرید و فروش. mode: buy | sell #}
 <div class="lines-editor" id="lines-editor" data-mode="{{ mode }}">
   <div class="searchbar" style="margin-bottom:.7rem">
-    {% icon "qr" %}<input type="search" id="le-code" placeholder="کد یا بارکد قطعه را بزنید و Enter (یا با بارکدخوان اسکن کنید)" autocomplete="off">
+    {% icon "qr" %}<input type="search" id="le-code" aria-label="کد یا بارکد قطعه" placeholder="کد یا بارکد قطعه را بزنید و Enter (یا با بارکدخوان اسکن کنید)" autocomplete="off">
   </div>
   <div id="le-rows"></div>
   <template id="le-tpl">
     <div class="le-row">
       <div class="le-part">
-        <select name="line_part">
+        <select name="line_part" aria-label="قطعه">
           <option value="">{% if mode == "sell" %}— قطعه از انبار (یا شرح دستی) —{% else %}— انتخاب قطعه —{% endif %}</option>
           {% regroup part_list by category as groups %}
           {% for g in groups %}<optgroup label="{{ g.grouper|default:'بدون دسته' }}">{% for p in g.list %}<option value="{{ p.pk }}">{{ p.name }}{% if p.fits %} – {{ p.fits }}{% endif %}</option>{% endfor %}</optgroup>{% endfor %}
         </select>
-        {% if mode == "sell" %}<input type="text" name="line_desc" placeholder="شرح دستی (اگر در انبار نیست)" style="margin-top:.4rem" hidden>{% else %}<input type="hidden" name="line_desc">{% endif %}
+        {% if mode == "sell" %}<input type="text" name="line_desc" aria-label="شرح دستی" placeholder="شرح دستی (اگر در انبار نیست)" style="margin-top:.4rem" hidden>{% else %}<input type="hidden" name="line_desc">{% endif %}
       </div>
-      <input type="text" name="line_qty" inputmode="decimal" placeholder="تعداد" value="۱">
-      <input type="text" name="line_price" inputmode="numeric" data-money placeholder="{% if mode == 'sell' %}قیمت فروش{% else %}قیمت خرید{% endif %}">
+      <input type="text" name="line_qty" inputmode="decimal" aria-label="تعداد" placeholder="تعداد" value="۱">
+      <input type="text" name="line_price" inputmode="numeric" data-money aria-label="قیمت واحد" placeholder="{% if mode == 'sell' %}قیمت فروش{% else %}قیمت خرید{% endif %}">
       <div class="le-sum">۰</div>
-      <button type="button" class="btn ghost le-del" title="حذف ردیف">{% icon "trash" "sm" %}</button>
+      <button type="button" class="btn ghost le-del" title="حذف ردیف" aria-label="حذف">{% icon "trash" "sm" %}</button>
       <div class="le-info"></div>
     </div>
   </template>

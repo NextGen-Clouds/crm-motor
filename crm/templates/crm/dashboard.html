@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>سلام 👋</h1>
+    <h1>سلام{% if user.first_name %} {{ user.first_name }}{% endif %} 👋</h1>
     <div class="sub">امروز {{ today|jlong }} · {{ shop.name }}</div>
   </div>
 </div>

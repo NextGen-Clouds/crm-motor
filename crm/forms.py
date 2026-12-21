@@ -360,10 +360,11 @@ class JobLineForm(forms.Form):
     kind = forms.ChoiceField(label="نوع", choices=JobLine.KIND_CHOICES)
     service_type = forms.ModelChoiceField(
         label="خدمت", queryset=active_services(), required=False, empty_label="— از تعرفه —",
+        widget=forms.Select(attrs={"aria-label": "اجرت از تعرفه"}),
     )
     part = forms.ModelChoiceField(
         label="قطعه از انبار", queryset=Part.objects.filter(is_active=True), required=False,
-        empty_label="— از انبار —",
+        empty_label="— از انبار —", widget=forms.Select(attrs={"aria-label": "قطعه از انبار"}),
     )
     description = forms.CharField(label="شرح", max_length=150, required=False)
     qty = FlexibleDecimalField(label="تعداد", required=False)
@@ -854,7 +855,7 @@ FOLLOW_UP_CHOICES = [
 class RecommendationForm(forms.Form):
     description = forms.CharField(
         label="کار پیشنهادی", max_length=150,
-        widget=forms.TextInput(attrs={"placeholder": "مثلاً لنت عقب نصفه است / زنجیر کشیده شده"}),
+        widget=forms.TextInput(attrs={"placeholder": "مثلاً لنت عقب نصفه است / زنجیر کشیده شده", "aria-label": "کار پیشنهادی"}),
     )
     estimate = FlexibleIntegerField(money=True, label="هزینه تقریبی (تومان)", required=False)
     after_days = forms.ChoiceField(label="کی پیگیری شود؟", choices=FOLLOW_UP_CHOICES, initial="30")

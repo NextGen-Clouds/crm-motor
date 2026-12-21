@@ -59,6 +59,14 @@ data class FindShop(val shops: List<ShopRef> = emptyList())
 data class CustomerBrief(val id: Int, val name: String = "", val title: String = "", val phone: String = "",
                          @SerialName("sms_consent") val smsConsent: Boolean = true) {
     val display get() = name.ifBlank { phone.ifBlank { "مشتری" } }
+
+    /** نام رسمی در پیام‌ها، مثل Customer.formal_name سرور: «آقای علی جعفری» */
+    val formal get() = when {
+        name.isBlank() -> "مشتری گرامی"
+        title == "آقا" -> "آقای $name"
+        title == "خانم" -> "خانم $name"
+        else -> name
+    }
 }
 
 @Serializable

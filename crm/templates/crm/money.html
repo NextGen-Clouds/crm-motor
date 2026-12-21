@@ -46,7 +46,7 @@
           <div class="{% if e.amount >= 0 %}money-in{% else %}money-out{% endif %}" dir="ltr">{% if e.amount >= 0 %}+{% else %}−{% endif %}{{ e.amount|absval|money }}</div>
           <div class="muted small">مانده {{ e.balance|money }}</div>
         </div>
-        {% if e.kind == "move" %}<form method="post" action="{% url 'crm:cashmove_delete' e.order %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form>{% endif %}
+        {% if e.kind == "move" %}<form method="post" action="{% url 'crm:cashmove_delete' e.order %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('حذف شود؟')" aria-label="حذف">{% icon "trash" "sm" %}</button></form>{% endif %}
       </li>
       {% endfor %}
     </ul>

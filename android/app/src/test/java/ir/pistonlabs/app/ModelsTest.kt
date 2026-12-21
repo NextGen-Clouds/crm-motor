@@ -1,6 +1,7 @@
 package ir.pistonlabs.app
 
 import ir.pistonlabs.app.data.Catalog
+import ir.pistonlabs.app.data.CustomerBrief
 import ir.pistonlabs.app.data.CustomerDetail
 import ir.pistonlabs.app.data.CustomerRow
 import ir.pistonlabs.app.data.Dashboard
@@ -52,6 +53,15 @@ class ModelsTest {
         assertTrue(j.checklist.all { it.label.isNotBlank() })
         assertTrue(j.lines.any { it.kind == "part" })
         assertTrue("cancelled" in j.can.status)
+    }
+
+    @Test
+    fun formalNameInMessages() {
+        val c = CustomerBrief(id = 1, name = "علی جعفری", title = "آقا", phone = "09120000000")
+        assertEquals("آقای علی جعفری", c.formal)
+        assertEquals("خانم مریم احمدی", c.copy(name = "مریم احمدی", title = "خانم").formal)
+        assertEquals("علی جعفری", c.copy(title = "").formal)
+        assertEquals("مشتری گرامی", c.copy(name = "").formal)
     }
 
     @Test

@@ -19,9 +19,9 @@
     <div class="end"><div class="strong">فاکتور فروش #{{ sale.pk|fa }}</div><div class="muted">{{ sale.date|jdate }}</div></div>
   </div>
   {% if sale.customer %}<p>مشتری: <a class="strong" href="{% url 'crm:customer_detail' sale.customer.pk %}">{{ sale.customer.full_name|default:sale.customer.phone|fa }}</a></p>{% endif %}
-  <table class="lines">
+  <table class="lines stack">
     <thead><tr><th>شرح</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th class="num">جمع</th></tr></thead>
-    <tbody>{% for l in sale.lines.all %}<tr><td>{{ l.description }}</td><td class="num">{{ l.qty|qty }}</td><td class="num">{{ l.unit_price|money }}</td><td class="num">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for l in sale.lines.all %}<tr><td class="full strong">{{ l.description }}</td><td class="num" data-l="تعداد">{{ l.qty|qty }}</td><td class="num" data-l="قیمت واحد">{{ l.unit_price|money }}</td><td class="num" data-l="جمع">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
     <tfoot>
       {% if sale.discount %}<tr><td colspan="3" class="muted">تخفیف</td><td class="num">−{{ sale.discount|money }}</td></tr>{% endif %}
       <tr class="grand"><td colspan="3">جمع کل (تومان)</td><td class="num">{{ sale.grand_total|money }}</td></tr>

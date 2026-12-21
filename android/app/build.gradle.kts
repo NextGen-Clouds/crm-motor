@@ -22,8 +22,8 @@ android {
         applicationId = "ir.pistonlabs.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
         resourceConfigurations += listOf("fa")
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "SITE_URL", "\"https://pistonlabs.ir\"")

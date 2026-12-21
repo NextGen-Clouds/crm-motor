@@ -124,7 +124,7 @@ def settings_sms(request):
         text = sms.render_pattern(kind, args)
         texts.append({"label": sms.PATTERNS[kind][0], "text": text, "parts": sms.parts(text)})
     return render(request, "crm/settings/sms.html", {
-        "form": form, "texts": texts, "sms_status": sms.status(),
+        "form": form, "texts": texts, "sms_status": sms.status(), "untitled": services.untitled_customers().count(),
         "has_account": bool(getattr(request, "tenant", None)) and tenancy.platform_ready(),
     })
 

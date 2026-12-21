@@ -31,7 +31,7 @@
         <li class="row"><span class="avatar sm av-{{ e.technician.name|avatar }}">{{ e.technician.name|initial }}</span>
           <div class="grow"><div class="strong">{{ e.technician }}</div><div class="muted">{{ e.date|jdate }} · {{ e.get_account_display }}{% if e.note %} · {{ e.note }}{% endif %}</div></div>
           <span class="money-out">{{ e.amount|money }}</span>
-          <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:technicians' %}"><button class="btn ghost" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form></li>
+          <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:technicians' %}"><button class="btn ghost" onclick="return confirm('حذف شود؟')" aria-label="حذف">{% icon "trash" "sm" %}</button></form></li>
         {% endfor %}
       </ul>
       {% else %}<div class="empty">پرداختی ثبت نشده.</div>{% endif %}

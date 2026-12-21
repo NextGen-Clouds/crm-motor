@@ -13,7 +13,7 @@
   {% if rows %}
   <ul class="list pad">
     {% for r in rows %}{% with c=r.customer %}
-    <li class="row">
+    <li class="row wrap-s">
       <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
       <div class="grow">
         <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
@@ -21,7 +21,7 @@
       </div>
       <div class="money-out">{{ r.balance|money }} <span class="muted">ت</span></div>
       <div class="actions">
-        <a class="btn secondary icon sm" href="tel:{{ c.phone }}" title="تماس">{% icon "phone" "sm" %}</a>
+        <a class="btn secondary icon sm" href="tel:{{ c.phone }}" title="تماس" aria-label="تماس با {{ c.full_name|default:c.phone|fa }}">{% icon "phone" "sm" %}</a>
         <a class="btn soft sm" href="{% sms_link c.phone r.sms %}">{% icon "send" "sm" %}یادآوری</a>
       </div>
     </li>

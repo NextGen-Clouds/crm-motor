@@ -542,6 +542,27 @@ tech company. Zero starting capital, very small team.
     - API: `me.user.role/perms/technician`; same limits (`api(need=...)`, `_mine`, money fields null). App 1.2.0 hides
       tabs/sections by `perms` and `job.can.prices`; old 1.1 apps still parse (nulls coerce to 0).
 
+43. **UI, smoothness and accessibility pass (Dec 2026).** Every page was crawled in 3 roles, phone/desktop/dark, with axe.
+    - Role leaks closed: desktop header buttons follow `acl`; a technician no longer sees «گردش قطعه» (it listed every
+      job/sale number) or the part form (it has the sell price; `part_edit` needs parts **and** prices).
+    - Pending reminders are re-rendered on every `prepare_reminders` (`services.refresh_pending_messages`), so old
+      «سلام علی» texts become formal and customer/shop edits show up. Sent reminders never change.
+    - Customers saved before titles existed have none: `customers/titles/` sets آقا/خانم in bulk (hint on the customer
+      list and SMS settings). It only fills empty titles. Never guess the title from a name.
+    - Phones: `table.stack` turns tables into cards (`td.full`, `td.act`, `td.hide-s`, `data-l` = label, `--sc` columns);
+      `.form-grid.two.tight` keeps short fields side by side; `.row.wrap-s` drops buttons under the name; `.board-jump`
+      jumps to a status; 40px touch targets; safe-area padding for iPhones.
+    - Colors: text on tinted backgrounds uses `--ct` / `--*-t`; orange surfaces use `--grad` (readable white text).
+    - `crm/ui.js`: progress bar, no double submit (`form.dataset.sent`, `.is-busy`), `aria-current`. Pages work without it.
+      `@view-transition` fades between pages; speculation rules prefetch menu links. A GET page with a side effect must
+      carry `data-no-prefetch` (the activity log marks rows as seen).
+    - Radio/file inputs inside pill labels are visually hidden, not `display:none`, so the keyboard reaches them.
+    - Printing hides `.demo-banner`, `.sub-banner` and messages (they were printed on customer invoices).
+    - App 1.2.1: prefilled SMS/WhatsApp texts use `CustomerBrief.formal` («آقای علی جعفری»). GET `recos/<id>/` redirects to
+      the follow-up list because the app's «جزئیات» button opens it.
+    - `deploy/run_tests.py` (used by `verify.sh`) runs the same tests in up to 4 processes, each with its own file cache,
+      and fails unless the number run equals the number discovered.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).

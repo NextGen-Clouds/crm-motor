@@ -205,6 +205,22 @@ def addclass(field, css):
 
 
 @register.filter
+def card4(value):
+    """شماره کارت ۱۶ رقمی → چهارتا چهارتا"""
+    digits = "".join(c for c in str(value or "") if c.isdigit())
+    return " ".join(digits[i:i + 4] for i in range(0, 16, 4)) if len(digits) == 16 else value
+
+
+@register.filter
+def named(field, label):
+    """فیلد جدولی (برچسبش روی کامپیوتر پنهان است): نامش برای صفحه‌خوان می‌ماند؛ تیک‌ها کلید (switch) می‌شوند."""
+    attrs = {"aria-label": label}
+    if getattr(field.field.widget, "input_type", "") == "checkbox":
+        attrs["class"] = f"{field.field.widget.attrs.get('class', '')} switch".strip()
+    return field.as_widget(attrs=attrs)
+
+
+@register.filter
 def bike(motorcycle):
     """«Kavir S2 170 · ۱۲۳-۴۵۶۷۸»: کد مدل لاتین می‌ماند، پلاک فارسی می‌شود."""
     if not motorcycle:

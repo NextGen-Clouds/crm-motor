@@ -10,14 +10,14 @@
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding:0">
-  <div class="login-page">
+  <main class="login-page">
     <div class="login-form-side">
       <div class="card login-card">
         <img class="logo-big" src="{% static 'crm/logo.svg' %}" alt="">
         <h1 style="text-align:center;margin-bottom:.1rem">{{ brand.name }}</h1>
         <p class="muted" style="text-align:center;margin-bottom:.2rem">{{ brand.tagline }}</p>
         <p class="company-mark">{{ brand.company }}</p>
-        {% if messages %}<ul class="messages">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+        {% if messages %}<ul class="messages" role="status">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
         {% if locked %}<ul class="messages"><li class="error">{% icon "alert" %}چند بار رمز اشتباه زده شد. ۱۵ دقیقه دیگر دوباره امتحان کنید.</li></ul>
         {% elif form.errors %}<ul class="messages"><li class="error">{% icon "alert" %}نام کاربری یا رمز عبور درست نیست.</li></ul>
           <p class="note warn">آدرس تعمیرگاه را چک کنید. رمز را با همان زبان صفحه‌کلید و رقم‌های موقع ثبت‌نام وارد کنید.</p>
@@ -96,7 +96,8 @@
         <p class="company-mark dark">{{ brand.company }}</p>
       </div>
     </div>
-  </div>
+  </main>
+  <script src="{% static 'crm/ui.js' %}" defer></script>
   <script>
     const button = document.getElementById("show-password");
     const password = document.getElementById("id_password");

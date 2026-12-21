@@ -96,7 +96,6 @@
     pop = null;
     if (veil) veil.remove();
     veil = null;
-    if (current) current.setAttribute("aria-expanded", "false");
     current = null;
     document.removeEventListener("mousedown", outside, true);
     document.removeEventListener("touchstart", outside, true);
@@ -193,7 +192,6 @@
     veil.addEventListener("click", close);
     document.body.appendChild(veil);
     document.body.appendChild(pop);
-    input.setAttribute("aria-expanded", "true");
     render();
     document.addEventListener("mousedown", outside, true);
     document.addEventListener("touchstart", outside, true);
@@ -203,7 +201,6 @@
     if (input.dataset.jdpReady) return;
     input.dataset.jdpReady = "1";
     input.setAttribute("aria-haspopup", "dialog");
-    input.setAttribute("aria-expanded", "false");
     input.classList.add("jdp-input");
     if (touch) input.setAttribute("inputmode", "none");  // روی گوشی به جای صفحه‌کلید، تقویم
     input.addEventListener("focus", function () { open(input); });

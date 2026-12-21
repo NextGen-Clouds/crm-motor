@@ -12,8 +12,8 @@
       <div class="muted">{% if part.brand %}{{ part.brand }} · {% endif %}{% if part.code %}کد {{ part.code }} · {% endif %}{{ part.fits }}{% if part.location %} · قفسه {{ part.location|fa }}{% endif %}</div>
     </div>
     <div class="actions">
-      <a class="btn secondary sm" href="{% url 'crm:sale_new' %}?part={{ part.pk }}">{% icon "store" "sm" %}فروش</a>
-      <a class="btn secondary sm" href="{% url 'crm:part_edit' part.pk %}">{% icon "edit" "sm" %}ویرایش</a>
+      {% if acl.sales %}<a class="btn secondary sm" href="{% url 'crm:sale_new' %}?part={{ part.pk }}">{% icon "store" "sm" %}فروش</a>{% endif %}
+      {% if acl.prices %}<a class="btn secondary sm" href="{% url 'crm:part_edit' part.pk %}">{% icon "edit" "sm" %}ویرایش</a>{% endif %}
     </div>
   </div>
 </div>
@@ -36,7 +36,7 @@
       <div class="field"><label for="id_in-supplier">{{ in_form.supplier.label }}</label>{{ in_form.supplier }}</div>
       <div class="form-grid two">
         <label class="check">{{ in_form.paid_now }} {{ in_form.paid_now.label }}</label>
-        <div class="field">{{ in_form.account }}</div>
+        <div class="field"><label class="sr-only" for="{{ in_form.account.id_for_label }}">از کجا پرداخت شد</label>{{ in_form.account }}</div>
       </div>
       <button class="btn ok" type="submit">{% icon "check" "sm" %}ثبت خرید</button>
       <div class="help muted">برای خرید چند قطعه با هم: <a href="{% url 'crm:purchase_new' %}?part={{ part.pk }}">فاکتور خرید</a></div>
@@ -59,20 +59,20 @@
   </div>
 </div>
 
-<div class="card">
+{% if acl.all_jobs %}<div class="card">
   <div class="card-head"><h2><span class="h-ico c-violet">{% icon "swap" %}</span>گردش قطعه</h2></div>
   {% if moves %}
   <div class="table-wrap">
-  <table class="data">
+  <table class="data stack" style="--sc:{% if user.is_staff %}4{% else %}3{% endif %}">
     <thead><tr><th>تاریخ</th><th>نوع</th><th class="num">تعداد</th>{% if user.is_staff %}<th class="num">قیمت واحد</th>{% endif %}<th>توضیح</th></tr></thead>
     <tbody>
       {% for m in moves %}
       <tr>
-        <td>{{ m.created_at|jdate }}</td>
-        <td><span class="pill {% if m.kind == 'purchase' %}c-teal{% elif m.kind == 'job' %}c-brand{% elif m.kind == 'sale' %}c-violet{% else %}c-gray{% endif %}">{{ m.get_kind_display }}</span></td>
-        <td class="num {% if m.qty < 0 %}money-out{% else %}money-in{% endif %}" dir="ltr">{{ m.qty|qty }}</td>
-        {% if user.is_staff %}<td class="num">{{ m.unit_cost|money }}</td>{% endif %}
-        <td>{% if m.line %}<a href="{% url 'crm:job_detail' m.line.visit_id %}">{{ m.note }}</a>{% elif m.purchase_line %}<a href="{% url 'crm:purchase_detail' m.purchase_line.invoice_id %}">{{ m.note }}</a>{% elif m.sale_line %}<a href="{% url 'crm:sale_detail' m.sale_line.sale_id %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
+        <td data-l="تاریخ">{{ m.created_at|jdate }}</td>
+        <td data-l="نوع"><span class="pill {% if m.kind == 'purchase' %}c-teal{% elif m.kind == 'job' %}c-brand{% elif m.kind == 'sale' %}c-violet{% else %}c-gray{% endif %}">{{ m.get_kind_display }}</span></td>
+        <td class="num {% if m.qty < 0 %}money-out{% else %}money-in{% endif %}" data-l="تعداد"><span dir="ltr">{{ m.qty|qty }}</span></td>
+        {% if user.is_staff %}<td class="num" data-l="قیمت واحد">{{ m.unit_cost|money }}</td>{% endif %}
+        <td class="full muted">{% if m.line %}<a href="{% url 'crm:job_detail' m.line.visit_id %}">{{ m.note }}</a>{% elif m.purchase_line and user.is_staff %}<a href="{% url 'crm:purchase_detail' m.purchase_line.invoice_id %}">{{ m.note }}</a>{% elif m.sale_line %}<a href="{% url 'crm:sale_detail' m.sale_line.sale_id %}">{{ m.note }}</a>{% else %}{{ m.note }}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -80,5 +80,5 @@
   </div>
   {% else %}<div class="empty">گردشی ثبت نشده.</div>{% endif %}
   {% if user.is_staff %}<form method="post" action="{% url 'crm:part_delete' part.pk %}" style="margin-top:.8rem;text-align:left">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این قطعه حذف شود؟')">{% icon "trash" "sm" %}حذف قطعه</button></form>{% endif %}
-</div>
+</div>{% endif %}
 {% endblock %}

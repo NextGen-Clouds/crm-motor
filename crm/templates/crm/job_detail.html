@@ -71,18 +71,18 @@
       {% if job.grand_total and acl.prices %}<span class="pill lg c-brand">{{ job.grand_total|money }} تومان</span>{% endif %}</div>
     {% if job.lines.all %}
     <div class="table-wrap">
-    <table class="lines">
-      <thead><tr><th>شرح</th><th class="num">تعداد</th>{% if acl.prices %}<th class="num">قیمت واحد</th><th class="num">جمع</th>{% endif %}<th class="no-print"></th></tr></thead>
+    <table class="lines stack">
+      <thead><tr><th>شرح</th><th class="num">تعداد</th>{% if acl.prices %}<th class="num">قیمت واحد</th><th class="num">جمع</th>{% endif %}<th class="no-print"><span class="sr-only">حذف</span></th></tr></thead>
       <tbody>
         {% for l in job.lines.all %}
         <tr>
-          <td>{{ l.description }} <span class="pill {% if l.kind == 'part' %}c-blue{% elif l.kind == 'labor' %}c-brand{% else %}c-gray{% endif %}">{{ l.get_kind_display }}</span></td>
-          <td class="num">{{ l.qty|qty }}</td>
-          {% if acl.prices %}<td class="num">{{ l.unit_price|money }}</td>
-          <td class="num strong">{{ l.amount|money }}</td>{% endif %}
-          <td class="no-print">
+          <td class="full">{{ l.description }} <span class="pill {% if l.kind == 'part' %}c-blue{% elif l.kind == 'labor' %}c-brand{% else %}c-gray{% endif %}">{{ l.get_kind_display }}</span></td>
+          <td class="num" data-l="تعداد">{{ l.qty|qty }}</td>
+          {% if acl.prices %}<td class="num" data-l="قیمت واحد">{{ l.unit_price|money }}</td>
+          <td class="num strong" data-l="جمع">{{ l.amount|money }}</td>{% endif %}
+          <td class="no-print act">
             <form method="post" action="{% url 'crm:job_line_delete' job.pk l.pk %}">{% csrf_token %}
-              <button class="btn ghost" type="submit" title="حذف" onclick="return confirm('این ردیف حذف شود؟')">{% icon "trash" "sm" %}</button>
+              <button class="btn ghost" type="submit" title="حذف" aria-label="حذف {{ l.description }}" onclick="return confirm('این ردیف حذف شود؟')">{% icon "trash" "sm" %}</button>
             </form>
           </td>
         </tr>
@@ -109,9 +109,9 @@
       </div>
       <div class="field" data-kind="labor">{{ line_form.service_type }}</div>
       <div class="field" data-kind="part" hidden>{{ line_form.part }}</div>
-      <div class="field"><input type="text" name="description" id="id_description" placeholder="شرح (اگر از لیست انتخاب شد، لازم نیست)" maxlength="150"></div>
-      <div class="field"><input type="text" name="qty" id="id_qty" inputmode="decimal" placeholder="تعداد: ۱"></div>
-      {% if acl.prices %}<div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" data-money placeholder="قیمت (تومان)"></div>{% endif %}
+      <div class="field"><input type="text" name="description" id="id_description" aria-label="شرح" placeholder="شرح (اگر از لیست انتخاب شد، لازم نیست)" maxlength="150"></div>
+      <div class="field"><input type="text" name="qty" id="id_qty" inputmode="decimal" aria-label="تعداد" placeholder="تعداد: ۱"></div>
+      {% if acl.prices %}<div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" data-money aria-label="قیمت (تومان)" placeholder="قیمت (تومان)"></div>{% endif %}
       <button class="btn primary" type="submit">{% icon "plus" "sm" %}افزودن</button>
       <div class="help wide muted" id="line-help"></div>
     </form>
@@ -129,7 +129,7 @@
         <span class="h-ico c-green">{% if p.method == "cash" %}{% icon "cash" %}{% else %}{% icon "card" %}{% endif %}</span>
         <div class="grow"><span class="strong">{{ p.amount|money }}</span> تومان · {{ p.get_method_display }}<div class="muted">{{ p.date|jdate }} {{ p.note }}</div></div>
         <form method="post" action="{% url 'crm:job_payment_delete' job.pk p.pk %}" class="no-print">{% csrf_token %}
-          <button class="btn ghost" type="submit" onclick="return confirm('این پرداخت حذف شود؟')">{% icon "trash" "sm" %}</button>
+          <button class="btn ghost" type="submit" onclick="return confirm('این پرداخت حذف شود؟')" aria-label="حذف">{% icon "trash" "sm" %}</button>
         </form>
       </li>
       {% endfor %}
@@ -155,7 +155,7 @@
       <div class="photo">
         <a href="{{ ph.image.url }}" target="_blank"><img src="{{ ph.image.url }}" alt="" loading="lazy"></a>
         <span class="stage">{{ ph.get_stage_display }}</span>
-        <form method="post" action="{% url 'crm:job_photo_delete' job.pk ph.pk %}" class="no-print">{% csrf_token %}<button type="submit" onclick="return confirm('عکس حذف شود؟')" title="حذف">{% icon "x" "sm" %}</button></form>
+        <form method="post" action="{% url 'crm:job_photo_delete' job.pk ph.pk %}" class="no-print">{% csrf_token %}<button type="submit" onclick="return confirm('عکس حذف شود؟')" title="حذف" aria-label="حذف">{% icon "x" "sm" %}</button></form>
       </div>
       {% endfor %}
     </div>
@@ -225,7 +225,7 @@
       <li class="row">
         <div class="grow"><div class="strong">{{ r.description }}</div><div class="muted">{% if r.estimate and acl.prices %}حدود {{ r.estimate|money }} ت · {% endif %}پیگیری {{ r.follow_up|jdate }}</div></div>
         <span class="pill {% if r.status == 'done' %}c-green{% elif r.status == 'dismissed' %}c-gray{% else %}c-amber{% endif %}">{{ r.get_status_display }}</span>
-        <form method="post" action="{% url 'crm:reco_update' r.pk %}" class="no-print">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:job_detail' job.pk %}#recos"><button class="btn ghost" name="action" value="delete" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form>
+        <form method="post" action="{% url 'crm:reco_update' r.pk %}" class="no-print">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:job_detail' job.pk %}#recos"><button class="btn ghost" name="action" value="delete" onclick="return confirm('حذف شود؟')" aria-label="حذف">{% icon "trash" "sm" %}</button></form>
       </li>
       {% endfor %}
     </ul>

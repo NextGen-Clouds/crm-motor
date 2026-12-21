@@ -1,4 +1,5 @@
 import datetime
+import re
 import uuid
 
 from django.conf import settings
@@ -27,7 +28,7 @@ from .models import (
 )
 from .photos import ERROR_NOT_IMAGE, set_photo
 from .templatetags.crm_tags import qty
-from .utils import normalize_phone, to_en_digits
+from .utils import normalize_phone, to_en_digits, to_fa_digits
 
 
 SMS_LOW = 20  # زیر این مقدار، روی داشبورد صاحب تعمیرگاه یادآوری خرید پیامک دیده می‌شود
@@ -210,7 +211,28 @@ def customer_list(request):
     page = Paginator(customers, 30).get_page(request.GET.get("page"))
     if q and page.paginator.count == 1:
         return redirect("crm:customer_detail", pk=page.object_list[0].pk)
-    return render(request, "crm/customer_list.html", {"page": page, "q": q})
+    return render(request, "crm/customer_list.html",
+                  {"page": page, "q": q, "untitled": 0 if q else services.untitled_customers().count()})
+
+
+@section_required("customers")
+def customer_titles(request):
+    """آقا/خانم برای مشتری‌های قدیمی، چندتا چندتا؛ تا پیامکشان هم «آقای علی جعفری» شود."""
+    if request.method == "POST":
+        done = 0
+        with transaction.atomic():
+            for title in (Customer.TITLE_MR, Customer.TITLE_MS):
+                pks = [int(k[2:]) for k, v in request.POST.items() if v == title and re.fullmatch(r"t_\d{1,12}", k)]
+                done += Customer.objects.filter(pk__in=pks, title="").update(title=title)
+            if done:
+                activity.record(request, activity.SETTINGS, f"عنوان آقا/خانم برای {done} مشتری ثبت شد",
+                                url=reverse("crm:customer_list"))
+        if done:
+            messages.success(request, to_fa_digits(f"عنوان {done} مشتری ثبت شد."))
+        return redirect("crm:customer_titles" if services.untitled_customers().exists() and done else "crm:customer_list")
+    rows = services.untitled_customers().order_by("-pk")
+    return render(request, "crm/customer_titles.html",
+                  {"rows": rows[:50], "left": rows.count(), "titles": [Customer.TITLE_MR, Customer.TITLE_MS]})
 
 
 @section_required("customers")
@@ -779,6 +801,7 @@ def parts_list(request):
 
 
 @section_required("parts")
+@section_required("prices")  # فرم قطعه قیمت فروش دارد
 def part_edit(request, pk=None):
     part = get_object_or_404(Part, pk=pk) if pk else None
     if request.method == "POST":
@@ -845,7 +868,9 @@ def part_detail(request, pk):
                 return redirect("crm:part_detail", pk=pk)
     return render(
         request, "crm/part_detail.html",
-        {"part": part, "moves": part.moves.select_related("line__visit", "purchase_line__invoice", "sale_line")[:50],
+        # گردش قطعه شماره همه کارها و فروش‌ها را نشان می‌دهد؛ فقط برای کسی که همه کارها را می‌بیند
+        {"part": part, "moves": part.moves.select_related("line__visit", "purchase_line__invoice", "sale_line")[:50]
+         if can(request.user, "all_jobs") else [],
          "in_form": in_form, "adjust_form": adjust_form},
     )
 

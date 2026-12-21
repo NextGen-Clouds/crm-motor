@@ -43,6 +43,7 @@ urlpatterns = [
     path("j/<str:token>/approve/", views.public_job_approve, name="public_job_approve"),
     # مشتری و نوبت
     path("customers/", views.customer_list, name="customer_list"),
+    path("customers/titles/", views.customer_titles, name="customer_titles"),
     path("customers/<int:pk>/", views.customer_detail, name="customer_detail"),
     path("api/customer/", views.customer_lookup, name="customer_lookup"),
     path("appointments/", views_extra.appointments, name="appointments"),

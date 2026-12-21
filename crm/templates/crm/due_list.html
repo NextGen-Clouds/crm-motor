@@ -21,7 +21,7 @@
   <ul class="list">
     {% for card in due_now %}{% with c=card.customer r=card.reminder %}
     <li>
-      <div class="row top">
+      <div class="row top wrap-s">
         <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|default:"؟"|initial }}</span>
         <div class="grow">
           <a class="strong" href="{% url 'crm:customer_detail' c.pk %}">{{ c.full_name|default:c.phone|fa }}</a>
@@ -29,7 +29,7 @@
           <div class="chips">{% for i in card.items %}<span class="chip">{{ i.service_type }}</span>{% endfor %}</div>
           <div class="muted" style="margin-top:.2rem">سررسید {{ card.due_date|jdate }} <span class="pill {% if card.due_date|is_overdue %}c-rose{% else %}c-amber{% endif %}">{{ card.due_date|days_from_today }}</span></div>
         </div>
-        <div class="actions" style="flex-direction:column;align-items:stretch">
+        <div class="act-col">
           {% if not c.sms_consent %}
             <span class="pill c-gray">اجازه پیامک نداده</span>
           {% elif r.status == "holdout" %}
@@ -87,12 +87,12 @@
         <span class="pill {% if r.follow_up|is_overdue %}c-rose{% else %}c-amber{% endif %}">{{ r.follow_up|days_from_today }}</span>
       </div>
       <div class="actions" style="margin-top:.45rem;justify-content:flex-start">
-        <a class="btn secondary icon sm" href="tel:{{ c.phone }}">{% icon "phone" "sm" %}</a>
+        <a class="btn secondary icon sm" href="tel:{{ c.phone }}" aria-label="تماس با {{ c.full_name|default:c.phone|fa }}">{% icon "phone" "sm" %}</a>
         <a class="btn soft sm c-amber" href="{% sms_link c.phone item.sms %}">{% icon "send" "sm" %}پیامک</a>
         <form method="post" action="{% url 'crm:reco_update' r.pk %}" class="actions">{% csrf_token %}
           <input type="hidden" name="next" value="{% url 'crm:due_list' %}#recos">
           <button class="btn secondary sm" name="action" value="contacted" title="یک ماه بعد دوباره بیاید">تماس گرفتم</button>
-          <a class="btn secondary sm" href="{% url 'crm:job_new' %}?phone={{ c.phone }}">پذیرش</a>
+          {% if acl.intake %}<a class="btn secondary sm" href="{% url 'crm:job_new' %}?phone={{ c.phone }}">پذیرش</a>{% endif %}
           <button class="btn ghost sm" name="action" value="done">انجام شد</button>
           <button class="btn ghost sm" name="action" value="dismissed">منصرف شد</button>
         </form>

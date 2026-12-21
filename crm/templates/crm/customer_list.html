@@ -4,11 +4,12 @@
 {% block content %}
 <div class="page-head">
   <div><h1><span class="h-ico c-blue">{% icon "users" %}</span>مشتریان</h1><div class="sub">{{ page.paginator.count|fa }} مشتری</div></div>
-  <div class="actions"><a class="btn primary" href="{% url 'crm:job_new' %}">{% icon "plus" %}پذیرش موتور</a></div>
+  {% if acl.intake %}<div class="actions"><a class="btn primary" href="{% url 'crm:job_new' %}">{% icon "plus" %}پذیرش موتور</a></div>{% endif %}
 </div>
 <form class="searchbar" method="get" style="margin-bottom:1rem">
   {% icon "search" %}<input type="search" name="q" value="{{ q }}" placeholder="موبایل، نام، پلاک یا مدل موتور" aria-label="جستجو">
 </form>
+{% if untitled %}<a class="note title-hint" href="{% url 'crm:customer_titles' %}">{% icon "users" "sm" %}<span class="grow">{{ untitled|fa }} مشتری قدیمی «آقا/خانم» ندارند؛ برای پیامک رسمی یک‌جا کاملشان کنید.</span>{% icon "chev-left" "sm" %}</a>{% endif %}
 <div class="card flush">
   {% if page.object_list %}
   <ul class="list pad">
@@ -26,7 +27,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <div class="empty">{% icon "users" %}{% if q %}مشتری‌ای با «{{ q }}» پیدا نشد. <a href="{% url 'crm:job_new' %}?phone={{ q|urlencode }}">پذیرش به‌عنوان مشتری جدید</a>{% else %}هنوز مشتری‌ای ثبت نشده.{% endif %}</div>
+  <div class="empty">{% icon "users" %}{% if q %}مشتری‌ای با «{{ q }}» پیدا نشد.{% if acl.intake %} <a href="{% url 'crm:job_new' %}?phone={{ q|urlencode }}">پذیرش به‌عنوان مشتری جدید</a>{% endif %}{% else %}هنوز مشتری‌ای ثبت نشده.{% endif %}</div>
   {% endif %}
 </div>
 {% if page.has_other_pages %}

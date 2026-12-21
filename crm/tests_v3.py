@@ -4590,6 +4590,7 @@ class FormalSmsAndInvoiceTests(Base):
         url = reverse("crm:job_invoice", args=[visit.pk])
         page = self.client.get(url)
         self.assertContains(page, "صورتحساب فروش کالا و خدمات")
+        self.assertContains(page, 'value="10"')  # درصد مالیات بدون اعشار اضافه
         self.assertContains(page, "دویست هزار تومان")
         resp = self.client.post(url, {"buyer": "شرکت پیک سریع", "national_code": "۱۲۳۴۵۶۷۸۹۰", "economic_code": "411",
                                       "address": "تهران", "postal_code": "1234567890", "vat": "on", "vat_percent": "10",
@@ -4743,6 +4744,103 @@ class RolesTests(Base):
             c = self.as_user(self.worker_user)
             self.assertEqual(c.get(reverse("crm:private_image", args=[photo.image.name])).status_code, 404)
             self.assertEqual(c.get(reverse("crm:private_image", args=[mine.image.name])).status_code, 200)
+
+    def test_worker_part_page_hides_jobs_sales_and_price_form(self):
+        """گردش قطعه شماره کارها و فروش‌های تعمیرگاه را لو می‌دهد؛ فرم قطعه قیمت فروش را."""
+        line = JobLine.objects.create(visit=self.other, kind="part", part=self.part, description="روغن", unit_price=400000)
+        StockMove.objects.get_or_create(part=self.part, line=line, defaults={"kind": "job", "qty": -1, "note": "کار دیگران"})
+        c = self.as_user(self.worker_user)
+        url = reverse("crm:part_detail", args=[self.part.pk])
+        page = c.get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "گردش قطعه")
+        self.assertNotContains(page, f"/jobs/{self.other.pk}/")
+        self.assertNotContains(page, reverse("crm:part_edit", args=[self.part.pk]))
+        self.assertNotContains(page, reverse("crm:sale_new"))
+        self.assertRedirects(c.get(reverse("crm:part_edit", args=[self.part.pk])), reverse("crm:dashboard"))
+        c.post(reverse("crm:part_edit", args=[self.part.pk]), {"name": "x", "sell_price": "1"})
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.sell_price, 400000)
+        self.assertContains(self.client.get(url), "گردش قطعه")
+
+    def test_header_buttons_follow_access(self):
+        """دکمه‌های بالای صفحه روی کامپیوتر هم فقط برای کسی که آن بخش را دارد."""
+        dash = self.as_user(self.worker_user).get(reverse("crm:dashboard"))
+        for name in ("job_new", "visit_new", "sale_new", "due_list", "customer_list"):
+            self.assertNotContains(dash, f'href="{reverse("crm:" + name)}"')
+        self.assertContains(self.as_user(self.reception_user).get(reverse("crm:dashboard")), f'href="{reverse("crm:job_new")}"')
+
+
+class PolishTests(Base):
+    """لحن رسمی یادآوری‌های قبلی، عنوان گروهی مشتری‌ها، و صفحه‌های موبایل."""
+
+    def reminder(self):
+        from .models import Reminder, VisitItem
+
+        visit = self.job(status=Visit.STATUS_DELIVERED)
+        item = VisitItem.objects.filter(visit=visit).first() or VisitItem.objects.create(visit=visit, service_type=self.oil)
+        VisitItem.objects.filter(pk=item.pk).update(next_due_date=self.today)
+        services.prepare_reminders()
+        return Reminder.objects.get(visit_item=item)
+
+    def test_pending_reminder_text_is_refreshed(self):
+        from .models import Reminder
+
+        r = self.reminder()
+        Reminder.objects.filter(pk=r.pk).update(message="سلام علی\nمتن قدیمی", status=Reminder.STATUS_PENDING)
+        self.customer.title = Customer.TITLE_MR
+        self.customer.save()
+        self.client.get(reverse("crm:due_list"))
+        r.refresh_from_db()
+        self.assertTrue(r.message.startswith("سلام آقای علی رضایی"), r.message)
+        # یادآوری فرستاده‌شده سند است؛ متنش دیگر عوض نمی‌شود
+        Reminder.objects.filter(pk=r.pk).update(message="متن فرستاده‌شده", status=Reminder.STATUS_SENT)
+        services.prepare_reminders()
+        r.refresh_from_db()
+        self.assertEqual(r.message, "متن فرستاده‌شده")
+
+    def test_bulk_titles_for_old_customers(self):
+        maryam = Customer.objects.create(phone="09120000002", first_name="مریم", last_name="احمدی")
+        done = Customer.objects.create(phone="09120000003", first_name="رضا", title=Customer.TITLE_MR)
+        Customer.objects.create(phone="09120000004")  # بی‌نام: لازم نیست
+        self.assertContains(self.client.get(reverse("crm:customer_list")), reverse("crm:customer_titles"))
+        page = self.client.get(reverse("crm:customer_titles"))
+        self.assertEqual(page.context["left"], 2)
+        self.client.post(reverse("crm:customer_titles"), {
+            f"t_{self.customer.pk}": "آقا", f"t_{maryam.pk}": "خانم", f"t_{done.pk}": "خانم", "t_x": "آقا", "t_" + "9" * 40: "آقا", "t_1٢": "<b>"})
+        self.customer.refresh_from_db(); maryam.refresh_from_db(); done.refresh_from_db()
+        self.assertEqual((self.customer.formal_name, maryam.formal_name), ("آقای علی رضایی", "خانم مریم احمدی"))
+        self.assertEqual(done.title, Customer.TITLE_MR)  # عنوان ثبت‌شده با این فرم عوض نمی‌شود
+        self.assertNotContains(self.client.get(reverse("crm:customer_list")), reverse("crm:customer_titles"))
+
+    def test_search_shows_job_number_not_database_id(self):
+        visit = self.job()
+        Visit.objects.filter(pk=visit.pk).update(number=7421)
+        Customer.objects.create(phone="09127421000", first_name="حسن")  # دو نتیجه، تا مستقیم به کار نرود
+        page = self.client.get(reverse("crm:search"), {"q": "7421"})
+        self.assertContains(page, "کار #۷۴۲۱")
+
+    def test_icon_buttons_and_table_inputs_have_names(self):
+        visit = self.job()
+        Payment.objects.create(visit=visit, amount=1000, method="cash", date=self.today)
+        page = self.client.get(reverse("crm:job_detail", args=[visit.pk])).content.decode()
+        for button in re.findall(r"<button(?:[^>\"]|\"[^\"]*\")*>\s*<svg(?:(?!</svg>).)*</svg>\s*</button>", page, re.S):
+            self.assertRegex(button.split(">")[0], "aria-label|title")
+        self.assertContains(self.client.get(reverse("crm:settings_services")), 'aria-label="خدمت"')
+
+    def test_app_reco_details_link_opens_followups(self):
+        reco = Recommendation.objects.create(motorcycle=self.bike, visit=self.job(), description="لنت", follow_up=self.today)
+        self.assertRedirects(self.client.get(reverse("crm:reco_update", args=[reco.pk])), reverse("crm:due_list") + "#recos")
+        reco.refresh_from_db()
+        self.assertEqual(reco.status, Recommendation.STATUS_OPEN)
+
+    def test_public_card_number_is_grouped_and_copyable(self):
+        shop = ShopSettings.load()
+        shop.card_number = "6037991234567890"
+        shop.save()
+        page = self.client.get(reverse("crm:public_job", args=[self.job().token]))
+        self.assertContains(page, "۶۰۳۷ ۹۹۱۲ ۳۴۵۶ ۷۸۹۰")
+        self.assertContains(page, 'data-no="6037991234567890"')
 
 
 class RolesApiTests(PlatformBase):

@@ -1,0 +1,45 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}آقا یا خانم؟{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:customer_list' %}">مشتریان</a></div>
+    <h1><span class="h-ico c-blue">{% icon "users" %}</span>آقا یا خانم؟</h1>
+    {% if rows %}<div class="sub">{{ left|fa }} مشتری قدیمی عنوان ندارند. با انتخاب عنوان، پیامکشان با «آقای …» یا «خانم …» شروع می‌شود. هر کدام را نمی‌دانید خالی بگذارید.</div>{% endif %}
+  </div>
+</div>
+{% if rows %}
+<form method="post">{% csrf_token %}
+  <div class="card flush">
+    <div class="card-head"><h2>{{ rows|length|fa }} مشتری</h2><button class="btn secondary sm" type="button" id="all-mr" hidden>همه خالی‌ها «آقا»</button></div>
+    <ul class="list pad">
+      {% for c in rows %}
+      <li class="row">
+        <span class="avatar sm av-{{ c.phone|avatar }}">{{ c.full_name|initial }}</span>
+        <div class="grow"><div class="strong">{{ c.full_name }}</div><div class="muted">{{ c.phone|fa }}</div></div>
+        <div class="title-pick" role="radiogroup" aria-label="عنوان {{ c.full_name }}">
+          {% for t in titles %}<label><input type="radio" name="t_{{ c.pk }}" value="{{ t }}"><span>{{ t }}</span></label>{% endfor %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button></div>
+</form>
+{% else %}<div class="card"><div class="empty">{% icon "check-circle" %}همه مشتری‌ها عنوان دارند. 👌</div></div>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var b = document.getElementById("all-mr");
+  if (!b) return;
+  b.hidden = false;
+  b.addEventListener("click", function () {
+    document.querySelectorAll(".title-pick").forEach(function (g) {
+      if (!g.querySelector("input:checked")) g.querySelector("input").checked = true;
+    });
+  });
+})();
+</script>
+{% endblock %}

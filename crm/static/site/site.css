@@ -260,3 +260,6 @@ body.bar-up .support { bottom: calc(86px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .support-fab::before { animation: none; display: none; } .support-card { animation: none; } }
 @media print { .support { display: none; } }
 @media (max-width: 760px) { .support-fab { width: 50px; height: 50px; } .support-fab .i { width: 23px; height: 23px; } .support { left: 14px; } .support-card { bottom: 64px; } }
+
+/* لینک‌های پایین صفحه روی گوشی: جای انگشت */
+@media (max-width: 760px) { .foot-col { gap: 0; } .foot-col > a { display: inline-flex; align-items: center; min-height: 40px; } }

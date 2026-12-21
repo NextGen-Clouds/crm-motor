@@ -12,12 +12,12 @@
     <a class="on" href="{% url 'crm:job_receipt' job.pk %}"><b>{% icon "printer" "sm" %} رسید و فاکتور ساده</b><small>همین رسید، کوچک و سریع</small></a>
     <a href="{% url 'crm:job_invoice' job.pk %}"><b>{% icon "file" "sm" %} فاکتور رسمی</b><small>صورتحساب A4؛ مشخصات خریدار را پر کنید</small></a>
   </div>
-  <div style="text-align:center;margin-top:.7rem">
+  <div class="actions" style="justify-content:center;margin-top:.8rem">
     <button class="btn primary" onclick="window.print()">{% icon "printer" "sm" %}چاپ رسید</button>
     <a class="btn secondary" href="{% url 'crm:job_detail' job.pk %}">بازگشت به کارت کار</a>
   </div>
 </div>
-<div class="receipt">
+<main class="receipt">
   <div class="r-head">
     <h1>{{ shop.name }}</h1>
     {% if shop.address %}<div class="muted">{{ shop.address }}</div>{% endif %}
@@ -48,6 +48,6 @@
   <div class="qr">{{ qr }}<div class="muted small">برای دیدن وضعیت تعمیر و هزینه، کد را با دوربین گوشی اسکن کنید</div></div>
   {% if shop.receipt_note %}<div class="note">{{ shop.receipt_note }}</div>{% endif %}
   <div class="sign"><span>امضای مشتری</span><span>مهر و امضای تعمیرگاه</span></div>
-</div>
+</main>
 </body>
 </html>

@@ -44,7 +44,7 @@
         {% for p in payments %}
         <li class="row"><span class="h-ico c-green">{% if p.account == "cash" %}{% icon "cash" %}{% else %}{% icon "card" %}{% endif %}</span>
           <div class="grow"><span class="strong">{{ p.amount|money }}</span> تومان · {{ p.get_account_display }}<div class="muted">{{ p.date|jdate }} {{ p.note }}</div></div>
-          <form method="post" action="{% url 'crm:supplier_payment_delete' p.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form></li>
+          <form method="post" action="{% url 'crm:supplier_payment_delete' p.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('حذف شود؟')" aria-label="حذف">{% icon "trash" "sm" %}</button></form></li>
         {% endfor %}
       </ul>
       {% else %}<div class="empty">پرداختی ثبت نشده.</div>{% endif %}

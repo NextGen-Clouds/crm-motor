@@ -64,16 +64,16 @@
         {% if shortage_30 %}<span class="pill c-rose">جمع کسری: {{ shortage_30|money }}</span>{% endif %}</div>
       {% if closings %}
       <div class="table-wrap">
-      <table class="data">
+      <table class="data stack">
         <thead><tr><th>روز</th><th class="num">طبق برنامه</th><th class="num">شمرده‌شده</th><th class="num">اختلاف</th><th>کاربر</th></tr></thead>
         <tbody>
           {% for c in closings %}
           <tr>
-            <td>{{ c.date|jdate }} <span class="muted small">{{ c.created_at|date:"H:i"|fa }}</span>{% if c.note %}<div class="muted small">{{ c.note }}</div>{% endif %}</td>
-            <td class="num">{{ c.expected|money }}</td>
-            <td class="num">{{ c.counted|money }}</td>
-            <td class="num">{% if c.difference == 0 %}<span class="pill c-green">{% icon "check" %}درست</span>{% elif c.difference < 0 %}<span class="pill c-rose">کسری {{ c.difference|absval|money }}</span>{% else %}<span class="pill c-amber">اضافه {{ c.difference|money }}</span>{% endif %}</td>
-            <td class="muted">{{ c.username }}</td>
+            <td class="full">{{ c.date|jdate }} <span class="muted small">{{ c.created_at|date:"H:i"|fa }}</span>{% if c.note %}<div class="muted small">{{ c.note }}</div>{% endif %}</td>
+            <td class="num" data-l="طبق برنامه">{{ c.expected|money }}</td>
+            <td class="num" data-l="شمرده‌شده">{{ c.counted|money }}</td>
+            <td class="num" data-l="اختلاف">{% if c.difference == 0 %}<span class="pill c-green">{% icon "check" %}درست</span>{% elif c.difference < 0 %}<span class="pill c-rose">کسری {{ c.difference|absval|money }}</span>{% else %}<span class="pill c-amber">اضافه {{ c.difference|money }}</span>{% endif %}</td>
+            <td class="muted hide-s">{{ c.username }}</td>
           </tr>
           {% endfor %}
         </tbody>

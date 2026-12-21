@@ -6,21 +6,21 @@
   <div><h1><span class="h-ico c-brand">{% icon "box" %}</span>قطعات و موجودی انبار</h1><div class="sub">موجودی با هر خرید، فروش و ثبت قطعه روی کار خودکار به‌روز می‌شود.</div></div>
   <div class="actions">
     {% if user.is_staff %}<a class="btn secondary" href="{% url 'crm:purchase_new' %}">{% icon "truck" %}ثبت خرید</a>{% endif %}
-    <a class="btn primary" href="{% url 'crm:part_new' %}">{% icon "plus" %}قطعه جدید</a>
+    {% if acl.prices %}<a class="btn primary" href="{% url 'crm:part_new' %}">{% icon "plus" %}قطعه جدید</a>{% endif %}
   </div>
 </div>
 <div class="tiles">
   <div class="tile c-brand"><div class="top"><span class="label">تعداد قطعه</span><span class="bubble">{% icon "box" %}</span></div><span class="value">{{ parts|length|fa }}</span></div>
   {% if user.is_staff %}<div class="tile c-violet"><div class="top"><span class="label">ارزش موجودی</span><span class="bubble">{% icon "wallet" %}</span></div><span class="value money">{{ stock_value|short_money }}</span><span class="hint">به قیمت خرید</span></div>{% endif %}
   <a class="tile c-amber {% if low_count %}hl{% endif %}" href="{% url 'crm:shopping' %}"><div class="top"><span class="label">رو به اتمام</span><span class="bubble">{% icon "alert" %}</span></div><span class="value">{{ low_count|fa }}</span><span class="hint">لیست خرید</span></a>
-  <a class="tile c-teal" href="{% url 'crm:sale_new' %}"><div class="top"><span class="label">فروش پشت پیشخوان</span><span class="bubble">{% icon "store" %}</span></div><span class="value" style="font-size:1rem">فروش قطعه</span></a>
+  {% if acl.sales %}<a class="tile c-teal" href="{% url 'crm:sale_new' %}"><div class="top"><span class="label">فروش پشت پیشخوان</span><span class="bubble">{% icon "store" %}</span></div><span class="value" style="font-size:1rem">فروش قطعه</span></a>{% endif %}
 </div>
 <form class="searchbar" method="get" style="margin-bottom:.7rem">
   {% icon "search" %}<input type="search" name="q" value="{{ q }}" placeholder="نام قطعه، کد، برند یا مدل موتور" aria-label="جستجوی قطعه">
   {% if category %}<input type="hidden" name="cat" value="{{ category }}">{% endif %}
 </form>
 {% if categories %}
-<div class="chips" style="margin-bottom:1rem">
+<div class="chips filter-chips">
   <a class="pill {% if not category and not low_only %}c-brand{% endif %}" href="{% url 'crm:parts_list' %}">همه</a>
   {% for c in categories %}<a class="pill {% if c == category %}c-brand{% endif %}" href="?cat={{ c|urlencode }}">{{ c }}</a>{% endfor %}
   <a class="pill {% if low_only %}c-amber{% endif %}" href="?low=1">{% icon "alert" %}رو به اتمام</a>
@@ -29,20 +29,20 @@
 <div class="card">
   {% if parts %}
   <div class="table-wrap">
-  <table class="data">
+  <table class="data stack">
     <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th>{% if user.is_staff %}<th class="num">قیمت خرید</th>{% endif %}{% if acl.prices %}<th class="num">قیمت فروش</th>{% endif %}</tr></thead>
     <tbody>
       {% for p in parts %}
       <tr {% if not p.is_active %}style="opacity:.5"{% endif %}>
-        <td><div class="row" style="justify-content:flex-start">{% if p.photo %}<img class="thumb" src="{{ p.photo.url }}" alt="" loading="lazy">{% endif %}<div>
+        <td class="full"><div class="row" style="justify-content:flex-start">{% if p.photo %}<img class="thumb" src="{{ p.photo.url }}" alt="" loading="lazy">{% endif %}<div>
           <a class="strong" href="{% url 'crm:part_detail' p.pk %}">{{ p.name }}</a>
           <div class="muted">{% if p.brand %}{{ p.brand }} · {% endif %}{{ p.fits }}{% if p.location %} · قفسه {{ p.location|fa }}{% endif %}</div></div></div></td>
-        <td class="muted">{{ p.category|default:"—" }}</td>
-        <td class="num">
+        <td class="muted hide-s">{{ p.category|default:"—" }}</td>
+        <td class="num" data-l="موجودی">
           <span class="pill {% if p.stock <= 0 %}c-rose{% elif p.min_stock and p.stock <= p.min_stock %}c-amber{% else %}c-green{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>
         </td>
-        {% if user.is_staff %}<td class="num">{{ p.buy_price|money }}</td>{% endif %}
-        {% if acl.prices %}<td class="num strong">{{ p.sell_price|money }}</td>{% endif %}
+        {% if user.is_staff %}<td class="num" data-l="قیمت خرید">{{ p.buy_price|money }}</td>{% endif %}
+        {% if acl.prices %}<td class="num strong" data-l="قیمت فروش">{{ p.sell_price|money }}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>

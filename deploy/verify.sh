@@ -21,7 +21,8 @@ for f in $(grep -l "RunPython(" crm/migrations/0*.py); do
 done
 
 echo "== ۲. تست‌ها"
-if $PY manage.py test crm >"$TMP/tests" 2>&1; then pass "$(grep -E '^Ran ' "$TMP/tests")"
+# همان همه تست‌ها، در چند دسته هم‌زمان (deploy/run_tests.py؛ تعداد اجراشده با تعداد کشف‌شده مقایسه می‌شود)
+if $PY deploy/run_tests.py >"$TMP/tests" 2>&1; then pass "$(grep -E '^Ran ' "$TMP/tests" | tail -1)"
 else bad "تست‌ها رد شدند"; grep -E "^(FAIL|ERROR):|Error" "$TMP/tests" | head -20; fi
 
 echo "== ۳. تنظیمات امنیتی محیط واقعی (check --deploy)"

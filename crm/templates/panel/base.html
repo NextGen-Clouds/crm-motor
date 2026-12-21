@@ -15,7 +15,7 @@
     <img src="{% static 'crm/logo.svg' %}" alt="">
     <span class="names"><strong>پنل پیستون</strong><small>{{ brand.company }} · {{ user.username }}</small></span>
   </a>
-  <nav class="panel-nav">
+  <nav class="panel-nav" aria-label="بخش‌های پنل">
     <a href="/panel/" class="{% if nav == 'shops' %}on{% endif %}">تعمیرگاه‌ها</a>
     <a href="/panel/shops/new/" class="{% if nav == 'new' %}on{% endif %}">تعمیرگاه تازه</a>
     <a href="/panel/activation/" class="{% if nav == 'activation' %}on{% endif %}">فعال‌شدن</a>
@@ -30,7 +30,7 @@
   </nav>
 </header>
 <main class="container">
-{% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
 <script>
@@ -47,5 +47,10 @@ document.addEventListener("submit", (e) => {
 });
 </script>
 <script src="{% static 'crm/jdatepicker.js' %}" defer></script>
+<script src="{% static 'crm/ui.js' %}" defer></script>
+<script>
+/* روی گوشی منو یک ردیف است؛ بخش فعلی خودش دیده شود */
+(function () { var on = document.querySelector(".panel-nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" }); })();
+</script>
 </body>
 </html>

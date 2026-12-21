@@ -60,6 +60,7 @@ def prepare_reminders(today=None):
     for item in items:
         by_bike.setdefault(item.visit.motorcycle_id, []).append(item)
     created = 0
+    refresh_pending_messages(shop)
     for bike_items in by_bike.values():
         motorcycle = bike_items[0].visit.motorcycle
         customer = motorcycle.customer
@@ -87,6 +88,25 @@ def pending_reminders():
         .filter(visit_item_id__in=open_ids, customer__sms_consent=True)
         .select_related("customer", "motorcycle", "visit_item__service_type")
     )
+
+
+def untitled_customers():
+    """مشتری‌های اسم‌دار بدون «آقا/خانم» (ثبت‌شده پیش از اضافه شدن عنوان)."""
+    return Customer.objects.filter(title="").exclude(first_name="", last_name="")
+
+
+def refresh_pending_messages(shop=None):
+    """متن یادآوری‌های فرستاده‌نشده همیشه تازه بماند: لحن رسمی، نام و عنوان ویرایش‌شده مشتری، تلفن مغازه."""
+    shop = shop or ShopSettings.load()
+    groups = {}
+    for r in pending_reminders():
+        groups.setdefault(group_key(r), []).append(r)
+    for rows in groups.values():
+        names = list(dict.fromkeys(r.visit_item.service_type.name for r in rows))
+        text = render_message(rows[0].customer, rows[0].motorcycle, names, rows[0].code, shop)
+        stale = [r.pk for r in rows if r.message != text]
+        if stale:
+            Reminder.objects.filter(pk__in=stale).update(message=text)
 
 
 def mark_group_sent(reminder, channel):

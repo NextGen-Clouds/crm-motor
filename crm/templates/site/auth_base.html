@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding:0">
-  <div class="login-page">
+  <main class="login-page">
     <div class="login-form-side">
       <div class="card login-card">
         <img class="logo-big" src="{% static 'crm/logo.svg' %}" alt="{{ brand.name }}">
@@ -33,7 +33,7 @@
         {% endblock %}
       </div>
     </div>
-  </div>
+  </main>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -10,16 +10,16 @@
 <div class="grid-2">
   <div class="card">
     <div class="table-wrap">
-    <table class="data">
+    <table class="data stack">
       <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th><th class="num">حداقل</th><th class="num">پیشنهاد خرید</th></tr></thead>
       <tbody>
         {% for r in rows %}
         <tr>
-          <td><a class="strong" href="{% url 'crm:part_detail' r.part.pk %}">{{ r.part.name }}</a>{% if r.part.fits %}<div class="muted">{{ r.part.fits }}</div>{% endif %}</td>
-          <td class="muted">{{ r.part.category|default:"—" }}</td>
-          <td class="num"><span class="pill {% if r.stock <= 0 %}c-rose{% else %}c-amber{% endif %}">{{ r.stock|qty }}</span></td>
-          <td class="num">{{ r.part.min_stock|qty }}</td>
-          <td class="num strong">{{ r.suggest|qty }} {{ r.part.unit }}</td>
+          <td class="full"><a class="strong" href="{% url 'crm:part_detail' r.part.pk %}">{{ r.part.name }}</a>{% if r.part.fits %}<div class="muted">{{ r.part.fits }}</div>{% endif %}</td>
+          <td class="muted hide-s">{{ r.part.category|default:"—" }}</td>
+          <td class="num" data-l="موجودی"><span class="pill {% if r.stock <= 0 %}c-rose{% else %}c-amber{% endif %}">{{ r.stock|qty }}</span></td>
+          <td class="num" data-l="حداقل">{{ r.part.min_stock|qty }}</td>
+          <td class="num strong" data-l="پیشنهاد خرید">{{ r.suggest|qty }} {{ r.part.unit }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -28,7 +28,7 @@
   </div>
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "send" %}</span>فرستادن لیست برای فروشنده</h2></div>
-    <textarea rows="10" id="list-text" readonly>{{ text }}</textarea>
+    <textarea rows="10" id="list-text" aria-label="متن لیست خرید" readonly>{{ text }}</textarea>
     <div class="form-grid two" style="margin-top:.6rem">
       <button class="btn secondary" type="button" id="copy-list">{% icon "copy" "sm" %}کپی متن</button>
       <a class="btn secondary" href="{% sms_link '' text %}">{% icon "message" "sm" %}پیامک</a>

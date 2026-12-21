@@ -4,8 +4,8 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1><span class="h-ico">{% icon "wrench" %}</span>کارهای داخل تعمیرگاه</h1>
-    <div class="sub">{{ open_count|fa }} موتور در تعمیرگاه است. روی هر کارت بزنید تا جزئیات باز شود.</div>
+    <h1><span class="h-ico">{% icon "wrench" %}</span>{% if acl.all_jobs %}کارهای داخل تعمیرگاه{% else %}کارهای من{% endif %}</h1>
+    <div class="sub">{% if acl.all_jobs %}{{ open_count|fa }} موتور در تعمیرگاه است.{% else %}{{ open_count|fa }} کار باز به نام شماست.{% endif %} روی هر کارت بزنید تا جزئیات باز شود.</div>
   </div>
   <div class="actions">
     {% if acl.appointments %}<a class="btn secondary" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>{% endif %}
@@ -13,9 +13,10 @@
   </div>
 </div>
 
+{% if open_count %}<nav class="board-jump" aria-label="رفتن به وضعیت">{% for col in columns %}{% if col.jobs %}<a class="c-{{ col.code|status_class }}" href="#col-{{ col.code }}">{{ col.label }} <b>{{ col.jobs|length|fa }}</b></a>{% endif %}{% endfor %}</nav>{% endif %}
 <div class="board">
   {% for col in columns %}
-  <div class="col c-{{ col.code|status_class }}">
+  <div class="col c-{{ col.code|status_class }}{% if not col.jobs %} none{% endif %}" id="col-{{ col.code }}">
     <div class="col-head"><span class="title">{% icon col.code|status_icon "sm" %}{{ col.label }}</span><span class="count">{{ col.jobs|length|fa }}</span></div>
     {% for j in col.jobs %}{% with c=j.motorcycle.customer %}
     <a class="job-card{% if j.urgent %} urgent{% endif %}" href="{% url 'crm:job_detail' j.pk %}">

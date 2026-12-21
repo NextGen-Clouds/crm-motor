@@ -12,8 +12,8 @@
     </div>
     <div class="actions">
       <a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>
-      <a class="btn primary sm" href="{% url 'crm:job_new' %}?phone={{ customer.phone }}">{% icon "plus" "sm" %}پذیرش</a>
-      <a class="btn secondary sm" href="{% url 'crm:visit_new' %}?phone={{ customer.phone }}">{% icon "zap" "sm" %}سرویس سریع</a>
+      {% if acl.intake %}<a class="btn primary sm" href="{% url 'crm:job_new' %}?phone={{ customer.phone }}">{% icon "plus" "sm" %}پذیرش</a>
+      <a class="btn secondary sm" href="{% url 'crm:visit_new' %}?phone={{ customer.phone }}">{% icon "zap" "sm" %}سرویس سریع</a>{% endif %}
       <a class="btn secondary sm" href="{% url 'crm:customer_edit' customer.pk %}">{% icon "edit" "sm" %}ویرایش</a>
     </div>
   </div>

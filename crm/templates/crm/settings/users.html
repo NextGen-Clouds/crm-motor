@@ -4,6 +4,7 @@
 {% block content %}
 {% include "crm/settings/_head.html" with icon="users" c="teal" title="کاربران و دسترسی‌ها" sub="سه نقش: مدیر همه‌چیز را می‌بیند. «پذیرش» و «تعمیرکار» فقط بخش‌هایی را که پایین همین صفحه تیک زده‌اید. صندوق، سود، هزینه و قیمت خرید همیشه فقط برای مدیر است." %}
 <div class="grid-2">
+ <div>
   <div class="card flush">
     <ul class="list pad">
       {% for u in users %}
@@ -44,6 +45,39 @@
       {% endfor %}
     </ul>
   </div>
+<div class="card" id="access">
+  <div class="card-head"><h2><span class="h-ico c-violet">{% icon "lock" %}</span>هر نقش چه چیزهایی را ببیند؟</h2></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="form" value="access">
+    <div class="table-wrap"><table class="data access-table">
+      <thead><tr><th>بخش</th>{% for h in role_heads %}<th class="c">{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in access %}
+        <tr><td><div class="strong">{{ row.label }}</div><div class="muted small">{{ row.help }}</div></td>
+          {% for role, on in row.cells %}<td class="c"><input type="checkbox" class="acc" name="{{ role }}__{{ row.key }}" aria-label="{{ row.label }}"{% if on %} checked{% endif %}></td>{% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="muted small">تعمیرکاری که «همه کارها» برایش خاموش است، فقط کارهایی را می‌بیند که در کارت کار به اسم خودش ثبت شده، و در منو «سهم من» را دارد: کارهای این ماه، پورسانت و پرداختی‌هایش. مدیر همیشه همه‌چیز را می‌بیند.</p>
+    <button class="btn primary" type="submit">{% icon "check" "sm" %}ذخیره دسترسی‌ها</button>
+  </form>
+</div>
+ </div>
+ <div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>کاربر جدید</h2></div>
+    <form method="post" class="form-grid" novalidate>{% csrf_token %}
+      {% include "crm/settings/_field.html" with field=form.first_name %}
+      {% include "crm/settings/_field.html" with field=form.username %}
+      {% include "crm/settings/_field.html" with field=form.password %}
+      <div class="field"><label>{{ form.role.label }}</label>
+        <div class="role-pick">{% for r in form.role %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+      </div>
+      <div class="field" id="tech-field"><label for="{{ form.technician.id_for_label }}">{{ form.technician.label }}</label>{{ form.technician }}
+        <div class="help">{{ form.technician.help_text }}</div></div>
+      <button class="btn primary" type="submit">{% icon "check" "sm" %}ساخت کاربر</button>
+    </form>
+  </div>
   <div class="card" id="devices">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "phone" %}</span>گوشی‌های واردشده به اپ</h2></div>
     {% if devices %}
@@ -62,38 +96,7 @@
     <p class="muted small">هنوز هیچ گوشی‌ای با اپ اندروید وارد نشده.</p>
     {% endif %}
   </div>
-  <div class="card">
-    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>کاربر جدید</h2></div>
-    <form method="post" class="form-grid" novalidate>{% csrf_token %}
-      {% include "crm/settings/_field.html" with field=form.first_name %}
-      {% include "crm/settings/_field.html" with field=form.username %}
-      {% include "crm/settings/_field.html" with field=form.password %}
-      <div class="field"><label>{{ form.role.label }}</label>
-        <div class="role-pick">{% for r in form.role %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
-      </div>
-      <div class="field" id="tech-field"><label for="{{ form.technician.id_for_label }}">{{ form.technician.label }}</label>{{ form.technician }}
-        <div class="help">{{ form.technician.help_text }}</div></div>
-      <button class="btn primary" type="submit">{% icon "check" "sm" %}ساخت کاربر</button>
-    </form>
-  </div>
-</div>
-
-<div class="card" id="access" style="margin-top:1rem">
-  <div class="card-head"><h2><span class="h-ico c-violet">{% icon "lock" %}</span>هر نقش چه چیزهایی را ببیند؟</h2></div>
-  <form method="post">{% csrf_token %}<input type="hidden" name="form" value="access">
-    <div class="table-wrap"><table class="table access-table">
-      <thead><tr><th>بخش</th>{% for h in role_heads %}<th class="c">{{ h }}</th>{% endfor %}</tr></thead>
-      <tbody>
-      {% for row in access %}
-        <tr><td><div class="strong">{{ row.label }}</div><div class="muted small">{{ row.help }}</div></td>
-          {% for role, on in row.cells %}<td class="c"><input type="checkbox" class="acc" name="{{ role }}__{{ row.key }}" aria-label="{{ row.label }}"{% if on %} checked{% endif %}></td>{% endfor %}
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-    <p class="muted small">تعمیرکاری که «همه کارها» برایش خاموش است، فقط کارهایی را می‌بیند که در کارت کار به اسم خودش ثبت شده، و در منو «سهم من» را دارد: کارهای این ماه، پورسانت و پرداختی‌هایش. مدیر همیشه همه‌چیز را می‌بیند.</p>
-    <button class="btn primary" type="submit">{% icon "check" "sm" %}ذخیره دسترسی‌ها</button>
-  </form>
+ </div>
 </div>
 <script>
 (function () {

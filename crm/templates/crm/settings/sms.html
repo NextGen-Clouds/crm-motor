@@ -22,11 +22,11 @@
 </div>
 <div class="card" style="margin-bottom:1rem">
   <div class="section-title">{% icon "message" "sm" %}متن پیامک‌ها (ثابت و تأییدشده)</div>
-  <p class="muted small" style="margin:0 0 .8rem">متن پیامک‌ها رسمی و یکسان است و نام مشتری با عنوان کامل می‌آید (مثلاً «آقای علی جعفری»). چون پیامک‌ها از خط خدماتی با متن تأییدشده می‌روند، متن قابل تغییر نیست. نمونه با اطلاعات تعمیرگاه شما:</p>
+  <p class="muted small" style="margin:0 0 .8rem">متن پیامک‌ها رسمی و یکسان است و نام مشتری با عنوان کامل می‌آید (مثلاً «آقای علی جعفری»). چون پیامک‌ها از خط خدماتی با متن تأییدشده می‌روند، متن قابل تغییر نیست.{% if untitled %} <a href="{% url 'crm:customer_titles' %}">{{ untitled|fa }} مشتری قدیمی هنوز «آقا/خانم» ندارند؛ یک‌جا کاملشان کنید.</a>{% endif %} نمونه با اطلاعات تعمیرگاه شما:</p>
   <div class="grid-2 even">
   {% for t in texts %}
     <div class="sms-block">
-      <div class="card-head"><h3>{{ t.label }}</h3><span class="pill {% if t.parts > 2 %}c-rose{% elif t.parts > 1 %}c-amber{% else %}c-green{% endif %}">{{ t.parts|fa }} پیامک</span></div>
+      <div class="card-head"><h2>{{ t.label }}</h2><span class="pill {% if t.parts > 2 %}c-rose{% elif t.parts > 1 %}c-amber{% else %}c-green{% endif %}">{{ t.parts|fa }} پیامک</span></div>
       <div class="sms-preview"><div class="bubble-sms" style="white-space:pre-line">{{ t.text }}</div></div>
     </div>
   {% endfor %}

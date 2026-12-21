@@ -172,7 +172,7 @@ def job_invoice(request, pk):
     initial = {
         "buyer": visit.invoice_buyer, "national_code": customer.national_code, "economic_code": customer.economic_code,
         "address": customer.address, "postal_code": customer.postal_code,
-        "vat": visit.invoice_vat is not None, "vat_percent": visit.invoice_vat or shop.vat_percent,
+        "vat": visit.invoice_vat is not None, "vat_percent": f"{float(visit.invoice_vat or shop.vat_percent):g}",  # ۱۰ نه ۱۰٫۰
         "s_legal_name": shop.legal_name, "s_economic_code": shop.economic_code, "s_national_id": shop.national_id,
         "s_registration_no": shop.registration_no, "s_postal_code": shop.postal_code, "s_address": shop.address,
     }
@@ -231,8 +231,9 @@ def reco_add(request, pk):
 
 
 @section_required("reminders")
-@require_POST
 def reco_update(request, pk):
+    if request.method != "POST":  # دکمه «جزئیات» اپ این آدرس را باز می‌کند؛ صفحه جدا ندارد
+        return redirect(reverse("crm:due_list") + "#recos")
     reco = get_object_or_404(Recommendation, pk=pk)
     action = request.POST.get("action")
     if action == "contacted":
@@ -290,6 +291,7 @@ def appointments(request):
         {
             "date": d, "iso": d.isoformat(), "count": counts.get(d, 0),
             "weekday": jdatetime.date.fromgregorian(date=d).j_weekdays_fa[jdatetime.date.fromgregorian(date=d).weekday()],
+            "short": "شیدسچپج"[jdatetime.date.fromgregorian(date=d).weekday()],
             "day": jdatetime.date.fromgregorian(date=d).day,
             "is_today": d == today, "selected": d == day,
         }

@@ -79,9 +79,9 @@
 <div class="card">
   <div class="card-head"><h2><span class="h-ico c-blue">{% icon "user" %}</span>کارکرد تعمیرکاران</h2><a class="more" href="{% url 'crm:technicians' %}">حساب تعمیرکاران{% icon "chev-left" "sm" %}</a></div>
   <div class="table-wrap">
-  <table class="data">
+  <table class="data stack">
     <thead><tr><th>تعمیرکار</th><th class="num">تعداد کار</th><th class="num">اجرت</th><th class="num">درصد</th><th class="num">پورسانت</th></tr></thead>
-    <tbody>{% for t in month.technicians %}<tr><td class="strong">{{ t.tech }}</td><td class="num">{{ t.jobs|fa }}</td><td class="num">{{ t.labor|money }}</td><td class="num">{{ t.tech.commission_percent|qty }}٪</td><td class="num strong">{{ t.commission|money }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for t in month.technicians %}<tr><td class="strong full">{{ t.tech }} <span class="muted">· {{ t.tech.commission_percent|qty }}٪ اجرت</span></td><td class="num" data-l="تعداد کار">{{ t.jobs|fa }}</td><td class="num" data-l="اجرت">{{ t.labor|money }}</td><td class="num hide-s">{{ t.tech.commission_percent|qty }}٪</td><td class="num strong" data-l="پورسانت">{{ t.commission|money }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </div>
@@ -97,11 +97,11 @@
     <div class="note">هنوز داده کافی نیست. وقتی پنجره {{ shop.return_window_days|fa }} روزه یادآوری‌ها تمام شود، نتیجه این‌جا نمایش داده می‌شود.</div>
   {% endif %}
   <div class="table-wrap" style="margin-top:.8rem">
-  <table class="data">
+  <table class="data stack">
     <thead><tr><th>گروه</th><th class="num">یادآوری</th><th class="num">تکمیل‌شده</th><th class="num">برگشتی</th><th class="num">درصد برگشت</th><th class="num">درآمد برگشتی</th></tr></thead>
     <tbody>
       {% for r in rows %}
-      <tr><td class="strong">{{ r.label }}</td><td class="num">{{ r.total|fa }}</td><td class="num">{{ r.matured|fa }}</td><td class="num">{{ r.matured_returned|fa }}</td><td class="num">{% if r.rate is not None %}{{ r.rate|fa }}٪{% else %}—{% endif %}</td><td class="num">{{ r.revenue|money }} ت</td></tr>
+      <tr><td class="strong full">{{ r.label }}</td><td class="num" data-l="یادآوری">{{ r.total|fa }}</td><td class="num" data-l="تکمیل‌شده">{{ r.matured|fa }}</td><td class="num" data-l="برگشتی">{{ r.matured_returned|fa }}</td><td class="num" data-l="درصد برگشت">{% if r.rate is not None %}{{ r.rate|fa }}٪{% else %}—{% endif %}</td><td class="num" data-l="درآمد برگشتی">{{ r.revenue|money }} ت</td></tr>
       {% endfor %}
     </tbody>
   </table>

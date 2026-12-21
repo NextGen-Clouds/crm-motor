@@ -38,25 +38,25 @@
     <span class="muted small" role="status" id="no-shop" hidden>موردی پیدا نشد.</span>
   </div>
   <div class="table-wrap">
-    <table class="data" id="shop-list">
+    <table class="data stack" id="shop-list">
       <thead><tr><th>تعمیرگاه</th><th>اشتراک</th><th class="num">مشتری</th><th class="num">کار ۳۰ روز</th><th>آخرین کار</th><th>آخرین ورود</th><th class="num">حجم</th><th>وضعیت</th></tr></thead>
       <tbody>
       {% for s in shops %}
         <tr>
-          <td><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a>{% if s.account.phone %}<div class="muted small ltr" style="text-align:right">{{ s.account.phone|fa }}</div>{% endif %}
+          <td class="full"><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a>{% if s.account.phone %}<div class="muted small ltr" style="text-align:right">{{ s.account.phone|fa }}</div>{% endif %}
             {% if not s.error and not s.demo %}<a class="btn sm" href="/panel/shops/{{ s.key }}/#login-help">{% icon "lock" %}ورود و رمز</a>{% endif %}
           </td>
-          <td>{% include "panel/_sub_pill.html" with sub=s.sub %}</td>
+          <td data-l="اشتراک">{% include "panel/_sub_pill.html" with sub=s.sub %}</td>
           {% if s.error %}
-            <td colspan="5" class="muted">خطا در خواندن دیتابیس: {{ s.error }}</td>
+            <td colspan="5" class="muted full">خطا در خواندن دیتابیس: {{ s.error }}</td>
           {% else %}
-            <td class="num">{{ s.customers|fa }}</td>
-            <td class="num">{{ s.jobs_month|fa }}</td>
-            <td>{% if s.last_job %}{{ s.last_job|jdate }}{% else %}—{% endif %}</td>
-            <td>{% if s.last_login %}{{ s.last_login|jdate }}{% else %}—{% endif %}</td>
-            <td class="num">{{ s.size_mb|fa }} MB</td>
+            <td class="num" data-l="مشتری">{{ s.customers|fa }}</td>
+            <td class="num" data-l="کار ۳۰ روز">{{ s.jobs_month|fa }}</td>
+            <td data-l="آخرین کار">{% if s.last_job %}{{ s.last_job|jdate }}{% else %}—{% endif %}</td>
+            <td data-l="آخرین ورود">{% if s.last_login %}{{ s.last_login|jdate }}{% else %}—{% endif %}</td>
+            <td class="num hide-s">{{ s.size_mb|fa }} MB</td>
           {% endif %}
-          <td>
+          <td data-l="وضعیت">
             {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>
             {% elif s.main %}<span class="pill c-blue">اصلی</span>
             {% elif s.demo %}<span class="pill c-violet">دمو</span>

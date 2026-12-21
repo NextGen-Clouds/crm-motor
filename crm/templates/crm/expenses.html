@@ -26,7 +26,7 @@
           <div class="grow"><div class="strong">{{ e.category }}{% if e.technician %} · {{ e.technician }}{% endif %}</div><div class="muted">{{ e.date|jdate }} · {{ e.get_account_display }}{% if e.note %} · {{ e.note }}{% endif %}</div></div>
           {% if e.photo %}<a href="{{ e.photo.url }}" target="_blank" title="عکس رسید"><img class="thumb" src="{{ e.photo.url }}" alt="عکس رسید" loading="lazy"></a>{% endif %}
           <span class="money-out">{{ e.amount|money }}</span>
-          <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این هزینه حذف شود؟')">{% icon "trash" "sm" %}</button></form>
+          <form method="post" action="{% url 'crm:expense_delete' e.pk %}">{% csrf_token %}<button class="btn ghost" onclick="return confirm('این هزینه حذف شود؟')" aria-label="حذف">{% icon "trash" "sm" %}</button></form>
         </li>
         {% endfor %}
       </ul>

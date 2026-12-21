@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding-bottom:1rem">
-<div class="public">
+<main class="public">
   <div class="public-head">
     <div class="mark">{% icon "bike" "lg" %}</div>
     <h1 style="margin:.5rem 0 0">{{ shop.name }}</h1>
@@ -123,14 +123,24 @@
   {% if job.balance > 0 and shop.card_number or job.balance > 0 and shop.iban %}
   <div class="pay-card">
     <div class="muted" style="color:#94a3b8">پرداخت {% if shop.card_number %}کارت‌به‌کارت{% else %}به حساب{% endif %}{% if shop.bank_name %} · بانک {{ shop.bank_name }}{% endif %}</div>
-    {% if shop.card_number %}<div class="no" dir="ltr">{{ shop.card_number|fa }}</div>{% endif %}
+    {% if shop.card_number %}<div class="no" dir="ltr">{{ shop.card_number|card4|fa }}</div>{% endif %}
     {% if shop.iban %}<div dir="ltr" style="font-size:.9rem;margin-top:.2rem">{{ shop.iban }}</div>{% endif %}
     {% if shop.card_owner %}<div>به نام {{ shop.card_owner }}</div>{% endif %}
+    {% if shop.card_number %}<button type="button" class="btn sm copy-card no-print" id="copy-card" data-no="{{ shop.card_number }}">{% icon "copy" "sm" %}کپی شماره کارت</button>{% endif %}
   </div>
   {% endif %}
 
   <div style="text-align:center;margin-top:1rem" class="no-print"><button class="btn secondary sm" onclick="window.print()">{% icon "printer" "sm" %}چاپ / ذخیره PDF</button></div>
   <div class="powered no-print"><img src="{% static 'crm/logo.svg' %}" alt="">ساخته‌شده با {{ brand.name }} · <span dir="ltr">{{ brand.company }}</span></div>
-</div>
+</main>
+<script>
+(function () {
+  /* کپی شماره کارت با یک لمس */
+  var b = document.getElementById("copy-card");
+  if (b) b.addEventListener("click", async function () {
+    try { await navigator.clipboard.writeText(b.dataset.no); b.lastChild.textContent = "کپی شد ✔"; } catch (e) { prompt("شماره کارت:", b.dataset.no); }
+  });
+})();
+</script>
 </body>
 </html>

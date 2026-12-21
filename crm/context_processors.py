@@ -10,7 +10,7 @@ NAV = {
     "dashboard": "home",
     "jobs_board": "jobs", "job_detail": "jobs", "job_new": "jobs", "visit_new": "jobs", "job_receipt": "jobs",
     "appointments": "appts",
-    "customer_list": "customers", "customer_detail": "customers",
+    "customer_list": "customers", "customer_titles": "customers", "customer_detail": "customers",
     "due_list": "due",
     "parts_list": "parts", "part_detail": "parts", "part_new": "parts", "part_edit": "parts",
     "shopping": "shopping",

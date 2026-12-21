@@ -33,9 +33,9 @@
     {{ fu.hours.0|fa }} تا {{ fu.hours.1|fa }}. هزینه از حساب فراپیامک پیستون است، نه اعتبار تعمیرگاه.</p>
   <ul class="fu-checks small">
     <li class="{% if fu.ready1 %}ok{% else %}bad{% endif %}">{% if fu.ready1 %}{% icon "check" "sm" %}{% else %}{% icon "alert" "sm" %}{% endif %}
-      الگوی «{{ fu.labels.0 }}» {% if fu.ready1 %}آماده است{% else %}هنوز کد ندارد؛ متنش را در فراپیامک ثبت کنید و کدش را در <a href="/panel/sms/">پنل پیامک</a> بگذارید{% endif %}.</li>
+      <span>الگوی «{{ fu.labels.0 }}» {% if fu.ready1 %}آماده است{% else %}هنوز کد ندارد؛ متنش را در فراپیامک ثبت کنید و کدش را در <a href="/panel/sms/">پنل پیامک</a> بگذارید{% endif %}.</span></li>
     <li class="{% if fu.ready2 %}ok{% else %}bad{% endif %}">{% if fu.ready2 %}{% icon "check" "sm" %}{% else %}{% icon "alert" "sm" %}{% endif %}
-      الگوی «{{ fu.labels.1 }}» {% if fu.ready2 %}آماده است (پشتیبانی: <span dir="ltr">{{ fu.phone|fa }}</span>){% elif not fu.phone %}شماره پشتیبانی ندارد؛ تلفن یا واتساپ را در <a href="/panel/site/">پنل ← سایت</a> بنویسید{% else %}هنوز کد ندارد؛ در <a href="/panel/sms/">پنل پیامک</a> بگذارید{% endif %}.</li>
+      <span>الگوی «{{ fu.labels.1 }}» {% if fu.ready2 %}آماده است (پشتیبانی: <span dir="ltr">{{ fu.phone|fa }}</span>){% elif not fu.phone %}شماره پشتیبانی ندارد؛ تلفن یا واتساپ را در <a href="/panel/site/">پنل ← سایت</a> بنویسید{% else %}هنوز کد ندارد؛ در <a href="/panel/sms/">پنل پیامک</a> بگذارید{% endif %}.</span></li>
   </ul>
   {% if fu.waiting %}
   <form method="post" class="fu-bulk" onsubmit="return confirm('پیامک «شروع کار» برای {{ fu.waiting|fa }} تعمیرگاه فرستاده شود؟')">{% csrf_token %}

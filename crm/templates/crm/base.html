@@ -19,6 +19,13 @@
       }
       apply();
       if (m && m.addEventListener) m.addEventListener("change", apply);
+      /* محو نرم بین صفحه‌ها: اگر کاربر زودتر جای دیگر رفت، مرورگر خطای بی‌اثر ثبت نکند */
+      ["pageswap", "pagereveal"].forEach(function (n) {
+        addEventListener(n, function (e) {
+          var t = e.viewTransition, no = function () {};
+          if (t) { t.ready.catch(no); t.finished.catch(no); }
+        });
+      });
       window.pistonTheme = { pref: pref, set: function (v) { try { localStorage.setItem("piston-theme", v); } catch (e) {} apply(); } };
     })();
   </script>
@@ -26,8 +33,9 @@
   <link rel="manifest" href="{% static 'crm/manifest.json' %}">
 </head>
 <body>
+<a class="skip-link" href="#main">رفتن به محتوای صفحه</a>
 <div class="app">
-  <aside class="sidebar">
+  <nav class="sidebar" aria-label="منوی اصلی">
     <a class="brand-mark" href="{% url 'crm:dashboard' %}">
       <img src="{% static 'crm/logo.svg' %}" alt="">
       <span class="names"><strong>{{ brand.name }}</strong><small>{{ brand.tagline }}</small></span>
@@ -58,7 +66,7 @@
       <a class="nav-item {% if nav == 'debtors' %}active{% endif %}" href="{% url 'crm:debtors' %}">{% icon "card" %}بدهکاران</a>
       <a class="nav-item {% if nav == 'techs' %}active{% endif %}" href="{% url 'crm:technicians' %}">{% icon "user" %}حساب تعمیرکاران</a>
       <a class="nav-item {% if nav == 'report' %}active{% endif %}" href="{% url 'crm:report' %}">{% icon "chart" %}گزارش و سود</a>
-      <a class="nav-item {% if nav == 'activity' %}active{% endif %}" href="{% url 'crm:activity' %}">{% icon "history" %}چه کسی چه کرد{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
+      <a data-no-prefetch class="nav-item {% if nav == 'activity' %}active{% endif %}" href="{% url 'crm:activity' %}">{% icon "history" %}چه کسی چه کرد{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
     </div>
     <div class="nav-group">
       <a class="nav-item {% if nav == 'wallet' %}active{% endif %}" href="{% url 'crm:sms_wallet' %}">{% icon "message" %}کیف پول پیامک</a>
@@ -70,9 +78,9 @@
     <div class="shop-box">
       <span class="avatar sm av-{{ shop.name|avatar }}">{{ shop.name|initial }}</span>
       <div class="grow"><strong>{{ shop.name }}</strong><span>{{ user.get_username }}{% if app_version %} · نسخه {{ app_version }}{% endif %}</span></div>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج">{% icon "logout" %}</button></form>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج" aria-label="خروج از حساب">{% icon "logout" %}</button></form>
     </div>
-  </aside>
+  </nav>
 
   <div class="main">
     <header class="topbar">
@@ -88,7 +96,7 @@
       </div>
     </header>
     <form id="msearch" class="mobile-search" action="{% url 'crm:search' %}" method="get" {% if nav != 'search' %}hidden{% endif %}>
-      <div class="searchbar">{% icon "search" %}<input type="search" name="q" value="{{ q|default:'' }}" placeholder="نام، موبایل، پلاک، شماره کار، قطعه…"></div>
+      <div class="searchbar">{% icon "search" %}<input type="search" name="q" value="{{ q|default:'' }}" placeholder="نام، موبایل، پلاک، شماره کار، قطعه…" aria-label="جستجو"></div>
     </form>
 
     <header class="header">
@@ -98,13 +106,13 @@
       <div class="actions">
         {% if sms_pill %}<a class="sms-pill wide tone-{{ sms_pill.tone }}" href="{% url 'crm:sms_wallet' %}" title="کیف پول پیامک">{% icon "message" "sm" %}<span>اعتبار پیامک</span><b>{{ sms_pill.credit|fa }}</b></a>{% endif %}
         <button class="btn secondary sm" type="button" data-theme-toggle aria-label="حالت شب / روز" title="حالت شب / روز">{% icon "moon" "sm theme-moon" %}{% icon "sun" "sm theme-sun" %}</button>
-        <a class="btn secondary sm" href="{% url 'crm:sale_new' %}">{% icon "store" "sm" %}فروش قطعه</a>
-        <a class="btn secondary sm" href="{% url 'crm:visit_new' %}">{% icon "zap" "sm" %}سرویس سریع</a>
-        <a class="btn primary sm" href="{% url 'crm:job_new' %}">{% icon "plus" "sm" %}پذیرش موتور</a>
+        {% if acl.sales %}<a class="btn secondary sm" href="{% url 'crm:sale_new' %}">{% icon "store" "sm" %}فروش قطعه</a>{% endif %}
+        {% if acl.intake %}<a class="btn secondary sm" href="{% url 'crm:visit_new' %}">{% icon "zap" "sm" %}سرویس سریع</a>
+        <a class="btn primary sm" href="{% url 'crm:job_new' %}">{% icon "plus" "sm" %}پذیرش موتور</a>{% endif %}
       </div>
     </header>
 
-    <main class="container">
+    <main class="container" id="main" tabindex="-1">
       {% if demo_site %}
         <div class="demo-banner">
           {% icon "zap" %}
@@ -120,14 +128,14 @@
         </div>
       {% endif %}
       {% if messages %}
-        <ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" or m.tags == "warning" %}{% icon "alert" %}{% else %}{% icon "check-circle" %}{% endif %}<span>{{ m }}</span></li>{% endfor %}</ul>
+        <ul class="messages" role="status">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" or m.tags == "warning" %}{% icon "alert" %}{% else %}{% icon "check-circle" %}{% endif %}<span>{{ m }}</span></li>{% endfor %}</ul>
       {% endif %}
       {% block content %}{% endblock %}
     </main>
   </div>
 </div>
 
-<nav class="bottom-nav">
+<nav class="bottom-nav" aria-label="منوی پایین">
   <a href="{% url 'crm:dashboard' %}" class="{% if nav == 'home' %}active{% endif %}">{% icon "home" %}خانه</a>
   <a href="{% url 'crm:jobs_board' %}" data-tour="nav-jobs" class="{% if nav == 'jobs' %}active{% endif %}">{% icon "wrench" %}کارها</a>
   {% if acl.intake %}<a href="{% url 'crm:job_new' %}" class="primary"><span class="bubble">{% icon "plus" %}</span>پذیرش</a>
@@ -135,7 +143,7 @@
   {% if user.is_staff %}<a href="{% url 'crm:money' %}" data-tour="nav-money" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
   {% elif acl.customers %}<a href="{% url 'crm:customer_list' %}" data-tour="nav-customers" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>
   {% elif acl.technician %}<a href="{% url 'crm:my_share' %}" class="{% if nav == 'share' %}active{% endif %}">{% icon "wallet" %}سهم من</a>{% endif %}
-  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if acl.parts and badges.low or acl.reminders and badges.pending %}<span class="badge">{% if acl.parts and acl.reminders %}{{ badges.low|add:badges.pending|fa }}{% elif acl.parts %}{{ badges.low|fa }}{% else %}{{ badges.pending|fa }}{% endif %}</span>{% endif %}</a>
+  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav == 'share' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if acl.parts and badges.low or acl.reminders and badges.pending %}<span class="badge">{% if acl.parts and acl.reminders %}{{ badges.low|add:badges.pending|fa }}{% elif acl.parts %}{{ badges.low|fa }}{% else %}{{ badges.pending|fa }}{% endif %}</span>{% endif %}</a>
 </nav>
 {% block scripts %}{% endblock %}
 {% if tour %}{{ tour|json_script:"tour-steps" }}<script src="{% static 'crm/tour.js' %}" defer></script>{% endif %}
@@ -190,5 +198,12 @@ document.querySelectorAll('input[data-money]').forEach(function (el) {
   });
 </script>
 <script src="{% static 'crm/jdatepicker.js' %}" defer></script>
+<script src="{% static 'crm/ui.js' %}" defer></script>
+<script type="speculationrules">
+{"prefetch": [{"eagerness": "moderate", "where": {"and": [
+  {"selector_matches": ".bottom-nav a, .nav-item, .job-card, a.tile, .qa, .list a.row, .menu-grid a, .set-card"},
+  {"not": {"selector_matches": "[data-no-prefetch]"}},
+  {"not": {"href_matches": "/*\\?*tour=*"}}]}}]}
+</script>
 </body>
 </html>

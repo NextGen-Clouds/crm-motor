@@ -13,9 +13,9 @@
   </div>
 </div>
 <div class="card">
-  <table class="lines">
+  <table class="lines stack">
     <thead><tr><th>قطعه</th><th class="num">تعداد</th><th class="num">قیمت خرید</th><th class="num">جمع</th></tr></thead>
-    <tbody>{% for l in invoice.lines.all %}<tr><td><a href="{% url 'crm:part_detail' l.part.pk %}">{{ l.part.name }}</a></td><td class="num">{{ l.qty|qty }} {{ l.part.unit }}</td><td class="num">{{ l.unit_cost|money }}</td><td class="num">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for l in invoice.lines.all %}<tr><td class="full"><a class="strong" href="{% url 'crm:part_detail' l.part.pk %}">{{ l.part.name }}</a></td><td class="num" data-l="تعداد">{{ l.qty|qty }} {{ l.part.unit }}</td><td class="num" data-l="قیمت خرید">{{ l.unit_cost|money }}</td><td class="num" data-l="جمع">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
     <tfoot>
       <tr class="grand"><td colspan="3">جمع فاکتور (تومان)</td><td class="num">{{ invoice.total|money }}</td></tr>
       <tr><td colspan="3" class="muted">پرداخت‌شده همان روز</td><td class="num">{{ invoice.paid|money }}</td></tr>

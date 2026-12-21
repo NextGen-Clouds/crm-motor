@@ -10,8 +10,8 @@
 {% if not tech %}
 <div class="card"><div class="empty">{% icon "user" %}حساب شما هنوز به یک تعمیرکار وصل نشده. از مدیر تعمیرگاه بخواهید در «تنظیمات ← کاربران» شما را به نام خودتان وصل کند.</div></div>
 {% else %}
-<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:1rem">
-  <div class="tile c-blue"><span class="label">{{ month.label|fa }}</span><span class="value money">{{ account.period_earned|money }}</span><span class="label">{{ account.period_jobs|fa }} کار · {{ tech.commission_percent|qty }}٪ اجرت</span></div>
+<div class="tiles three">
+  <div class="tile solid"><span class="label">سهم من در {{ month.label|fa }}</span><span class="value">{{ account.period_earned|money }} <small style="color:#ffedd5">تومان</small></span><span class="hint">{{ account.period_jobs|fa }} کار · {{ tech.commission_percent|qty }}٪ اجرت</span></div>
   <div class="tile c-green"><span class="label">کل پرداختی به شما</span><span class="value money">{{ account.paid|money }}</span></div>
   <div class="tile {% if account.balance > 0 %}c-amber{% else %}c-slate{% endif %}"><span class="label">{% if account.balance >= 0 %}طلب شما از تعمیرگاه{% else %}پیش‌پرداخت اضافه{% endif %}</span><span class="value money">{{ account.balance|absval|money }}</span></div>
 </div>

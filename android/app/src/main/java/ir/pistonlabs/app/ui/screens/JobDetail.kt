@@ -381,10 +381,10 @@ private fun JobHeader(j: Job, account: Account) {
         if (j.customer.phone.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ContactButton("تماس", Icons.Rounded.Call, Brand.Green, Modifier.weight(1f)) { Intents.call(context, j.customer.phone) }
             ContactButton("پیامک", Icons.Rounded.Sms, Brand.Blue, Modifier.weight(1f)) {
-                Intents.sms(context, j.customer.phone, "سلام ${j.customer.name}\n${account.shopName}")
+                Intents.sms(context, j.customer.phone, "سلام ${j.customer.formal}\n${account.shopName}")
             }
             ContactButton("واتساپ", Icons.AutoMirrored.Rounded.Send, Color(0xFF16A34A), Modifier.weight(1f)) {
-                Intents.whatsapp(context, j.customer.phone, "سلام ${j.customer.name}، وضعیت تعمیر موتور شما:\n${j.publicLink}")
+                Intents.whatsapp(context, j.customer.phone, "سلام ${j.customer.formal}\n" + if (j.publicLink.isBlank()) account.shopName else "وضعیت تعمیر موتور شما:\n${j.publicLink}\n${account.shopName}")
             }
         }
     }
