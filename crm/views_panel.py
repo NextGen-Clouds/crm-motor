@@ -918,6 +918,10 @@ def app_release(request):
     """پنل ← اپ: انتشار نسخه تازه اپ اندروید؛ گوشی‌ها در منوی اپ «نسخه تازه» را می‌بینند."""
     current = sitecfg.app_release()
     errors, saved = {}, ""
+    if request.method == "POST" and request.POST.get("action") == "clear_crashes":
+        sitecfg.clear_crashes()
+        _log(request, "گزارش‌های خرابی اپ پاک شد")
+        return redirect("/panel/app/#crashes")
     if request.method == "POST" and request.POST.get("action") == "remove":
         sitecfg.unpublish_app()
         _log(request, "فایل اپ اندروید از سایت برداشته شد")
@@ -954,4 +958,6 @@ def app_release(request):
     return _render(request, "panel/app.html", {
         "nav": "app", "a": current, "errors": errors, "saved": request.GET.get("saved", saved),
         "size": path.stat().st_size if path else 0, "published": path is not None,
+        "crashes": [dict(g, last=datetime.datetime.fromtimestamp(g["last"], tz=datetime.timezone.utc))
+                    for g in sitecfg.crashes()[:30]],
     })

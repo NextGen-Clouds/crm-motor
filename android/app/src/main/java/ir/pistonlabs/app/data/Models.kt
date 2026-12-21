@@ -194,6 +194,9 @@ data class Job(
     @SerialName("public_link") val publicLink: String = "",
     @SerialName("web_url") val webUrl: String = "",
     val can: Can = Can(),
+    @SerialName("technician_id") val technicianId: Int? = null,
+    @SerialName("warranty_days") val warrantyDays: Int? = null,
+    @SerialName("is_warranty") val isWarranty: Boolean = false,
 )
 
 @Serializable
@@ -298,3 +301,28 @@ data class AppRelease(
     val notes: String = "",
     val url: String = "",
 )
+
+@Serializable
+data class Approval(
+    val id: Int,
+    val no: Int,
+    val customer: CustomerBrief,
+    val bike: BikeRef,
+    val total: Long = 0,
+    val at: DateFa? = null,
+)
+
+@Serializable
+data class Events(val now: String = "", val approvals: List<Approval> = emptyList())
+
+@Serializable
+data class DeviceRow(val id: Int, val user: String = "", val device: String = "", val created: DateFa? = null,
+                     @SerialName("last_used") val lastUsed: DateFa? = null, val current: Boolean = false)
+
+@Serializable
+data class Devices(val devices: List<DeviceRow> = emptyList())
+
+/** کارت کامل → خلاصه برای فهرست‌ها */
+fun Job.brief() = JobBrief(id = id, no = no, status = status, statusLabel = statusLabel, date = date, promised = promised,
+    late = late, urgent = urgent, customer = customer, bike = bike, technician = technician, complaint = complaint.take(140),
+    total = total)

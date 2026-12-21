@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -57,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +85,9 @@ import ir.pistonlabs.app.data.BrandCat
 import ir.pistonlabs.app.data.Catalog
 import ir.pistonlabs.app.data.JobResult
 import ir.pistonlabs.app.data.Lookup
+import ir.pistonlabs.app.data.QueuedIntake
+import ir.pistonlabs.app.data.Offline
+import ir.pistonlabs.app.work.Outbox
 import ir.pistonlabs.app.ui.components.Avatar
 import ir.pistonlabs.app.ui.components.CardBox
 import ir.pistonlabs.app.ui.components.ErrorState
@@ -114,7 +119,8 @@ private val PROMISES = listOf("امروز" to 0, "فردا" to 1, "پس‌فرد
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: () -> Unit, onDone: (Int, String?) -> Unit) {
+fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: () -> Unit, onDone: (Int, String?) -> Unit,
+                 onQueued: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -161,6 +167,8 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
     var notes by rememberSaveable { mutableStateOf("") }
 
     val photos = remember { mutableStateListOf<Uri>() }
+    val submissionId = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val showingCached by c.api.showingCached.collectAsState()
     var captureUri by remember { mutableStateOf<Uri?>(null) }
     var saving by remember { mutableStateOf(false) }
     var errors by remember { mutableStateOf<ApiException?>(null) }
@@ -202,6 +210,8 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
         errors = null
         saving = true
         val fields = buildJsonObject {
+            put("submission_id", submissionId)
+            put("date", Fa.en(Jalali.today().toString()))
             put("phone", Fa.en(phone))
             put("first_name", firstName.trim())
             put("last_name", lastName.trim())
@@ -252,8 +262,37 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                 saving = false
                 onDone(r.job.id, message)
             }.onFailure { e ->
-                saving = false
                 val err = e.asApi()
+                if (err.isOffline) {
+                    val problem = when {
+                        quick -> "ثبت سریع پول دارد و فقط با اینترنت ثبت می‌شود."
+                        deposit.isNotBlank() -> "بیعانه فقط با اینترنت ثبت می‌شود؛ بیعانه را خالی کنید تا پذیرش در صف بماند."
+                        !c.session.offlineAllowed() -> "بیش از ۴۸ ساعت است که اینترنت وصل نشده؛ برای ثبت، اینترنت لازم است."
+                        else -> null
+                    }
+                    if (problem == null) {
+                        val bytes = withContext(Dispatchers.IO) { photos.mapNotNull { Images.compress(context, it) } }
+                        val offlineFields = kotlinx.serialization.json.JsonObject(
+                            fields + ("offline_at" to JsonPrimitive(Offline.isoNow())))
+                        val title = listOf(listOf(firstName, lastName).joinToString(" ").trim().ifBlank { Fa.digits(phone) },
+                            lookup?.bikes?.firstOrNull { it.id == bikeId }?.title ?: listOf(brand, model).joinToString(" ").trim())
+                            .filter { it.isNotBlank() }.joinToString(" · ")
+                        runCatching {
+                            c.offline.enqueue(QueuedIntake(submissionId, System.currentTimeMillis(), offlineFields, title = title), bytes)
+                        }.onSuccess {
+                            Outbox.schedule(context)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            saving = false
+                            onQueued("اینترنت نیست؛ پذیرش «$title» در صف ماند و با وصل شدن اینترنت خودش ثبت می‌شود.")
+                            return@launch
+                        }
+                    }
+                    saving = false
+                    errors = err
+                    snack.showSnackbar(problem ?: err.message)
+                    return@launch
+                }
+                saving = false
                 errors = err
                 snack.showSnackbar(err.message)
             }
@@ -296,6 +335,15 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
             Modifier.padding(inner).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (showingCached) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp))
+                    .background(Brand.Amber.copy(alpha = 0.12f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CloudOff, null, tint = Brand.Amber)
+                    Spacer(Modifier.width(10.dp))
+                    Text("اینترنت نیست: پذیرش در صف می‌ماند و بعداً خودش ثبت می‌شود. بیعانه و ثبت سریع فقط با اینترنت.",
+                        style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ink2)
+                }
+            }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 SegmentedButton(!quick, { quick = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("برای تعمیر می‌ماند") }
                 SegmentedButton(quick, { quick = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("همین الان تمام شد") }

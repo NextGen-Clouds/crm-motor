@@ -7,6 +7,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import ir.pistonlabs.app.data.QueuedIntake
+import ir.pistonlabs.app.ui.screens.DevicesScreen
+import kotlinx.serialization.json.buildJsonObject
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import ir.pistonlabs.app.data.Account
@@ -101,6 +105,35 @@ class ScreensTest {
     @Test fun search() = shot("10-search", "هر چیزی") { SearchScreen(c, nav, onBack = {}) }
     @Test fun finder() = shot("11-finder", null) { FinderScreen(c, onShop = {}, onSignedIn = {}) }
     @Test fun login() = shot("12-login", null) { LoginScreen(c, "kavir-javadieh.pistonlabs.ir", "کویر موتور", onBack = {}, onSignedIn = {}) }
+
+    @Test fun devices() = shot("14-devices", "همین گوشی") { DevicesScreen(c, onBack = {}) }
+
+    @Test
+    fun dashboardWithQueue() {
+        runBlocking {
+            c.offline.enqueue(QueuedIntake("q-1", 1L, buildJsonObject { }, title = "علی رضایی · Honda CG 125"), listOf(byteArrayOf(1)))
+        }
+        shot("15-dashboard-queue", "در صف ارسال") { HomeScreen(c, account, nav) }
+        runBlocking { c.offline.clearAll() }
+    }
+
+    @Test
+    fun jobEditSheet() {
+        shot("16-job-edit", "جمع کل") { JobDetailScreen(c, account, 45, nav, onBack = {}) }
+        rule.onNodeWithText("ویرایش").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("ویرایش کارت کار", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/16-job-edit.png")
+    }
+
+    @Test
+    fun invoice() {
+        shot("17-invoice", "جمع کل") { JobDetailScreen(c, account, 45, nav, onBack = {}) }
+        rule.onNodeWithContentDescription("فاکتور").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("فاکتور تعمیر")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/17-invoice.png")
+    }
 
     @Test
     fun jobLineSheet() {

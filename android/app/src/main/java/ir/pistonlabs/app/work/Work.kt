@@ -31,8 +31,10 @@ import java.util.concurrent.TimeUnit
 /** کارهای پس‌زمینه: خلاصه صبح (اعلان) و تازه کردن ویجت */
 object Work {
     const val CHANNEL = "daily"
+    const val EVENTS = "events"
     private const val MORNING = "morning"
     private const val SYNC = "widget-sync"
+    private const val WATCH = "events-watch"
     private const val MORNING_HOUR = 9
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -50,6 +52,8 @@ object Work {
         }
         val sync = PeriodicWorkRequestBuilder<SyncWorker>(2, TimeUnit.HOURS).setConstraints(online).build()
         wm.enqueueUniquePeriodicWork(SYNC, ExistingPeriodicWorkPolicy.KEEP, sync)
+        val watch = PeriodicWorkRequestBuilder<EventsWorker>(15, TimeUnit.MINUTES).setConstraints(online).build()
+        wm.enqueueUniquePeriodicWork(WATCH, ExistingPeriodicWorkPolicy.KEEP, watch)
     }
 
     /** چند میلی‌ثانیه تا ساعت [hour] بعدی */
@@ -86,9 +90,50 @@ private suspend fun refresh(context: Context): Dashboard? {
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        refresh(applicationContext)
+        val d = refresh(applicationContext) ?: return Result.success()
+        val c = (applicationContext as PistonApp).container
+        Outbox.flush(applicationContext, c)
+        // کارهای داخل تعمیرگاه برای دیدن بدون اینترنت (فقط فهرست اول و کارت‌های باز)
+        runCatching {
+            val open = c.api.jobs("open").results
+            open.take(25).forEach { runCatching { c.api.job(it.id) } }
+        }
+        runCatching { c.catalog(refresh = true) }
+        if (d.stats.pending > 0) runCatching { c.api.due() }
         return Result.success()
     }
+}
+
+/** هر ۱۵ دقیقه: مشتری برآورد را با لینک تأیید کرد؟ (بدون سرویس‌های گوگل) */
+class EventsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val c = (applicationContext as PistonApp).container
+        if (c.session.current() == null || !c.session.prefs.first().events) return Result.success()
+        val since = c.session.eventsSince()
+        val ev = runCatching { c.api.events(since) }.getOrNull() ?: return Result.success()
+        // بار اول فقط نقطه شروع را نگه می‌داریم تا خبرهای قدیمی یک‌جا نیاید
+        if (since != null) ev.approvals.forEach { a -> notifyApproval(applicationContext, a) }
+        if (ev.now.isNotBlank()) c.session.setEventsSince(ev.now)
+        return Result.success()
+    }
+}
+
+private fun notifyApproval(context: Context, a: ir.pistonlabs.app.data.Approval) {
+    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+        != PackageManager.PERMISSION_GRANTED) return
+    val open = PendingIntent.getActivity(
+        context, a.id,
+        Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("piston://job/${a.id}")),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val text = "${a.customer.display} برآورد کار #${Fa.digits(a.no)} (${a.bike.title}) را تأیید کرد؛ کار را شروع کنید."
+    val n = NotificationCompat.Builder(context, Work.EVENTS)
+        .setSmallIcon(R.drawable.ic_stat_piston).setColor(0xFFEA580C.toInt())
+        .setContentTitle("✅ مشتری تأیید کرد")
+        .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(open).setAutoCancel(true).build()
+    runCatching { NotificationManagerCompat.from(context).notify(10_000 + a.id, n) }
 }
 
 class MorningWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

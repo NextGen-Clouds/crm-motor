@@ -53,6 +53,7 @@ import ir.pistonlabs.app.ui.AuthFlow
 import ir.pistonlabs.app.ui.MainFlow
 import ir.pistonlabs.app.ui.components.PrimaryButton
 import ir.pistonlabs.app.ui.theme.PistonTheme
+import ir.pistonlabs.app.util.Crash
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -70,6 +71,7 @@ class MainActivity : FragmentActivity() {
         link = intent?.dataString
         setupShortcuts()
 
+        lifecycleScope.launch { Crash.sendPending(this@MainActivity, c.api) }
         lifecycleScope.launch {
             c.api.signedOut.collect { message ->
                 Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
@@ -81,7 +83,7 @@ class MainActivity : FragmentActivity() {
             var loaded by remember { mutableStateOf(false) }
             val prefs by c.session.prefs.collectAsState(initial = null)
             LaunchedEffect(Unit) {
-                c.session.account.collect { account = it; loaded = true }
+                c.session.account.collect { account = it; loaded = true; Crash.host = it?.host.orEmpty() }
             }
             val p = prefs
             if (loaded && p != null) ready = true

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- فقط عکس‌هایی که دوربین برای پذیرش می‌گیرد -->
+<!-- عکس دوربین برای پذیرش، و عکس فاکتور برای فرستادن -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <!-- عکس فاکتور برای فرستادن در واتساپ -->
+    <cache-path name="share" path="share/" />
 </paths>

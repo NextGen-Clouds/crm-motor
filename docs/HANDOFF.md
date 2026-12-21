@@ -491,6 +491,23 @@ tech company. Zero starting capital, very small team.
       page `pistonlabs.ir/app/`. The app's menu shows «نسخه تازه» when `api/v1/app/` has a bigger version_code.
       The shop's web menu shows an «اپ اندروید» card once a file is published (hidden inside the app).
 
+39. **Android app 1.1.0 (Dec 2026).**
+    - Limited offline (agreed with the user for safety): GET pages are cached per account in app storage
+      (`OfflineStore`, cleared on logout/401) and shown when there is no internet, only within 48 h of the last
+      successful server contact and only if the subscription was valid then (`Session.offlineAllowed`).
+      Only a plain intake can be queued offline (no deposit, no quick service, no payment/status/delete);
+      `Outbox` sends it with the same `submission_id` + `offline_at` when the network returns (WorkManager).
+      Server: `offline_at` marks the activity «ثبت بدون اینترنت», rejects money (`offline_money`), and maps a
+      «new bike» to the customer's existing bike by plate or brand+model (`_match_offline_bike`).
+    - Job edit in the app (`POST jobs/<id>/edit/`, partial; logic shared with the web in `job_actions.edit_job`).
+      Discount/warranty only for the owner in the app.
+    - Jobs list: swipe a card → next status (ready/delivered ask first).
+    - Invoice image with QR of the public link: WhatsApp straight to the customer, share, or print (`PrintHelper`).
+    - `events/?since=` checked every 15 min → notification when a customer approves an estimate (no Google services).
+    - Phones: `devices/` in the app and «گوشی‌های واردشده به اپ» on web settings ← users; owner can sign a phone out.
+    - Crash reports: saved on the phone, sent next start to `pistonlabs.ir/api/v1/crash/` (rate-limited, no login),
+      shown grouped in panel ← اپ (stored in `app/crashes.jsonl`, last 300).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).

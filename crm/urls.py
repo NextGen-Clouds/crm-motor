@@ -90,6 +90,7 @@ urlpatterns = [
     path("settings/bikes/<int:pk>/", views_settings.settings_bike_brand, name="settings_bike_brand"),
     path("settings/users/", views_settings.settings_users, name="settings_users"),
     path("settings/users/<int:pk>/", views_settings.settings_user_action, name="settings_user_action"),
+    path("settings/devices/<int:pk>/revoke/", views_settings.settings_device_revoke, name="settings_device_revoke"),
     path("settings/password/", views_settings.settings_password, name="settings_password"),
     path("settings/backup/", views_settings.settings_backup, name="settings_backup"),
     path("settings/import/", views_settings.settings_import, name="settings_import"),

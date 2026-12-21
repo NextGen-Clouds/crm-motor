@@ -22,8 +22,8 @@ android {
         applicationId = "ir.pistonlabs.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         resourceConfigurations += listOf("fa")
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "SITE_URL", "\"https://pistonlabs.ir\"")
@@ -101,6 +101,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
+    implementation("androidx.print:print:1.0.0")
+    implementation("com.google.zxing:core:3.5.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

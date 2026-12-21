@@ -9,6 +9,7 @@ urlpatterns = [
     path("sitemap.xml", views_site.sitemap),
     path("api/v1/find-shop/", api_site.find_shop, name="site_api_find_shop"),
     path("api/v1/app/", api_views.app_info, name="site_api_app"),
+    path("api/v1/crash/", api_site.crash_report, name="site_api_crash"),
     path("guide/", views_site.guide_index, name="site_guides"),
     path("guide/<slug:slug>/", views_site.guide_detail, name="site_guide"),
     # ورود مرکزی: «آدرس تعمیرگاه» را می‌پرسد و به همان تعمیرگاه می‌برد

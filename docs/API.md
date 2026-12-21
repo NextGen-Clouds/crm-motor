@@ -12,6 +12,7 @@
 |---|---|---|
 | POST | `pistonlabs.ir/api/v1/find-shop/` | `{"q": آدرس یا موبایل}` → `{"shops": [{slug, host, name}]}` (۲۰ بار در ساعت) |
 | GET | `pistonlabs.ir/api/v1/app/` | آخرین نسخه اپ (`version_code`, `url`, `notes`) |
+| POST | `pistonlabs.ir/api/v1/crash/` | گزارش خرابی اپ `{version, android, device, shop, at, trace}` (بدون ورود، ۳۰ بار در ساعت) → پنل ← اپ |
 | POST | `auth/login/` | `{username, password, device}` → `{token, user, shop, subscription, sms}` |
 | POST | `auth/code/` | ورود با کد پیامکی: `{action: send|verify, phone, code}` |
 | POST | `auth/demo/` | فقط demo.pistonlabs.ir: توکن کاربر نمونه بدون رمز |
@@ -21,6 +22,7 @@
 | GET/POST | `jobs/` | فهرست (`bucket=open|progress|ready|delivered|all`, `q`, `page`) / پذیرش تازه (فیلدهای JobIntakeForm) |
 | POST | `quick/` | سرویس سریع (QuickVisitForm) |
 | GET | `jobs/<id>/` | کارت کار کامل با `can` (edit, pay, status[], money) |
+| POST | `jobs/<id>/edit/` | ویرایش کارت (فیلدهای JobEditForm؛ فیلد نفرستاده = بدون تغییر) |
 | POST | `jobs/<id>/status/` | `{status}`؛ لغو با قطعه/پرداخت: 409 و بعد `{status, parts: {line_id: used|return}, paid}` |
 | POST/DELETE | `jobs/<id>/lines/`, `jobs/<id>/lines/<lid>/` | ردیف اجرت/قطعه (JobLineForm) |
 | POST/DELETE | `jobs/<id>/payments/`, `…/<pid>/` | پرداخت (PaymentForm) |
@@ -29,3 +31,8 @@
 | POST | `jobs/<id>/sms/` | `{kind: ready|estimate}` از سرور؛ وگرنه متن برای ارسال از گوشی |
 | GET | `customers/`, `customers/<id>/`, `lookup/?phone=`, `parts/?q=`, `search/?q=` | |
 | GET/POST | `due/`, `due/<id>/sent/`, `due/send-all/` | یادآوری‌های سرویس |
+| GET | `events/?since=<ISO>` | خبرهای تازه برای اعلان: `approvals` (مشتری برآورد را با لینک تأیید کرد) و `now` برای دفعه بعد |
+| GET/DELETE | `devices/`, `devices/<id>/` | گوشی‌های واردشده (مدیر همه، شاگرد خودش) / خروج یک گوشی |
+
+**ثبت بدون اینترنت:** پذیرشی که اپ بدون اینترنت ساخته، با `offline_at` (ISO) و همان `submission_id` فرستاده می‌شود؛
+در «چه کسی چه کرد» با «ثبت بدون اینترنت» علامت می‌خورد. بیعانه و سرویس سریع بدون اینترنت قبول نمی‌شود (400 `offline_money`).

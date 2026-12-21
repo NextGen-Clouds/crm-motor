@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,18 @@ import ir.pistonlabs.app.Container
 import ir.pistonlabs.app.data.ApiException
 import ir.pistonlabs.app.data.CustomerRow
 import ir.pistonlabs.app.data.JobBrief
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import ir.pistonlabs.app.data.brief
+import ir.pistonlabs.app.ui.theme.statusColor
 import ir.pistonlabs.app.data.Page
 import ir.pistonlabs.app.ui.components.Avatar
 import ir.pistonlabs.app.ui.components.CardBox
@@ -122,6 +136,20 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
 
 private val BUCKETS = listOf("open" to "داخل تعمیرگاه", "progress" to "در حال کار", "ready" to "آماده تحویل", "delivered" to "تحویل‌شده")
 
+/** کشیدن کارت = مرحله بعد */
+private val NEXT = mapOf("received" to "progress", "approval" to "progress", "parts" to "progress",
+    "progress" to "ready", "ready" to "delivered")
+private val NEXT_LABEL = mapOf("progress" to "شروع تعمیر", "ready" to "آماده تحویل", "delivered" to "تحویل شد")
+
+/** آیا کار با وضعیت تازه هنوز در این بخش فهرست است؟ */
+private fun stays(bucket: String, status: String) = when (bucket) {
+    "open" -> status !in setOf("delivered", "cancelled")
+    "progress" -> status in setOf("received", "approval", "progress", "parts")
+    "ready" -> status == "ready"
+    "delivered" -> status == "delivered"
+    else -> true
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JobsScreen(c: Container, nav: Nav, bucket: String, onBucket: (String) -> Unit) {
@@ -129,6 +157,25 @@ fun JobsScreen(c: Container, nav: Nav, bucket: String, onBucket: (String) -> Uni
     val list = remember(bucket) { Paged<JobBrief> { q, p -> c.api.jobs(bucket, q, p) } }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val snack = remember { SnackbarHostState() }
+    var confirm by remember { mutableStateOf<Pair<JobBrief, String>?>(null) }
+    val haptic = LocalHapticFeedback.current
+
+    fun advance(job: JobBrief, next: String) {
+        scope.launch {
+            runCatching { c.api.setStatus(job.id, next) }
+                .onSuccess { r ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val i = list.items.indexOfFirst { it.id == job.id }
+                    if (i >= 0) {
+                        if (stays(bucket, r.job.status)) list.items[i] = r.job.brief() else list.items.removeAt(i)
+                    }
+                    val sms = r.sms?.let { if (it.ok) " · پیامک رفت" else " · پیامک نرفت" } ?: ""
+                    snack.showSnackbar("${job.customer.display}: ${r.job.statusLabel}$sms")
+                }
+                .onFailure { snack.showSnackbar(it.asApi().message) }
+        }
+    }
 
     LaunchedEffect(bucket, query) {
         if (query.isNotEmpty()) delay(350)
@@ -160,12 +207,60 @@ fun JobsScreen(c: Container, nav: Nav, bucket: String, onBucket: (String) -> Uni
                     if (query.isBlank()) "موتور تازه را با دکمه «پذیرش» ثبت کنید." else "جستجو را کوتاه‌تر کنید.")
                 else -> LazyColumn(state = listState, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-                    items(list.items, key = { it.id }) { job -> JobCard(job, onClick = { nav.job(job.id) }) }
+                    item {
+                        Text("برای رفتن به مرحله بعد، کارت را به کنار بکشید.", style = MaterialTheme.typography.labelSmall,
+                            color = LocalExtra.current.muted)
+                    }
+                    items(list.items, key = { it.id }) { job ->
+                        SwipeJob(job, Modifier.animateItem(), onOpen = { nav.job(job.id) }) { next ->
+                            if (next == "ready" || next == "delivered") confirm = job to next else advance(job, next)
+                        }
+                    }
                     if (list.page < list.pages) item { Footer() }
                 }
             }
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
         }
     }
+    confirm?.let { (job, next) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(if (next == "ready") "آماده تحویل شد؟" else "موتور تحویل مشتری شد؟") },
+            text = {
+                Text(if (next == "ready") "${job.customer.display} · ${job.bike.title}\nاگر پیامک خودکار روشن است، خبر «آماده تحویل» برای مشتری می‌رود."
+                else "${job.customer.display} · ${job.bike.title}\nبعد از تحویل، کارت برای شاگردها بسته می‌شود.")
+            },
+            confirmButton = { TextButton(onClick = { confirm = null; advance(job, next) }) { Text("بله") } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("نه") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeJob(job: JobBrief, modifier: Modifier, onOpen: () -> Unit, onAdvance: (String) -> Unit) {
+    val next = NEXT[job.status]
+    if (next == null) {
+        JobCard(job, onClick = onOpen, modifier = modifier); return
+    }
+    val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.33f })
+    val scope = rememberCoroutineScope()
+    SwipeToDismissBox(
+        state = state, modifier = modifier,
+        onDismiss = { onAdvance(next); scope.launch { state.snapTo(SwipeToDismissBoxValue.Settled) } },
+        backgroundContent = {
+            val color = statusColor(next)
+            Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 22.dp),
+                horizontalArrangement = if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = color)
+                Spacer(Modifier.width(8.dp))
+                Text(NEXT_LABEL[next] ?: "", color = color, style = MaterialTheme.typography.titleSmall)
+            }
+        },
+    ) { JobCard(job, onClick = onOpen) }
 }
 
 @Composable

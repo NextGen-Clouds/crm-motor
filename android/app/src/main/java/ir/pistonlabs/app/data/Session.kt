@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ data class Prefs(
     val theme: String = "auto",          // auto | light | dark
     val lock: Boolean = false,           // قفل اثر انگشت
     val notify: Boolean = true,          // اعلان صبح (یادآوری‌ها و آماده تحویل)
+    val events: Boolean = true,          // خبر فوری: مشتری برآورد را تأیید کرد
 )
 
 class Session(private val context: Context) {
@@ -41,6 +43,11 @@ class Session(private val context: Context) {
         val lastHost = stringPreferencesKey("last_host")
         val lastShop = stringPreferencesKey("last_shop")
         val dashboard = stringPreferencesKey("dashboard_cache")
+        val phone = stringPreferencesKey("shop_phone")
+        val lastOnline = longPreferencesKey("last_online")
+        val subOk = booleanPreferencesKey("sub_ok")
+        val events = booleanPreferencesKey("events")
+        val eventsSince = stringPreferencesKey("events_since")
     }
 
     val account: Flow<Account?> = context.store.data.map { p ->
@@ -51,7 +58,8 @@ class Session(private val context: Context) {
     }
 
     val prefs: Flow<Prefs> = context.store.data.map { p ->
-        Prefs(theme = p[K.theme] ?: "auto", lock = p[K.lock] ?: false, notify = p[K.notify] ?: true)
+        Prefs(theme = p[K.theme] ?: "auto", lock = p[K.lock] ?: false, notify = p[K.notify] ?: true,
+            events = p[K.events] ?: true)
     }
 
     /** آخرین تعمیرگاهی که انتخاب شد (برای ورود دوباره) */
@@ -71,6 +79,10 @@ class Session(private val context: Context) {
             p[K.owner] = me.user.owner
             p[K.lastHost] = host
             p[K.lastShop] = me.shop.name
+            p[K.phone] = me.shop.phone
+            p[K.lastOnline] = System.currentTimeMillis()
+            p[K.subOk] = me.subscription?.status != "expired"
+            p.remove(K.eventsSince)
         }
     }
 
@@ -79,12 +91,49 @@ class Session(private val context: Context) {
             p[K.shop] = me.shop.name
             p[K.user] = me.user.name.ifBlank { me.user.username }
             p[K.owner] = me.user.owner
+            p[K.phone] = me.shop.phone
+            p[K.subOk] = me.subscription?.status != "expired"
         }
+    }
+
+    suspend fun shopPhone(): String = context.store.data.first()[K.phone].orEmpty()
+
+    // ---------- کار بدون اینترنت (محدود) ----------
+
+    @Volatile private var onlineWritten = 0L
+
+    /** هر پاسخ موفق سرور؛ هر یک دقیقه یک بار نوشته می‌شود */
+    suspend fun markOnline() {
+        val now = System.currentTimeMillis()
+        if (now - onlineWritten < 60_000) return
+        onlineWritten = now
+        context.store.edit { it[K.lastOnline] = now }
+    }
+
+    suspend fun markExpired() = context.store.edit { it[K.subOk] = false }
+
+    /**
+     * بدون اینترنت فقط تا [OFFLINE_WINDOW] بعد از آخرین اتصال، و فقط اگر آن موقع اشتراک معتبر بوده.
+     * (سرور موقع ارسال دوباره همه چیز را بررسی می‌کند؛ این فقط جلوی کار طولانی بدون اینترنت را می‌گیرد.)
+     */
+    suspend fun offlineAllowed(now: Long = System.currentTimeMillis()): Boolean {
+        val p = context.store.data.first()
+        val last = p[K.lastOnline] ?: return false
+        return (p[K.subOk] ?: false) && now - last in 0..OFFLINE_WINDOW
+    }
+
+    suspend fun setEvents(value: Boolean) = context.store.edit { it[K.events] = value }
+    suspend fun eventsSince(): String? = context.store.data.first()[K.eventsSince]
+    suspend fun setEventsSince(value: String) = context.store.edit { it[K.eventsSince] = value }
+
+    companion object {
+        const val OFFLINE_WINDOW = 48L * 3600 * 1000
     }
 
     suspend fun signOut() {
         context.store.edit { p ->
             p.remove(K.token); p.remove(K.host); p.remove(K.user); p.remove(K.owner); p.remove(K.dashboard)
+            p.remove(K.phone); p.remove(K.lastOnline); p.remove(K.subOk); p.remove(K.eventsSince)
         }
     }
 

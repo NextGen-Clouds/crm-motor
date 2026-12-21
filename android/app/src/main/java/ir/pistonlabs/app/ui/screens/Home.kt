@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inventory2
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +97,7 @@ interface Nav {
     fun search()
     fun due()
     fun web(path: String, title: String)
+    fun devices() {}
     fun tab(index: Int)
     fun signOut()
 }
@@ -192,6 +195,7 @@ fun DashboardScreen(c: Container, account: Account, nav: Nav, onBucket: (String)
     PullToRefreshBox(isRefreshing = ready?.refreshing == true, onRefresh = { load(true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { DashboardHeader(account, ready?.data, nav) }
+            item { OutboxCard(c) }
             when (val s = state) {
                 is Load.Loading -> item { LoadingList(4) }
                 is Load.Failed -> item { ErrorState(s.error, onRetry = { state = Load.Loading; load() }) }
@@ -400,5 +404,59 @@ private fun QuickAction(label: String, icon: ImageVector, color: Color, modifier
         Spacer(Modifier.width(10.dp))
         Text(label, style = MaterialTheme.typography.titleSmall, color = if (solid) Color.White else MaterialTheme.colorScheme.onSurface,
             maxLines = 1)
+    }
+}
+
+
+/** پذیرش‌هایی که بدون اینترنت ثبت شده و منتظر ارسال‌اند */
+@Composable
+fun OutboxCard(c: Container) {
+    val queue by c.offline.queue.collectAsState()
+    if (queue.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf<ir.pistonlabs.app.data.QueuedIntake?>(null) }
+    CardBox(Modifier.padding(16.dp, 14.dp, 16.dp, 0.dp), color = Brand.Amber.copy(alpha = 0.1f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudUpload, null, tint = Brand.Amber)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${Fa.digits(queue.size)} پذیرش در صف ارسال", style = MaterialTheme.typography.titleSmall)
+                Text("بدون اینترنت ثبت شده؛ با وصل شدن اینترنت خودش فرستاده می‌شود.", style = MaterialTheme.typography.bodySmall,
+                    color = LocalExtra.current.muted)
+            }
+            androidx.compose.material3.TextButton(enabled = !sending, onClick = {
+                sending = true
+                scope.launch {
+                    val r = ir.pistonlabs.app.work.Outbox.flush(context, c)
+                    sending = false
+                    android.widget.Toast.makeText(context,
+                        if (r.offline) "هنوز اینترنت نیست." else "${Fa.digits(r.sent)} پذیرش ثبت شد.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(if (sending) "در حال ارسال…" else "الان بفرست") }
+        }
+        queue.forEach { q ->
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("• " + q.title.ifBlank { "پذیرش" }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                if (q.photos.isNotEmpty()) Pill("${Fa.digits(q.photos.size)} عکس", Brand.Slate)
+            }
+            if (q.error.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(q.error, style = MaterialTheme.typography.bodySmall, color = if (q.blocked) Brand.Rose else LocalExtra.current.muted,
+                    modifier = Modifier.weight(1f))
+                if (q.blocked) androidx.compose.material3.TextButton(onClick = { ask = q }) { Text("حذف", color = Brand.Rose) }
+            }
+        }
+    }
+    ask?.let { q ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text("این پذیرش حذف شود؟") },
+            text = { Text("سرور آن را قبول نکرد: ${q.error}\nبعد از حذف، دوباره پذیرش کنید.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                scope.launch { c.offline.remove(q) }; ask = null }) { Text("حذف", color = Brand.Rose) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = null }) { Text("نه") } },
+        )
     }
 }

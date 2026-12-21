@@ -1,0 +1,4 @@
+{"devices": [
+  {"id": 3, "user": "رضا", "device": "Samsung Galaxy A15", "created": {"iso": "2026-12-20", "fa": "1405/09/29"}, "last_used": {"iso": "2026-12-21", "fa": "1405/09/30"}, "current": true},
+  {"id": 2, "user": "امیر (سرپرست)", "device": "Xiaomi Redmi Note 13", "created": {"iso": "2026-12-18", "fa": "1405/09/27"}, "last_used": {"iso": "2026-12-21", "fa": "1405/09/30"}, "current": false}
+]}

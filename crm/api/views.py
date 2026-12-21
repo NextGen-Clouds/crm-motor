@@ -3,6 +3,7 @@
 قانون‌ها همان قانون‌های وب است (crm/job_actions.py): شاگرد پول و سود را نمی‌بیند، کارت بسته فقط با مدیر، و
 هر کار در «چه کسی چه کرد» ثبت می‌شود.
 """
+import datetime
 import secrets
 from urllib.parse import quote
 
@@ -19,12 +20,13 @@ from django.utils.crypto import constant_time_compare
 
 from .. import activity, job_actions, rewards, services, sitecfg, sms, tenancy
 from ..auth import ShopLoginForm, fail_key, remember_shop
-from ..forms import JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm
+from ..forms import JobEditForm, JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm
 from ..models import (
-    Appointment, Customer, JobLine, JobPhoto, Reminder, ServiceType, ShopSettings, Technician, Visit,
+    ApiToken, Appointment, Customer, JobLine, JobPhoto, Reminder, ServiceType, ShopSettings, Technician, Visit,
 )
 from ..permissions import is_owner, safe_next
 from ..photos import read_image
+from ..templatetags.crm_tags import jdate
 from ..utils import jalali_str, normalize_phone, to_en_digits
 from . import serialize as S
 from .base import ApiError, api, body, invalid, issue_token, ok
@@ -270,9 +272,55 @@ def quick(request):
     return _intake(request, QuickVisitForm, quick=True)
 
 
+def _offline_note(data, quick):
+    """پذیرشی که اپ بدون اینترنت ثبت کرده و حالا می‌فرستد. پول بدون اینترنت ثبت نمی‌شود."""
+    raw = str(data.pop("offline_at", "") or "")
+    if not raw:
+        return ""
+    if quick:
+        raise ApiError(400, "offline_money", "ثبت سریع (با دریافت پول) فقط با اینترنت انجام می‌شود.")
+    if str(data.get("deposit") or "").strip() not in ("", "0"):
+        raise ApiError(400, "offline_money", "بیعانه فقط با اینترنت ثبت می‌شود.")
+    try:
+        when = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if timezone.is_naive(when):
+            when = timezone.make_aware(when)
+    except ValueError:
+        return " (ثبت بدون اینترنت در اپ)"
+    return f" (ثبت بدون اینترنت در اپ، {jdate(timezone.localtime(when))} ساعت {timezone.localtime(when):%H:%M})"
+
+
+def _match_offline_bike(data):
+    """بدون اینترنت اپ موتورهای مشتری را نمی‌دید و «موتور جدید» فرستاده؛ اگر همان موتور قبلاً هست، همان را بگیر."""
+    from ..models import Motorcycle
+
+    if str(data.get("motorcycle") or "new") != "new":
+        return
+    phone = normalize_phone(str(data.get("phone", "")))
+    if not phone:
+        return
+    bikes = Motorcycle.objects.filter(customer__phone=phone)
+    plate = to_en_digits(str(data.get("plate") or "")).strip()
+    brand, model = str(data.get("bike_brand") or "").strip(), str(data.get("bike_model") or "").strip()
+    match = None
+    if plate:
+        match = bikes.filter(plate__iexact=plate).first()
+    if match is None and (brand or model):
+        same = [b for b in bikes if (b.brand or "").strip().lower() == brand.lower()
+                and (b.model or "").strip().lower() == model.lower()]
+        match = same[0] if len(same) == 1 else None
+    if match is None and not (plate or brand or model) and bikes.count() == 1:
+        match = bikes.first()
+    if match is not None:
+        data["motorcycle"] = str(match.pk)
+
+
 def _intake(request, form_class, quick):
     raw = body(request)
     data = dict(raw) if isinstance(raw, dict) else raw.dict()
+    offline_note = _offline_note(data, quick)
+    if offline_note:
+        _match_offline_bike(data)
     data.setdefault("date", jalali_str(timezone.localdate()))
     data.setdefault("sms_consent", True)
     form = form_class(data)
@@ -289,7 +337,7 @@ def _intake(request, form_class, quick):
             if job_actions.record_quick(request, visit):
                 notes.append("این مشتری با پیامک یادآوری برگشته است. ✔")
         else:
-            job_actions.record_intake(request, visit, form.deposit_payment)
+            job_actions.record_intake(request, visit, form.deposit_payment, offline_note=offline_note)
     sms_result = None if quick else job_actions.job_sms(request, visit, "intake")
     days = rewards.check_start(tenancy.current())
     if days:
@@ -334,6 +382,30 @@ def job_status(request, pk):
         job_actions.change_status(request, visit, status, consumed)
     sms_result = job_actions.job_sms(request, visit, "ready") if status == Visit.STATUS_READY else None
     return ok({"job": S.job_full(request, _job(pk)), "sms": sms_result})
+
+
+@api(methods=("POST",))
+def job_edit(request, pk):
+    """ویرایش کارت کار (همان فرم وب). فیلدهایی که فرستاده نشوند، همان مقدار قبلی می‌مانند."""
+    with transaction.atomic():
+        visit = get_object_or_404(Visit.objects.select_for_update(), pk=pk)
+        if job_actions.locked(request.user, visit):
+            raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
+        current = {
+            "complaint": visit.complaint, "notes": visit.notes, "customer_note": visit.customer_note,
+            "technician": visit.technician_id or "", "km": visit.km if visit.km is not None else "",
+            "discount": visit.discount or 0,
+            "warranty_days": visit.warranty_days if visit.warranty_days is not None else "",
+            "promised_date": jalali_str(visit.promised_date) if visit.promised_date else "",
+            "estimate": visit.estimate or "", "urgent": visit.urgent,
+        }
+        data = body(request)
+        current.update({k: ("" if v is None else v) for k, v in dict(data).items() if k in current})
+        form = JobEditForm(current, instance=visit)
+        if not form.is_valid():
+            raise invalid(form)
+        job_actions.edit_job(request, visit, form)
+    return ok({"job": S.job_full(request, _job(pk))})
 
 
 @api(methods=("POST",))
@@ -548,6 +620,49 @@ def due_send_all(request):
         raise ApiError(400, "sms_off", "پنل پیامک تنظیم نیست؛ از گوشی خودتان بفرستید.")
     sent, failed = services.send_pending_via_panel()
     return ok({"sent": sent, "failed": failed})
+
+
+# ---------- خبرهای تازه (برای اعلان گوشی، هر ۱۵ دقیقه) ----------
+
+@api()
+def events(request):
+    """از ?since= (ISO) به بعد: مشتری‌هایی که برآورد را با لینک تأیید کردند. حداکثر ۷ روز عقب."""
+    now = timezone.now()
+    try:
+        since = datetime.datetime.fromisoformat(request.GET.get("since", "").replace("Z", "+00:00"))
+        if timezone.is_naive(since):
+            since = timezone.make_aware(since)
+    except ValueError:
+        since = now - datetime.timedelta(hours=1)
+    since = max(since, now - datetime.timedelta(days=7))
+    approved = (Visit.objects.filter(approved_at__gt=since).select_related("motorcycle__customer", "technician")
+                .order_by("approved_at")[:20])
+    return ok({"now": now.isoformat(), "approvals": [{**S.job_brief(v), "at": S.d(v.approved_at)} for v in approved]})
+
+
+# ---------- دستگاه‌های واردشده ----------
+
+def _devices_for(user):
+    qs = ApiToken.objects.select_related("user").order_by("-last_used_at", "-created_at")
+    return qs if is_owner(user) else qs.filter(user=user)
+
+
+@api()
+def devices(request):
+    """مدیر همه گوشی‌های واردشده را می‌بیند؛ شاگرد فقط گوشی‌های خودش."""
+    return ok({"devices": [{
+        "id": t.pk, "user": t.user.get_full_name() or t.user.username, "device": t.device or "اپ اندروید",
+        "created": S.d(t.created_at), "last_used": S.d(t.last_used_at), "current": t.pk == request.api_token.pk,
+    } for t in _devices_for(request.user)]})
+
+
+@api(methods=("DELETE",))
+def device(request, pk):
+    token = get_object_or_404(_devices_for(request.user), pk=pk)
+    name = f"{token.device or 'اپ اندروید'} ({token.user.get_full_name() or token.user.username})"
+    token.delete()
+    activity.record(request, activity.LOGIN, f"خروج گوشی از اپ: {name}", sensitive=True)
+    return ok()
 
 
 # ---------- نسخه اپ ----------

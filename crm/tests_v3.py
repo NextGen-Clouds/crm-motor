@@ -4311,3 +4311,117 @@ class AndroidReleaseTests(PlatformBase):
         self.assertContains(shop.get("/more/", HTTP_HOST="newshop.pistonlabs.ir"), "/app/")
         inside = shop.get("/more/", HTTP_HOST="newshop.pistonlabs.ir", HTTP_USER_AGENT="Mozilla/5.0 PistonApp")
         self.assertNotContains(inside, "اپ اندروید پیستون")
+
+
+class AndroidApiV11Tests(AndroidApiTests):
+    """نسخه ۱.۱ اپ: ویرایش کارت، صف بدون اینترنت، خبر تأیید مشتری، گوشی‌ها، گزارش خرابی."""
+
+    def intake(self, token, **extra):
+        data = {"phone": "09125550000", "first_name": "علی", "bike_brand": "Honda", "bike_model": "CG 125",
+                "complaint": "صدای زنجیر"}
+        data.update(extra)
+        return self.req("POST", "/api/v1/jobs/", data, token=token)
+
+    def worker_token(self):
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("shagerd", password="Shagerd-Pass-1405")
+        return self.login("shagerd", "Shagerd-Pass-1405")
+
+    def logs(self, needle):
+        from .models import ActivityLog
+
+        with self.tenancy.using("newshop"):
+            return list(ActivityLog.objects.filter(text__contains=needle).values_list("text", flat=True))
+
+    def test_edit_job_keeps_other_fields_and_logs(self):
+        token = self.login()
+        job = self.intake(token, estimate="500000", urgent=True).json()["job"]
+        r = self.req("POST", f"/api/v1/jobs/{job['id']}/edit/", {"notes": "زنجیر عوض شود", "discount": "۵۰٬۰۰۰"},
+                     token=token)
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        j = r.json()["job"]
+        self.assertEqual((j["notes"], j["discount"], j["estimate"], j["urgent"], j["complaint"]),
+                         ("زنجیر عوض شود", 50000, 500000, True, "صدای زنجیر"))
+        self.assertTrue(self.logs("تخفیف کار"))
+        bad = self.req("POST", f"/api/v1/jobs/{job['id']}/edit/", {"promised_date": "1405/13/40"}, token=token)
+        self.assertEqual(bad.status_code, 400)
+        # کارت تحویل‌شده برای شاگرد قفل است (مثل وب)
+        self.req("POST", f"/api/v1/jobs/{job['id']}/status/", {"status": "delivered"}, token=token)
+        w = self.worker_token()
+        locked = self.req("POST", f"/api/v1/jobs/{job['id']}/edit/", {"notes": "x"}, token=w)
+        self.assertEqual((locked.status_code, locked.json()["error"]), (403, "locked"))
+
+    def test_offline_intake_is_marked_and_never_takes_money(self):
+        token = self.login()
+        r = self.intake(token, offline_at="2026-12-20T10:15:00+03:30", submission_id="0b1c6a6e-2f0c-4c39-9a70-1e1f00000001")
+        self.assertEqual(r.status_code, 201, r.content[:300])
+        self.assertTrue(any("بدون اینترنت" in t for t in self.logs("پذیرش موتور")))
+        # همان پذیرش دوباره (اینترنت وسط کار قطع شده بود) کار تکراری نمی‌سازد
+        again = self.intake(token, offline_at="2026-12-20T10:15:00+03:30", submission_id="0b1c6a6e-2f0c-4c39-9a70-1e1f00000001")
+        self.assertEqual((again.status_code, again.json()["created"]), (200, False))
+        # همان مشتری و همان موتور، بدون اینترنت دوباره آمد: موتور تکراری ساخته نمی‌شود
+        second = self.intake(token, offline_at="2026-12-21T09:00:00+03:30").json()["job"]
+        first = again.json()["job"]
+        self.assertEqual(second["bike"]["id"], first["bike"]["id"])
+        money = self.intake(token, offline_at="2026-12-20T10:20:00+03:30", deposit="100000")
+        self.assertEqual((money.status_code, money.json()["error"]), (400, "offline_money"))
+        quick = self.req("POST", "/api/v1/quick/", {"phone": "09125550000", "services": [], "offline_at": "x"}, token=token)
+        self.assertEqual((quick.status_code, quick.json()["error"]), (400, "offline_money"))
+
+    def test_events_report_customer_approvals(self):
+        token = self.login()
+        job = self.intake(token).json()["job"]
+        start = self.req("GET", "/api/v1/events/", token=token).json()
+        self.assertEqual(start["approvals"], [])
+        with self.tenancy.using("newshop"):
+            from .models import Visit
+
+            Visit.objects.filter(pk=job["id"]).update(approved_at=timezone.now(), approved_total=0)
+        ev = self.req("GET", "/api/v1/events/", {"since": start["now"]}, token=token).json()
+        self.assertEqual([a["id"] for a in ev["approvals"]], [job["id"]])
+        later = self.req("GET", "/api/v1/events/", {"since": ev["now"]}, token=token).json()
+        self.assertEqual(later["approvals"], [])
+
+    def test_devices_owner_sees_all_and_can_sign_a_phone_out(self):
+        owner = self.login()
+        worker = self.worker_token()
+        mine = self.req("GET", "/api/v1/devices/", token=worker).json()["devices"]
+        self.assertEqual(len(mine), 1)
+        self.assertTrue(mine[0]["current"])
+        everyone = self.req("GET", "/api/v1/devices/", token=owner).json()["devices"]
+        self.assertEqual(len(everyone), 2)
+        other = next(d for d in everyone if not d["current"])
+        # شاگرد گوشی مدیر را نمی‌بیند و نمی‌تواند بیرون کند
+        owner_id = next(d for d in everyone if d["current"])["id"]
+        self.assertEqual(self.req("DELETE", f"/api/v1/devices/{owner_id}/", {}, token=worker).status_code, 404)
+        self.assertEqual(self.req("DELETE", f"/api/v1/devices/{other['id']}/", {}, token=owner).status_code, 200)
+        self.assertEqual(self.req("GET", "/api/v1/me/", token=worker).status_code, 401)
+        self.assertTrue(self.logs("خروج گوشی از اپ"))
+
+    def test_web_settings_lists_and_revokes_phones(self):
+        token = self.login()
+        web = self.shop_client()
+        page = web.get("/settings/users/", HTTP_HOST=self.HOST)
+        self.assertContains(page, "گوشی‌های واردشده به اپ")
+        self.assertContains(page, "Test")
+        with self.tenancy.using("newshop"):
+            from .models import ApiToken
+
+            pk = ApiToken.objects.get().pk
+        web.post(f"/settings/devices/{pk}/revoke/", HTTP_HOST=self.HOST)
+        self.assertEqual(self.req("GET", "/api/v1/me/", token=token).status_code, 401)
+
+    def test_crash_reports_reach_the_panel(self):
+        trace = "java.lang.IllegalStateException: boom\n\tat ir.pistonlabs.app.ui.Foo.bar(Foo.kt:12)"
+        for _ in range(2):
+            r = self.req("POST", "/api/v1/crash/", {"version": "1.1.0", "android": "14", "device": "Samsung A15",
+                                                    "trace": trace}, host="pistonlabs.ir")
+            self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.req("POST", "/api/v1/crash/", {"trace": ""}, host="pistonlabs.ir").status_code, 400)
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        page = panel.get("/panel/app/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "IllegalStateException: boom")
+        self.assertContains(page, "۲ بار")
+        panel.post("/panel/app/", {"action": "clear_crashes"}, HTTP_HOST="pistonlabs.ir")
+        self.assertContains(panel.get("/panel/app/", HTTP_HOST="pistonlabs.ir"), "خرابی گزارش نشده")

@@ -61,3 +61,32 @@ def find_shop(request):
     if not shops:
         return error(404, "not_found", "تعمیرگاهی با این آدرس یا شماره پیدا نشد.")
     return ok({"shops": shops})
+
+
+CRASHES_PER_HOUR = 30
+
+
+@csrf_exempt
+@never_cache
+def crash_report(request):
+    """گزارش خرابی اپ (بدون ورود). فقط نسخه، گوشی و ردّ خطا؛ در پنل ← اپ دیده می‌شود."""
+    if request.method != "POST":
+        return error(405, "method", "فقط POST.")
+    key = f"api-crash:{client_ip(request)}"
+    count = (cache.get(key) or 0) + 1
+    cache.set(key, count, 3600)
+    if count > CRASHES_PER_HOUR:
+        return error(429, "too_many", "گزارش زیاد شد.")
+    try:
+        data = body(request)
+    except ApiError as exc:
+        return error(exc.status, exc.code, exc.message)
+    trace = str(data.get("trace", "")).strip()
+    if not trace:
+        return error(400, "empty", "گزارش خالی است.")
+    sitecfg.add_crash({
+        "version": str(data.get("version", ""))[:20], "android": str(data.get("android", ""))[:10],
+        "device": str(data.get("device", ""))[:60], "shop": str(data.get("shop", ""))[:80],
+        "at": str(data.get("at", ""))[:40], "trace": trace[:6000],
+    })
+    return ok()

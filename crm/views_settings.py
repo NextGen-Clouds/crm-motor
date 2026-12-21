@@ -195,7 +195,26 @@ def settings_users(request):
                log=f"کاربر جدید «{user.username}» ({'مدیر' if user.is_staff else 'شاگرد'})")
         return redirect("crm:settings_users")
     users = User.objects.order_by("-is_active", "-is_staff", "username")
-    return render(request, "crm/settings/users.html", {"form": form, "users": users})
+    from .models import ApiToken
+
+    devices = ApiToken.objects.select_related("user").order_by("-last_used_at", "-created_at")
+    return render(request, "crm/settings/users.html", {"form": form, "users": users, "devices": devices})
+
+
+@owner_required
+@require_POST
+def settings_device_revoke(request, pk):
+    """گوشی گم‌شده یا فروخته‌شده: خروج آن گوشی از اپ پیستون."""
+    from .models import ApiToken
+
+    if _demo_locked(request):
+        return redirect("crm:settings_users")
+    token = get_object_or_404(ApiToken.objects.select_related("user"), pk=pk)
+    name = f"{token.device or 'اپ اندروید'} ({token.user.get_full_name() or token.user.username})"
+    token.delete()
+    activity.record(request, activity.LOGIN, f"خروج گوشی از اپ: {name}", sensitive=True)
+    messages.success(request, f"«{name}» از اپ بیرون شد. برای ورود دوباره رمز لازم است.")
+    return redirect("crm:settings_users")
 
 
 @owner_required

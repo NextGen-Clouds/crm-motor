@@ -4,6 +4,8 @@ import ir.pistonlabs.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -62,8 +64,14 @@ class Api(
     private val session: Session,
     private val client: OkHttpClient = defaultClient(),
     private val baseOverride: HttpUrl? = null,
+    private val offline: OfflineStore? = null,
 ) {
     private val _signedOut = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private val _cached = MutableStateFlow(false)
+
+    /** true یعنی اینترنت نیست و صفحه‌ها آخرین اطلاعات ذخیره‌شده را نشان می‌دهند */
+    val showingCached: StateFlow<Boolean> = _cached
 
     /** وقتی سرور توکن را قبول نکرد (رمز عوض شده، خروج از دستگاه دیگر)؛ برنامه به صفحه ورود برمی‌گردد. */
     val signedOut: SharedFlow<String> = _signedOut
@@ -86,6 +94,7 @@ class Api(
         query: Map<String, String?> = emptyMap(),
         body: RequestBody? = null,
         auth: Boolean = true,
+        cacheKey: String? = null,
     ): T = withContext(Dispatchers.IO) {
         val url = base.newBuilder().addPathSegments(path.trim('/') + "/").apply {
             query.forEach { (k, v) -> if (!v.isNullOrBlank()) addQueryParameter(k, v) }
@@ -105,6 +114,16 @@ class Api(
         val response = try {
             client.newCall(builder.build()).execute()
         } catch (e: IOException) {
+            // بدون اینترنت: آخرین پاسخ ذخیره‌شده، اگر هنوز در بازه مجاز است
+            if (cacheKey != null && offline != null && session.offlineAllowed()) {
+                val saved = offline.load(cacheKey)
+                if (saved != null) {
+                    runCatching { json.decodeFromString(serializer, saved) }.getOrNull()?.let {
+                        _cached.value = true
+                        return@withContext it
+                    }
+                }
+            }
             throw ApiException(0, "offline", "اینترنت وصل نیست یا سرور جواب نداد. دوباره امتحان کنید.")
         }
         response.use { r ->
@@ -120,20 +139,29 @@ class Api(
                 }
                 if (r.code == 401 && auth) {
                     session.signOut()
+                    offline?.clearAll()
                     _signedOut.tryEmit(message)
                 }
+                if (r.code == 402) session.markExpired()
                 throw ApiException(r.code, code, message, obj)
             }
-            try {
+            val value = try {
                 json.decodeFromString(serializer, text)
             } catch (e: Exception) {
                 throw ApiException(-1, "parse", "پاسخ سرور خوانده نشد؛ برنامه را به‌روز کنید.")
             }
+            if (auth) {
+                session.markOnline()
+                _cached.value = false
+                if (cacheKey != null) offline?.save(cacheKey, text)
+            }
+            value
         }
     }
 
-    private suspend inline fun <reified T> get(path: String, query: Map<String, String?> = emptyMap()): T =
-        call(serializer(), shopBase(), path, "GET", query)
+    private suspend inline fun <reified T> get(path: String, query: Map<String, String?> = emptyMap(),
+                                               cacheKey: String? = null): T =
+        call(serializer(), shopBase(), path, "GET", query, cacheKey = cacheKey)
 
     private suspend inline fun <reified T> post(path: String, body: JsonObject = JsonObject(emptyMap())): T =
         call(serializer(), shopBase(), path, "POST", body = body.toString().toRequestBody(JSON_TYPE))
@@ -171,6 +199,7 @@ class Api(
     suspend fun logout() {
         runCatching { post<JsonObject>("auth/logout") }
         session.signOut()
+        offline?.clearAll()
     }
 
     /** لینک یک‌بارمصرف برای باز کردن صفحه وب با همین حساب */
@@ -179,14 +208,17 @@ class Api(
     // ---------- داده ----------
 
     suspend fun me(): Me = get("me")
-    suspend fun dashboardRaw(): String = call(JsonElement.serializer(), shopBase(), "dashboard").toString()
+    suspend fun dashboardRaw(): String = call(JsonElement.serializer(), shopBase(), "dashboard", cacheKey = "dashboard").toString()
     suspend fun dashboard(): Dashboard = json.decodeFromString(Dashboard.serializer(), dashboardRaw())
-    suspend fun catalog(): Catalog = get("catalog")
+    suspend fun catalog(): Catalog = get("catalog", cacheKey = "catalog")
 
     suspend fun jobs(bucket: String, q: String = "", page: Int = 1): Page<JobBrief> =
-        get("jobs", mapOf("bucket" to bucket, "q" to q, "page" to page.toString()))
+        get("jobs", mapOf("bucket" to bucket, "q" to q, "page" to page.toString()),
+            cacheKey = if (q.isBlank() && page == 1) "jobs-$bucket" else null)
 
-    suspend fun job(id: Int): Job = get("jobs/$id")
+    suspend fun job(id: Int): Job = get("jobs/$id", cacheKey = "job-$id")
+
+    suspend fun editJob(id: Int, fields: JsonObject): JobResult = post("jobs/$id/edit", fields)
 
     suspend fun intake(fields: JsonObject): JobResult = post("jobs", fields.withSubmission())
     suspend fun quick(fields: JsonObject): JobResult = post("quick", fields.withSubmission())
@@ -223,15 +255,24 @@ class Api(
     }
 
     suspend fun customers(q: String = "", page: Int = 1): Page<CustomerRow> =
-        get("customers", mapOf("q" to q, "page" to page.toString()))
+        get("customers", mapOf("q" to q, "page" to page.toString()), cacheKey = if (q.isBlank() && page == 1) "customers" else null)
 
-    suspend fun customer(id: Int): CustomerDetail = get("customers/$id")
+    suspend fun customer(id: Int): CustomerDetail = get("customers/$id", cacheKey = "customer-$id")
     suspend fun lookup(phone: String): Lookup = get("lookup", mapOf("phone" to phone))
     suspend fun parts(q: String): List<Part> = get<Parts>("parts", mapOf("q" to q)).results
     suspend fun search(q: String): SearchResult = get("search", mapOf("q" to q))
-    suspend fun due(): Due = get("due")
+    suspend fun due(): Due = get("due", cacheKey = "due")
     suspend fun markSent(id: Int) { post<JsonObject>("due/$id/sent") }
     suspend fun sendAll(): SendAll = post("due/send-all")
+
+    suspend fun events(since: String?): Events = get("events", mapOf("since" to since))
+    suspend fun devices(): List<DeviceRow> = get<Devices>("devices").devices
+    suspend fun revokeDevice(id: Int) { delete<JsonObject>("devices/$id") }
+
+    /** گزارش خرابی به سایت اصلی (بدون ورود) */
+    suspend fun reportCrash(report: JsonObject) {
+        call(JsonObject.serializer(), siteBase(), "crash", "POST", body = report.toString().toRequestBody(JSON_TYPE), auth = false)
+    }
 
     companion object {
         val JSON_TYPE = "application/json; charset=utf-8".toMediaType()

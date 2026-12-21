@@ -34,4 +34,19 @@
   <button class="btn ghost danger sm" type="submit">{% icon "trash" %}برداشتن فایل از سایت</button>
 </form>
 {% endif %}
+<div class="card" id="crashes" style="margin-top:1.5rem">
+  <div class="card-head"><h3>{% icon "alert" %}گزارش خرابی اپ</h3>
+    {% if crashes %}<span class="pill c-rose">{{ crashes|length|fa }} نوع خطا</span>{% else %}<span class="pill c-green">خرابی گزارش نشده</span>{% endif %}</div>
+  <p class="muted small">اگر اپ روی گوشی کسی بسته شود، دفعه بعد که باز شد این‌جا گزارش می‌دهد (فقط نسخه، مدل گوشی و ردّ خطا؛ بدون اطلاعات مشتری‌ها). برای درست کردن، متن خطا را به برنامه‌نویس بدهید.</p>
+  {% for c in crashes %}
+  <details class="crash" style="border-top:1px solid var(--line);padding:.6rem 0">
+    <summary><b class="ltr" style="unicode-bidi:plaintext">{{ c.title }}</b>
+      <span class="muted small"> · {{ c.count|fa }} بار · {{ c.devices|fa }} گوشی · نسخه <span class="ltr">{{ c.versions }}</span> · آخرین: {{ c.last|jdate }} {{ c.last|time:"H:i"|fa }}</span></summary>
+    <pre class="ltr" style="white-space:pre-wrap;font-size:.75rem;max-height:18rem;overflow:auto;direction:ltr;text-align:left">{{ c.sample.device }} · Android {{ c.sample.android }} · {{ c.sample.shop }}
+{{ c.sample.trace }}</pre>
+  </details>
+  {% endfor %}
+  {% if crashes %}<form method="post" style="margin-top:.6rem" onsubmit="return confirm('همه گزارش‌ها پاک شود؟')">{% csrf_token %}
+    <input type="hidden" name="action" value="clear_crashes"><button class="btn ghost sm" type="submit">{% icon "trash" %}پاک کردن گزارش‌ها</button></form>{% endif %}
+</div>
 {% endblock %}

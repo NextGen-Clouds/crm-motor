@@ -34,6 +34,7 @@ object Fixtures {
                 path == "search" -> json("search")
                 path == "lookup" -> json("lookup")
                 path == "parts" -> json("parts")
+                path == "devices" -> json("devices")
                 path == "app" -> MockResponse().setBody("{\"version_code\":0}")
                 else -> MockResponse().setResponseCode(404).setBody("{\"error\":\"not_found\",\"message\":\"پیدا نشد.\"}")
             }

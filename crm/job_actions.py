@@ -44,11 +44,12 @@ def send_job_sms(request, visit, kind, shop=None):
     return {"label": sms.PATTERNS[kind][0], "ok": ok, "error": error}
 
 
-def record_intake(request, visit, deposit=None):
+def record_intake(request, visit, deposit=None, offline_note=""):
     customer = visit.customer
     url = _url(visit)
     activity.record(
-        request, activity.JOB, f"پذیرش موتور: کار #{visit.no} – {customer.full_name or customer.phone}",
+        request, activity.JOB,
+        f"پذیرش موتور: کار #{visit.no} – {customer.full_name or customer.phone}{offline_note}",
         url=url, visit=visit,
     )
     if deposit:
@@ -57,6 +58,32 @@ def record_intake(request, visit, deposit=None):
             f"بیعانه {deposit.get_method_display()} از {customer.full_name or customer.phone} برای کار #{visit.no}",
             amount=deposit.amount, url=url, visit=visit,
         )
+
+
+def edit_job(request, visit, form):
+    """form = JobEditForm معتبر روی همین کار. ذخیره + ثبت در «چه کسی چه کرد» (وب و اپ)."""
+    from .models import ShopSettings
+
+    # مقدار قبل از ویرایش: ModelForm موقع اعتبارسنجی مقدار تازه را روی visit گذاشته است
+    old_discount, old_warranty = form.initial.get("discount") or 0, form.initial.get("warranty_days")
+    form.save()
+    visit.recalc()
+    url = _url(visit)
+    if visit.discount != old_discount:
+        activity.record(
+            request, activity.MONEY,
+            f"تخفیف کار #{visit.no}: از {activity.toman(old_discount)} به {activity.toman(visit.discount)}",
+            amount=visit.discount, url=url, visit=visit, sensitive=visit.discount > old_discount,
+        )
+    if visit.warranty_days != old_warranty:
+        days = "پیش‌فرض مغازه" if visit.warranty_days is None else f"{visit.warranty_days} روز"
+        activity.record(
+            request, activity.JOB, f"گارانتی کار #{visit.no}: {days}", url=url, visit=visit,
+            sensitive=(visit.warranty_days or 0) > ShopSettings.load().warranty_days,
+        )
+    others = [form.fields[f].label for f in form.changed_data if f not in ("discount", "warranty_days")]
+    if others:
+        activity.record(request, activity.JOB, f"ویرایش کار #{visit.no}: {'، '.join(others)}", url=url, visit=visit)
 
 
 def record_quick(request, visit):

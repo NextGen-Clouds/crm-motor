@@ -183,6 +183,61 @@ def publish_app(upload, version_code, version_name, notes):
     return name
 
 
+CRASH_KEEP = 300
+
+
+def _crash_file():
+    return app_dir() / "crashes.jsonl"
+
+
+def add_crash(row):
+    """یک گزارش خرابی اپ؛ فقط ۳۰۰ گزارش آخر نگه داشته می‌شود."""
+    import hashlib
+    import time
+
+    trace = row.get("trace", "")
+    # امضای خطا: خط اول + اولین خط کد خود اپ، تا خرابی‌های یکسان کنار هم شمرده شوند
+    lines = [ln.strip() for ln in trace.splitlines() if ln.strip()]
+    ours = next((ln for ln in lines if "ir.pistonlabs" in ln), "")
+    row = {**row, "sig": hashlib.sha1(((lines[0] if lines else "") + ours).encode()).hexdigest()[:12],
+           "received": int(time.time())}
+    path = _crash_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if path.stat().st_size > 2 * 1024 * 1024:
+        keep = path.read_text(encoding="utf-8").splitlines()[-CRASH_KEEP:]
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".crash-")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(keep) + "\n")
+        os.replace(tmp, path)
+
+
+def crashes():
+    """گزارش‌ها، گروه‌شده بر اساس امضا: [{sig, count, last, versions, sample}] (تازه‌ترین اول)."""
+    try:
+        rows = [json.loads(ln) for ln in _crash_file().read_text(encoding="utf-8").splitlines()[-CRASH_KEEP:] if ln.strip()]
+    except (OSError, ValueError):
+        return []
+    groups = {}
+    for r in rows:
+        g = groups.setdefault(r.get("sig", ""), {"sig": r.get("sig", ""), "count": 0, "versions": set(), "devices": set()})
+        g["count"] += 1
+        g["versions"].add(r.get("version", ""))
+        g["devices"].add(r.get("device", ""))
+        g["last"], g["sample"] = r.get("received", 0), r
+    out = sorted(groups.values(), key=lambda g: g["last"], reverse=True)
+    for g in out:
+        g["versions"] = "، ".join(sorted(v for v in g["versions"] if v))
+        g["devices"] = len(g["devices"])
+        g["title"] = (g["sample"].get("trace", "").splitlines() or [""])[0][:160]
+    return out
+
+
+def clear_crashes():
+    _crash_file().unlink(missing_ok=True)
+
+
 def unpublish_app():
     for old in app_dir().glob("piston-*.apk"):
         old.unlink(missing_ok=True)

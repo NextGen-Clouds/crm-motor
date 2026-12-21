@@ -64,6 +64,7 @@ def job_full(request, v):
     data.update({
         "km": v.km, "notes": v.notes, "customer_note": v.customer_note, "estimate": v.estimate,
         "complaint": v.complaint, "discount": v.discount,
+        "technician_id": v.technician_id, "warranty_days": v.warranty_days, "is_warranty": bool(v.warranty_of_id),
         "labor_total": sum(int(l.amount) for l in lines if l.kind == JobLine.KIND_LABOR),
         "parts_total": sum(int(l.amount) for l in lines if l.kind == JobLine.KIND_PART),
         "grand_total": v.grand_total, "paid": paid, "balance": v.grand_total - paid,

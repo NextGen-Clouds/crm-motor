@@ -9,7 +9,9 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import ir.pistonlabs.app.data.Api
 import ir.pistonlabs.app.data.Catalog
+import ir.pistonlabs.app.data.OfflineStore
 import ir.pistonlabs.app.data.Session
+import ir.pistonlabs.app.util.Crash
 import ir.pistonlabs.app.work.Work
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -20,7 +22,8 @@ import okhttp3.OkHttpClient
 /** همه چیزهای مشترک برنامه (یک نمونه). [base] فقط برای تست (سرور ساختگی). */
 class Container(app: Application, base: HttpUrl? = null) {
     val session = Session(app)
-    val api = Api(session, baseOverride = base)
+    val offline = OfflineStore(app) { session.current() }
+    val api = Api(session, baseOverride = base, offline = offline)
 
     private val catalogLock = Mutex()
     private var catalogCache: Catalog? = null
@@ -50,12 +53,18 @@ class PistonApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        Crash.install(this)
         container = Container(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(Work.CHANNEL, "کارهای امروز", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "یادآوری سرویس مشتری‌ها و موتورهای آماده تحویل، هر روز صبح"
+                }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(Work.EVENTS, "خبرهای فوری", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "مشتری برآورد را تأیید کرد؛ پذیرش بدون اینترنت ثبت شد"
                 }
             )
         }

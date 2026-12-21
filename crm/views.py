@@ -505,30 +505,10 @@ def job_update(request, pk):
     visit = get_object_or_404(Visit, pk=pk)
     if _locked_job(request, visit):
         return redirect("crm:job_detail", pk=pk)
-    old_discount, old_warranty = visit.discount, visit.warranty_days
     form = JobEditForm(request.POST, instance=visit)
     if form.is_valid():
-        form.save()
-        visit.recalc()
+        job_actions.edit_job(request, visit, form)
         messages.success(request, "ذخیره شد.")
-        url = reverse("crm:job_detail", args=[pk])
-        if visit.discount != old_discount:
-            activity.record(
-                request, activity.MONEY,
-                f"تخفیف کار #{visit.no}: از {activity.toman(old_discount)} به {activity.toman(visit.discount)}",
-                amount=visit.discount, url=url, visit=visit, sensitive=visit.discount > old_discount,
-            )
-        if visit.warranty_days != old_warranty:
-            days = "پیش‌فرض مغازه" if visit.warranty_days is None else f"{visit.warranty_days} روز"
-            activity.record(
-                request, activity.JOB, f"گارانتی کار #{visit.no}: {days}", url=url, visit=visit,
-                sensitive=(visit.warranty_days or 0) > ShopSettings.load().warranty_days,
-            )
-        others = [form.fields[f].label for f in form.changed_data if f not in ("discount", "warranty_days")]
-        if others:
-            activity.record(
-                request, activity.JOB, f"ویرایش کار #{visit.no}: {'، '.join(others)}", url=url, visit=visit,
-            )
     else:
         messages.error(request, "اطلاعات کار ذخیره نشد: " + "؛ ".join(e for errs in form.errors.values() for e in errs))
     return redirect("crm:job_detail", pk=pk)

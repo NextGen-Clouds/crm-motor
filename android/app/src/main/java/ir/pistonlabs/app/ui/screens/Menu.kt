@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MoneyOff
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -197,6 +198,20 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
                 HorizontalDivider(color = LocalExtra.current.line)
                 SettingRow(Icons.Rounded.Notifications, "خلاصه صبح", "هر روز ساعت ۹: یادآوری‌ها و موتورهای آماده") {
                     Switch(prefs.notify, { v -> scope.launch { c.session.setNotify(v); Work.schedule(context, v) } })
+                }
+                HorizontalDivider(color = LocalExtra.current.line)
+                SettingRow(Icons.Rounded.NotificationsActive, "خبر فوری", "مشتری برآورد را با لینک تأیید کرد") {
+                    Switch(prefs.events, { v -> scope.launch { c.session.setEvents(v) } })
+                }
+                HorizontalDivider(color = LocalExtra.current.line)
+                Row(Modifier.fillMaxWidth().clickable { nav.devices() }.padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.PhoneAndroid, null, tint = LocalExtra.current.muted)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("گوشی‌های واردشده", style = MaterialTheme.typography.bodyLarge)
+                        Text(if (account.owner) "همه گوشی‌های کارکنان؛ گوشی گم‌شده را بیرون کنید" else "گوشی‌هایی که با حساب شما وارد شده‌اند",
+                            style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                    }
                 }
             }
         }

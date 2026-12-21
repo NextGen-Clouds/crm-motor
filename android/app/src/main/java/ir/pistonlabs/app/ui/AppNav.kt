@@ -1,6 +1,32 @@
 package ir.pistonlabs.app.ui
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import ir.pistonlabs.app.work.Outbox
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,6 +48,7 @@ import androidx.navigation.navArgument
 import ir.pistonlabs.app.Container
 import ir.pistonlabs.app.data.Account
 import ir.pistonlabs.app.ui.screens.CustomerScreen
+import ir.pistonlabs.app.ui.screens.DevicesScreen
 import ir.pistonlabs.app.ui.screens.DueScreen
 import ir.pistonlabs.app.ui.screens.FinderScreen
 import ir.pistonlabs.app.ui.screens.HomeScreen
@@ -71,6 +98,7 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
             override fun search() = nav.navigate("search")
             override fun due() = nav.navigate("due")
             override fun web(path: String, title: String) = nav.navigate("web?path=${enc(path)}&title=${enc(title)}")
+            override fun devices() = nav.navigate("devices")
             override fun tab(index: Int) = nav.navigate("home?tab=$index") { popUpTo(0) }
             override fun signOut() {
                 scope.launch {
@@ -83,6 +111,12 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
         }
     }
 
+    // صف بدون اینترنت: با باز شدن برنامه دوباره امتحان
+    LaunchedEffect(account.host) {
+        c.offline.refresh()
+        if (c.offline.queue.value.isNotEmpty()) Outbox.schedule(context)
+    }
+
     LaunchedEffect(link) {
         if (link != null) {
             openLink(nav, link)
@@ -90,6 +124,8 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
         }
     }
 
+    val cached by c.api.showingCached.collectAsState()
+    Box(Modifier.fillMaxSize()) {
     NavHost(nav, startDestination = "home?tab={tab}&bucket={bucket}", enterTransition = { slideIn() },
         exitTransition = { fadeOut(tween(150)) }, popEnterTransition = { fadeIn(tween(200)) }, popExitTransition = { slideOut() }) {
         composable("home?tab={tab}&bucket={bucket}", listOf(
@@ -112,6 +148,10 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
                 onDone = { id, message ->
                     flash = message
                     nav.navigate("job/$id") { popUpTo("intake?quick={quick}&phone={phone}") { inclusive = true } }
+                },
+                onQueued = { message ->
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    nav.popBackStack()
                 })
         }
         composable("customer/{id}", listOf(navArgument("id") { type = NavType.IntType })) { e ->
@@ -119,12 +159,23 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
         }
         composable("search") { SearchScreen(c, actions, onBack = { nav.popBackStack() }) }
         composable("due") { DueScreen(c, actions, onBack = { nav.popBackStack() }) }
+        composable("devices") { DevicesScreen(c, onBack = { nav.popBackStack() }) }
         composable("web?path={path}&title={title}", listOf(
             navArgument("path") { defaultValue = "/" }, navArgument("title") { defaultValue = "پیستون" },
         )) { e ->
             WebScreen(c, account.host, e.arguments?.getString("path") ?: "/", e.arguments?.getString("title").orEmpty(),
                 onBack = { nav.popBackStack() })
         }
+    }
+    AnimatedVisibility(cached, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
+        enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
+        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xE6111827)).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudOff, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("بدون اینترنت · آخرین اطلاعات ذخیره‌شده", color = Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+    }
     }
 }
 

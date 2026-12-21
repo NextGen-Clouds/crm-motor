@@ -36,6 +36,24 @@
       {% endfor %}
     </ul>
   </div>
+  <div class="card" id="devices">
+    <div class="card-head"><h2><span class="h-ico c-blue">{% icon "phone" %}</span>گوشی‌های واردشده به اپ</h2></div>
+    {% if devices %}
+    <ul class="list">
+      {% for t in devices %}
+      <li class="row" style="justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+        <div><b>{{ t.device|default:"اپ اندروید" }}</b> <span class="muted small">· {{ t.user.get_full_name|default:t.user.username }}</span>
+          <div class="muted small">ورود {{ t.created_at|jdate }}{% if t.last_used_at %} · آخرین استفاده {{ t.last_used_at|jdate }}{% endif %}</div></div>
+        <form method="post" action="{% url 'crm:settings_device_revoke' t.pk %}" onsubmit="return confirm('این گوشی از اپ بیرون شود؟')">{% csrf_token %}
+          <button class="btn secondary sm" type="submit">{% icon "logout" "sm" %}خروج این گوشی</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted small">گوشی گم شد یا دست کس دیگری افتاد؟ همین‌جا بیرونش کنید. عوض کردن رمز هم همه گوشی‌های آن کاربر را بیرون می‌کند.</p>
+    {% else %}
+    <p class="muted small">هنوز هیچ گوشی‌ای با اپ اندروید وارد نشده.</p>
+    {% endif %}
+  </div>
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>کاربر جدید</h2></div>
     <form method="post" class="form-grid" novalidate>{% csrf_token %}

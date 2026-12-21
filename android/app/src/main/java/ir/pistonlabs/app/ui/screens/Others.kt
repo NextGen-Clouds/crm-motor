@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.TipsAndUpdates
@@ -415,5 +416,73 @@ private fun ResultRow(title: String, subtitle: String, key: String, onClick: () 
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted, maxLines = 1)
             }
         }
+    }
+}
+
+// ---------- گوشی‌های واردشده ----------
+
+@Composable
+fun DevicesScreen(c: Container, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val snack = remember { SnackbarHostState() }
+    var state by remember { mutableStateOf<Load<List<ir.pistonlabs.app.data.DeviceRow>>>(Load.Loading) }
+    var ask by remember { mutableStateOf<ir.pistonlabs.app.data.DeviceRow?>(null) }
+
+    fun load() = scope.launch {
+        runCatching { c.api.devices() }.onSuccess { state = Load.Ready(it) }.onFailure { state = Load.Failed(it.asApi()) }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = { PistonTopBar("گوشی‌های واردشده", onBack = onBack, subtitle = "گوشی گم شد؟ همین‌جا بیرونش کنید") },
+    ) { inner ->
+        when (val s = state) {
+            is Load.Loading -> LoadingList(3, Modifier.padding(inner))
+            is Load.Failed -> ErrorState(s.error, { state = Load.Loading; load() }, Modifier.padding(inner))
+            is Load.Ready -> LazyColumn(Modifier.padding(inner), contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(s.data, key = { it.id }) { d ->
+                    CardBox(padding = PaddingValues(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.PhoneAndroid, null, tint = if (d.current) Brand.Green else LocalExtra.current.muted)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(d.device, style = MaterialTheme.typography.titleSmall)
+                                    if (d.current) { Spacer(Modifier.width(6.dp)); Pill("همین گوشی", Brand.Green) }
+                                }
+                                Text(listOfNotNull(d.user, d.lastUsed?.let { "آخرین استفاده ${Jalali.pretty(it.fa)}" })
+                                    .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                            }
+                            if (!d.current) TextButton(onClick = { ask = d }) { Text("خروج", color = Brand.Rose) }
+                        }
+                    }
+                }
+                item {
+                    Text("با عوض کردن رمز هم همه گوشی‌های آن کاربر بیرون می‌شوند. این فهرست در نسخه وب هم هست: تنظیمات ← کاربران.",
+                        style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+                }
+            }
+        }
+    }
+    ask?.let { d ->
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text("«${d.device}» بیرون شود؟") },
+            text = { Text("${d.user} روی آن گوشی باید دوباره با رمز یا کد پیامکی وارد شود.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    ask = null
+                    scope.launch {
+                        runCatching { c.api.revokeDevice(d.id) }
+                            .onSuccess { snack.showSnackbar("«${d.device}» بیرون شد."); load() }
+                            .onFailure { snack.showSnackbar(it.asApi().message) }
+                    }
+                }) { Text("خروج", color = Brand.Rose) }
+            },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text("نه") } },
+        )
     }
 }

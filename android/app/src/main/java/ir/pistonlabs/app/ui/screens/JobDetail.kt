@@ -42,7 +42,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -216,9 +217,8 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
                 onBack = onBack,
             ) {
                 if (job != null) {
-                    IconButton(onClick = { Intents.share(context, "وضعیت تعمیر موتور شما:\n${job.publicLink}") }) {
-                        Icon(Icons.Rounded.Link, "لینک پیگیری مشتری")
-                    }
+                    if (job.can.edit) IconButton(onClick = { sheet = "edit" }) { Icon(Icons.Rounded.Edit, "ویرایش کارت") }
+                    IconButton(onClick = { sheet = "invoice" }) { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, "فاکتور") }
                     IconButton(onClick = { nav.web(job.webUrl, "کار #${Fa.digits(job.no)}") }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, "باز کردن در نسخه کامل")
                     }
@@ -258,9 +258,14 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
                             }
                         }
                     }
-                    if (j.complaint.isNotBlank() || j.notes.isNotBlank() || j.customerNote.isNotBlank()) {
+                    if (j.complaint.isNotBlank() || j.notes.isNotBlank() || j.customerNote.isNotBlank() || j.can.edit) {
                         item {
-                            CardBox {
+                            SectionTitle("جزئیات کار", action = if (j.can.edit) "ویرایش" else null, onAction = { sheet = "edit" })
+                            CardBox(onClick = if (j.can.edit) ({ sheet = "edit" }) else null) {
+                                if (j.complaint.isBlank() && j.notes.isBlank() && j.technician.isBlank() && j.promised == null) {
+                                    Text("مشکل، یادداشت، تعمیرکار و موعد تحویل را این‌جا بنویسید.",
+                                        style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
+                                }
                                 if (j.complaint.isNotBlank()) Labeled("مشکل از زبان مشتری", j.complaint)
                                 if (j.notes.isNotBlank()) Labeled("یادداشت تعمیرکار", j.notes)
                                 if (j.customerNote.isNotBlank()) Labeled("یادداشت برای مشتری", j.customerNote)
@@ -294,6 +299,11 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
 
     val current = job
     if (current != null) when (sheet) {
+        "edit" -> EditJobSheet(current, catalog, onDismiss = { sheet = null }) { fields ->
+            sheet = null
+            act("کارت کار ذخیره شد.") { c.api.editJob(id, fields) }
+        }
+        "invoice" -> InvoiceSheet(current, account, c, onDismiss = { sheet = null })
         "line" -> AddLineSheet(c, catalog, onDismiss = { sheet = null }) { fields ->
             sheet = null
             act("ردیف اضافه شد.") { c.api.addLine(id, fields) }
