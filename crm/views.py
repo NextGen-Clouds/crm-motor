@@ -154,7 +154,7 @@ def customer_lookup(request):
         {
             "found": True,
             "valid": True,
-            "first_name": customer.first_name,
+            "first_name": customer.first_name, "title": customer.title,
             "last_name": customer.last_name,
             "sms_consent": customer.sms_consent,
             "motorcycles": [

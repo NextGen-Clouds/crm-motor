@@ -12,6 +12,8 @@
   <div class="card">
     <div class="section-title">{% icon "user" "sm" %}مشتری</div>
     <div class="form-grid three">
+      <div class="field"><label>{{ form.title.label }}</label>
+        <div class="title-pick">{% for r in form.title %}{% if r.data.value %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endif %}{% endfor %}</div></div>
       {% include "crm/settings/_field.html" with field=form.first_name %}
       {% include "crm/settings/_field.html" with field=form.last_name %}
       {% include "crm/settings/_field.html" with field=form.phone %}

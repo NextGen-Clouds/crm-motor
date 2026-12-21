@@ -77,3 +77,43 @@ def parse_jalali(value):
         return jdatetime.date(*map(int, match.groups())).togregorian()
     except ValueError:
         return None
+
+
+_ONES = ["", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه"]
+_TEENS = ["ده", "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده"]
+_TENS = ["", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود"]
+_HUNDREDS = ["", "یکصد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد"]
+_SCALES = ["", "هزار", "میلیون", "میلیارد", "هزار میلیارد"]
+
+
+def _three(n):
+    parts = []
+    h, rest = divmod(n, 100)
+    if h:
+        parts.append(_HUNDREDS[h])
+    if 10 <= rest < 20:
+        parts.append(_TEENS[rest - 10])
+    else:
+        t, o = divmod(rest, 10)
+        if t:
+            parts.append(_TENS[t])
+        if o:
+            parts.append(_ONES[o])
+    return " و ".join(parts)
+
+
+def num_to_words(value):
+    """۱۷۵۰۰۰۰ → «یک میلیون و هفتصد و پنجاه هزار» (برای مبلغ به حروف در فاکتور رسمی)."""
+    n = int(value or 0)
+    if n == 0:
+        return "صفر"
+    words, scale = [], 0
+    negative = n < 0
+    n = abs(n)
+    while n and scale < len(_SCALES):
+        n, chunk = divmod(n, 1000)
+        if chunk:
+            words.insert(0, (_three(chunk) + (" " + _SCALES[scale] if _SCALES[scale] else "")).strip())
+        scale += 1
+    text = " و ".join(words)
+    return ("منفی " if negative else "") + text

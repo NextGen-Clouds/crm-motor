@@ -9,9 +9,6 @@ from . import sms
 from .models import Customer, Reminder, ShopSettings, Visit, VisitItem
 
 
-class _SafeDict(dict):
-    def __missing__(self, key):
-        return ""
 
 
 def join_fa(names):
@@ -23,17 +20,10 @@ def join_fa(names):
 
 
 def render_message(customer, motorcycle, service_names, code, shop=None):
+    """متن یادآوری سرویس؛ همان متن ثابت و تأییدشده الگو (برای ارسال از گوشی هم)."""
     shop = shop or ShopSettings.load()
-    return shop.reminder_template.format_map(
-        _SafeDict(
-            name=customer.first_name or customer.full_name or "",
-            service=join_fa(service_names),
-            bike=motorcycle.title or "موتور شما",
-            code=code,
-            shop=shop.name,
-            phone=shop.phone,
-        )
-    ).strip()
+    return sms.render_pattern("reminder", [customer.formal_name, join_fa(service_names), motorcycle.title or "موتور شما",
+                                           str(code), sms_signature(shop)])
 
 
 def group_key(reminder):
@@ -248,15 +238,9 @@ def _money(value):
     return money(value or 0)
 
 
-def card_text(shop):
-    if not shop.card_number:
-        return ""
-    owner = f" به نام {shop.card_owner}" if shop.card_owner else ""
-    return f"کارت: {shop.card_number}{owner}"
-
-
 def _first_name(customer):
-    return customer.first_name or customer.full_name or "مشتری گرامی"
+    """نام در پیامک: رسمی و کامل، مثل «آقای علی جعفری» (نه فقط اسم کوچک)."""
+    return customer.formal_name
 
 
 def sms_signature(shop):
@@ -277,42 +261,25 @@ def job_sms_args(visit, kind, code, shop=None):
     return [name, bike, _money(max(visit.balance, 0)), code, sms_signature(shop)]
 
 
-def job_message(visit, kind, link, shop=None):
-    """kind: intake | estimate | ready"""
-    shop = shop or ShopSettings.load()
-    if kind == "intake":
-        # پیامک پذیرش قالب جدا در تنظیمات ندارد؛ همان متن الگو، با لینک کامل
-        from .utils import to_fa_digits
+def job_message(visit, kind, link=None, shop=None):
+    """متن پیامک کار (intake | estimate | ready) برای ارسال از گوشی؛ همان متن ثابت و تأییدشده الگو.
+    لینک کوتاه pistonlabs.ir/j/<کد>؛ اگر لینک کوتاه ممکن نبود، لینک کامل [link]."""
+    from . import shortlinks
 
-        return (f"سلام {_first_name(visit.customer)}\nموتور {visit.motorcycle.title or 'شما'} در {shop.name or 'تعمیرگاه'} "
-                f"با شماره کار {to_fa_digits(str(visit.no))} پذیرش شد.\nوضعیت تعمیر را در {link} ببینید.")
-    customer = visit.customer
-    template = shop.estimate_template if kind == "estimate" else shop.ready_template
-    return template.format_map(
-        _SafeDict(
-            name=customer.first_name or customer.full_name or "",
-            bike=visit.motorcycle.title or "موتور",
-            total=_money(visit.grand_total),
-            balance=_money(max(visit.balance, 0)),
-            link=link,
-            shop=shop.name,
-            phone=shop.phone,
-            card=card_text(shop),
-        )
-    ).strip()
+    shop = shop or ShopSettings.load()
+    code = shortlinks.code_for(visit.token.hex)
+    if code:
+        return sms.render_pattern(kind, job_sms_args(visit, kind, code, shop))
+    marker = "\x00"
+    text = sms.render_pattern(kind, job_sms_args(visit, kind, marker, shop))
+    domain = shortlinks.site_domain() or "pistonlabs.ir"
+    return text.replace(f"{domain}/j/{marker}", link or "").replace(marker, "")
 
 
 def debt_message(customer, balance, shop=None):
     shop = shop or ShopSettings.load()
-    return shop.debt_template.format_map(
-        _SafeDict(
-            name=customer.first_name or customer.full_name or "",
-            balance=_money(balance),
-            card=card_text(shop),
-            shop=shop.name,
-            phone=shop.phone,
-        )
-    ).strip()
+    return sms.render_pattern("debt", [customer.formal_name, shop.name or "تعمیرگاه", _money(balance),
+                                       sms_signature(shop)])
 
 
 def debtors():
@@ -521,31 +488,18 @@ def recommendations_due(today=None, extra_days=7):
 
 def recommendation_message(reco, shop=None):
     shop = shop or ShopSettings.load()
-    customer = reco.motorcycle.customer
-    return shop.recommendation_template.format_map(
-        _SafeDict(
-            name=customer.first_name or customer.full_name or "",
-            work=reco.description,
-            bike=reco.motorcycle.title or "موتور شما",
-            shop=shop.name,
-            phone=shop.phone,
-        )
-    ).strip()
+    return sms.render_pattern("recommendation", [reco.motorcycle.customer.formal_name, reco.description,
+                                                 reco.motorcycle.title or "موتور شما", sms_signature(shop)])
 
 
 def appointment_message(appt, shop=None):
     from .utils import jalali_str, to_fa_digits
 
     shop = shop or ShopSettings.load()
-    return shop.appointment_template.format_map(
-        _SafeDict(
-            name=(appt.name or "").split(" ")[0],
-            date=jalali_str(appt.date),
-            time=to_fa_digits(appt.time.strftime("%H:%M")) if appt.time else "",
-            shop=shop.name,
-            phone=shop.phone,
-        )
-    ).strip()
+    name = appt.customer.formal_name if appt.customer_id else (appt.name or "مشتری گرامی")
+    return sms.render_pattern("appointment", [
+        name, shop.name or "تعمیرگاه", jalali_str(appt.date),
+        to_fa_digits(appt.time.strftime("%H:%M")) if appt.time else "-", sms_signature(shop)])
 
 
 def status_counts():

@@ -16,6 +16,7 @@ urlpatterns = [
     path("jobs/new/", views.job_new, name="job_new"),
     path("jobs/<int:pk>/", views.job_detail, name="job_detail"),
     path("jobs/<int:pk>/receipt/", views_extra.job_receipt, name="job_receipt"),
+    path("jobs/<int:pk>/invoice/", views_extra.job_invoice, name="job_invoice"),
     path("jobs/<int:pk>/status/", views.job_status, name="job_status"),
     path("jobs/<int:pk>/update/", views.job_update, name="job_update"),
     path("jobs/<int:pk>/lines/add/", views.job_line_add, name="job_line_add"),

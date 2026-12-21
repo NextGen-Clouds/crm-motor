@@ -12,7 +12,8 @@
     </div>
     <div class="actions no-print">
       <a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>
-      <a class="btn secondary sm" href="{% url 'crm:job_receipt' job.pk %}" target="_blank">{% icon "printer" "sm" %}رسید پذیرش</a>
+      <a class="btn secondary sm" href="{% url 'crm:job_receipt' job.pk %}" target="_blank">{% icon "printer" "sm" %}رسید</a>
+      <a class="btn secondary sm" href="{% url 'crm:job_invoice' job.pk %}" target="_blank">{% icon "file" "sm" %}فاکتور رسمی</a>
     </div>
   </div>
   <form method="post" action="{% url 'crm:job_status' job.pk %}" class="status-track no-print">{% csrf_token %}

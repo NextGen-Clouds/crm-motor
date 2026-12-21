@@ -4536,3 +4536,74 @@ class SignupVerifyTests(PlatformBase):
         sitecfg.save_billing({**sitecfg.billing(), "verify_phone": False})
         self.assertRedirects(self.start(), "/register/done/", fetch_redirect_response=False)
         self.assertIsNone(self.shop_made().phone_verified_at)
+
+
+class FormalSmsAndInvoiceTests(Base):
+    """پیامک رسمی با «آقای/خانم + نام کامل»، متن پیامک ثابت، و فاکتور رسمی."""
+
+    def test_sms_uses_title_and_full_name(self):
+        from . import services
+
+        visit = self.job(status=Visit.STATUS_READY)
+        self.customer.title = Customer.TITLE_MR
+        self.customer.save()
+        text = services.job_message(visit, "ready", "https://x/j/abc/")
+        self.assertIn("سلام آقای علی رضایی", text)
+        self.assertNotIn("سلام علی\n", text)
+        self.customer.title = Customer.TITLE_MS
+        self.customer.first_name, self.customer.last_name = "مریم", "احمدی"
+        self.customer.save()
+        self.assertIn("سلام خانم مریم احمدی", services.debt_message(self.customer, 350000))
+        # بی‌نام: «مشتری گرامی»
+        self.assertEqual(Customer(phone="09120000001").formal_name, "مشتری گرامی")
+
+    def test_intake_saves_title(self):
+        data = {"phone": "09125550001", "title": "خانم", "first_name": "سارا", "last_name": "کریمی",
+                "motorcycle": "new", "bike_brand": "Honda", "bike_model": "Click 125", "date": self.jtoday,
+                "sms_consent": "on", "complaint": "سرویس"}
+        self.client.post(reverse("crm:job_new"), data)
+        self.assertEqual(Customer.objects.get(phone="09125550001").formal_name, "خانم سارا کریمی")
+        page = self.client.get(reverse("crm:job_new"))
+        self.assertContains(page, 'name="title"')
+        self.assertEqual(page.context["form"]["title"].value(), "آقا")  # پیش‌فرض «آقا»؛ با یک لمس «خانم»
+
+    def test_sms_texts_are_fixed(self):
+        page = self.client.get(reverse("crm:settings_sms"))
+        self.assertContains(page, "متن تأییدشده")
+        self.assertContains(page, "سلام آقای علی جعفری")
+        self.assertNotContains(page, "<textarea")
+        shop = ShopSettings.load()
+        self.client.post(reverse("crm:settings_sms"), {"lead_days": "5", "return_window_days": "30",
+                                                       "auto_status_sms": "on", "estimate_template": "hack {name}"})
+        shop.refresh_from_db()
+        self.assertEqual(shop.lead_days, 5)
+        self.assertNotEqual(shop.estimate_template, "hack {name}")
+
+    def test_receipt_offers_official_invoice(self):
+        visit = self.job()
+        receipt = self.client.get(reverse("crm:job_receipt", args=[visit.pk]))
+        self.assertContains(receipt, reverse("crm:job_invoice", args=[visit.pk]))
+        self.assertContains(receipt, "فاکتور رسمی")
+
+    def test_official_invoice_with_buyer_seller_and_vat(self):
+        visit = self.job()
+        url = reverse("crm:job_invoice", args=[visit.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "صورتحساب فروش کالا و خدمات")
+        self.assertContains(page, "دویست هزار تومان")
+        resp = self.client.post(url, {"buyer": "شرکت پیک سریع", "national_code": "۱۲۳۴۵۶۷۸۹۰", "economic_code": "411",
+                                      "address": "تهران", "postal_code": "1234567890", "vat": "on", "vat_percent": "10",
+                                      "s_legal_name": "تعمیرگاه جاوید", "s_economic_code": "999", "s_national_id": "",
+                                      "s_registration_no": "", "s_postal_code": "", "s_address": "خیابان اصلی"})
+        self.assertRedirects(resp, url)
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.national_code, "1234567890")
+        page = self.client.get(url)
+        self.assertContains(page, "شرکت پیک سریع")
+        self.assertContains(page, "(۱۰٪)")
+        self.assertContains(page, "۲۲۰٬۰۰۰")  # ۲۰۰ هزار + ۱۰٪
+        self.assertContains(page, "دویست و بیست هزار تومان")
+        self.assertEqual(ShopSettings.load().economic_code, "999")
+        # مالیات حساب خود کار را عوض نمی‌کند
+        visit.refresh_from_db()
+        self.assertEqual(visit.grand_total, 200000)

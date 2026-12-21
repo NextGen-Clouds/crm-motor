@@ -109,6 +109,8 @@ class CustomerBikeForm(forms.Form):
         label="موبایل مشتری", max_length=20,
         widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off", "placeholder": "۰۹۱۲..."}),
     )
+    title = forms.ChoiceField(label="عنوان", choices=Customer.TITLE_CHOICES, required=False, initial=Customer.TITLE_MR,
+                              widget=forms.RadioSelect)
     first_name = forms.CharField(label="نام", max_length=50, required=False)
     last_name = forms.CharField(label="نام خانوادگی", max_length=50, required=False)
     motorcycle = forms.CharField(required=False, widget=forms.HiddenInput)
@@ -171,6 +173,8 @@ class CustomerBikeForm(forms.Form):
         for field in ("first_name", "last_name"):
             if d.get(field):
                 setattr(customer, field, d[field].strip())
+        if d.get("title") in dict(Customer.TITLE_CHOICES):
+            customer.title = d["title"]
         customer.sms_consent = d.get("sms_consent", False)
         customer.save()
 
@@ -917,3 +921,32 @@ class AppointmentForm(forms.Form):
             date=d["date"], time=d.get("time"), customer=customer, name=name, phone=d["phone"],
             bike=d.get("bike", ""), service=d.get("service", ""),
         )
+
+
+class OfficialInvoiceForm(forms.Form):
+    """فاکتور رسمی: مشخصات خریدار (روی مشتری می‌ماند) و فروشنده (روی تنظیمات تعمیرگاه، فقط مدیر)."""
+
+    buyer = forms.CharField(label="نام خریدار", max_length=120, required=False,
+                            help_text="خالی = نام مشتری. برای شرکت، نام شرکت را بنویسید.")
+    national_code = forms.CharField(label="کد ملی / شناسه ملی خریدار", max_length=20, required=False)
+    economic_code = forms.CharField(label="کد اقتصادی خریدار", max_length=20, required=False)
+    address = forms.CharField(label="نشانی خریدار", max_length=250, required=False)
+    postal_code = forms.CharField(label="کد پستی خریدار", max_length=10, required=False)
+    vat = forms.BooleanField(label="مالیات بر ارزش افزوده اضافه شود", required=False)
+    vat_percent = FlexibleDecimalField(label="درصد مالیات", required=False)
+    s_legal_name = forms.CharField(label="نام فروشنده", max_length=120, required=False)
+    s_economic_code = forms.CharField(label="کد اقتصادی فروشنده", max_length=20, required=False)
+    s_national_id = forms.CharField(label="شناسه ملی / کد ملی فروشنده", max_length=20, required=False)
+    s_registration_no = forms.CharField(label="شماره ثبت", max_length=20, required=False)
+    s_postal_code = forms.CharField(label="کد پستی فروشنده", max_length=10, required=False)
+    s_address = forms.CharField(label="نشانی فروشنده", max_length=200, required=False)
+
+    def clean(self):
+        d = super().clean()
+        for key in ("national_code", "economic_code", "postal_code", "s_economic_code", "s_national_id",
+                    "s_registration_no", "s_postal_code"):
+            d[key] = to_en_digits(d.get(key) or "").strip()
+        pct = d.get("vat_percent")
+        if d.get("vat") and (pct is None or not 0 < pct <= 30):
+            self.add_error("vat_percent", "درصد مالیات را درست بنویسید (مثلاً ۱۰).")
+        return d

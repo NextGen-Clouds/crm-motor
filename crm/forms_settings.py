@@ -88,29 +88,11 @@ class ShopInfoForm(forms.ModelForm):
         return max(1, start)
 
 
-SMS_FIELDS = [
-    ("reminder_template", "یادآوری سرویس دوره‌ای", ["name", "service", "bike", "code", "shop", "phone"]),
-    ("estimate_template", "برآورد هزینه و لینک تأیید", ["name", "bike", "total", "link", "shop", "phone"]),
-    ("ready_template", "آماده تحویل", ["name", "bike", "total", "balance", "link", "shop", "phone"]),
-    ("debt_template", "یادآوری بدهی", ["name", "balance", "card", "shop", "phone"]),
-    ("appointment_template", "یادآوری نوبت", ["name", "date", "time", "shop", "phone"]),
-    ("recommendation_template", "پیگیری کار پیشنهادی", ["name", "work", "bike", "shop", "phone"]),
-]
-
-PLACEHOLDER_LABELS = {
-    "name": "نام مشتری", "service": "نوع سرویس", "bike": "موتور", "code": "کد پیگیری", "shop": "نام مغازه",
-    "phone": "تلفن مغازه", "total": "مبلغ کل", "balance": "مانده", "link": "لینک مشتری", "card": "شماره کارت",
-    "date": "تاریخ", "time": "ساعت", "work": "کار پیشنهادی",
-}
-
-
 class SmsSettingsForm(forms.ModelForm):
     class Meta:
         model = ShopSettings
-        fields = [f for f, _, _ in SMS_FIELDS] + [
-            "auto_status_sms", "auto_intake_sms", "lead_days", "experiment_enabled", "return_window_days",
-        ]
-        widgets = {f: forms.Textarea(attrs={"rows": 4, "class": "sms-text"}) for f, _, _ in SMS_FIELDS}
+        # متن پیامک‌ها ثابت و تأییدشده است (الگوی فراپیامک)؛ تعمیرگاه فقط روشن/خاموش و زمان‌ها را عوض می‌کند
+        fields = ["auto_status_sms", "auto_intake_sms", "lead_days", "experiment_enabled", "return_window_days"]
 
 
 class ServiceTypeForm(BlankRowMixin, forms.ModelForm):
@@ -225,8 +207,8 @@ class CustomerEditForm(forms.ModelForm):
 
     class Meta:
         model = Customer
-        fields = ["first_name", "last_name", "phone", "sms_consent", "notes"]
-        widgets = {"notes": forms.Textarea(attrs={"rows": 2})}
+        fields = ["title", "first_name", "last_name", "phone", "sms_consent", "notes"]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 2}), "title": forms.RadioSelect}
 
     def clean_phone(self):
         phone = normalize_phone(self.cleaned_data["phone"])

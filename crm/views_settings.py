@@ -21,7 +21,7 @@ from django.views.decorators.http import require_POST
 
 from . import activity, services, tenancy
 from .forms_settings import (
-    PLACEHOLDER_LABELS, ROLE_OWNER, SMS_FIELDS, BikeBrandFormSet, BikeModelFormSet, CustomerEditForm,
+    ROLE_OWNER, BikeBrandFormSet, BikeModelFormSet, CustomerEditForm,
     ExpenseCategoryFormSet, MotorcycleFormSet, PasswordResetByOwnerForm, ServiceFormSet, ShopInfoForm,
     SmsSettingsForm, TechnicianFormSet, UserCreateForm,
 )
@@ -98,26 +98,31 @@ def settings_shop(request):
 
 @owner_required
 def settings_sms(request):
+    from . import sms
+
     shop = ShopSettings.load()
     form = SmsSettingsForm(request.POST or None, instance=shop)
     if request.method == "POST" and form.is_valid():
         form.save()
-        _saved(request, "متن پیامک‌ها ذخیره شد.", log="متن پیامک‌ها ویرایش شد" if form.changed_data else None)
+        _saved(request, "تنظیمات پیامک ذخیره شد.", log="تنظیمات پیامک عوض شد" if form.changed_data else None)
         return redirect("crm:settings_sms")
-    sample = {
-        "name": "علی", "service": "تعویض روغن موتور", "bike": "هوندا کلیک ۱۶۰", "code": "۴۸۲", "shop": shop.name,
-        "phone": shop.phone or "۰۲۱-۱۲۳۴۵۶۷۸", "total": "۸۵۰٬۰۰۰", "balance": "۳۵۰٬۰۰۰",
-        "link": "https://…/j/…", "card": f"کارت: {shop.card_number}" if shop.card_number else "",
-        "date": "۱۴۰۵/۰۹/۲۵", "time": "۱۰:۳۰", "work": "تعویض لنت عقب",
+    sign = " ".join(x for x in (shop.name, shop.phone) if x) or "رضا موتور ۰۲۱-۱۲۳۴۵۶۷۸"
+    shop_name = shop.name or "رضا موتور"
+    samples = {
+        "intake": ["آقای علی جعفری", "هوندا کلیک ۱۶۰", shop_name, "۱۲۴", "a1b2c3d4"],
+        "estimate": ["آقای علی جعفری", "هوندا کلیک ۱۶۰", "۸۵۰٬۰۰۰", "a1b2c3d4", sign],
+        "ready": ["آقای علی جعفری", "هوندا کلیک ۱۶۰", "۸۵۰٬۰۰۰", "a1b2c3d4", sign],
+        "reminder": ["آقای علی جعفری", "تعویض روغن موتور", "هوندا کلیک ۱۶۰", "۴۸۲", sign],
+        "debt": ["آقای علی جعفری", shop_name, "۳۵۰٬۰۰۰", sign],
+        "appointment": ["خانم مریم احمدی", shop_name, "۱۴۰۵/۱۰/۰۵", "۱۰:۳۰", sign],
+        "recommendation": ["آقای علی جعفری", "تعویض لنت عقب", "هوندا کلیک ۱۶۰", sign],
     }
-    blocks = [
-        {"field": form[name], "title": title, "placeholders": [(p, PLACEHOLDER_LABELS[p]) for p in ph]}
-        for name, title, ph in SMS_FIELDS
-    ]
-    from . import sms
-
+    texts = []
+    for kind, args in samples.items():
+        text = sms.render_pattern(kind, args)
+        texts.append({"label": sms.PATTERNS[kind][0], "text": text, "parts": sms.parts(text)})
     return render(request, "crm/settings/sms.html", {
-        "form": form, "blocks": blocks, "sample": sample, "sms_status": sms.status(),
+        "form": form, "texts": texts, "sms_status": sms.status(),
         "has_account": bool(getattr(request, "tenant", None)) and tenancy.platform_ready(),
     })
 

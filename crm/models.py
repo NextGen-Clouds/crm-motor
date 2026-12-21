@@ -55,6 +55,14 @@ class ShopSettings(models.Model):
         "تا چند روز بعد از یادآوری، مراجعه «برگشت» حساب شود", default=30
     )
     address = models.CharField("آدرس مغازه", max_length=200, blank=True)
+    # فاکتور رسمی: مشخصات فروشنده
+    legal_name = models.CharField("نام فروشنده روی فاکتور رسمی", max_length=120, blank=True,
+                                  help_text="خالی = نام مغازه")
+    economic_code = models.CharField("کد اقتصادی", max_length=20, blank=True)
+    national_id = models.CharField("شناسه ملی / کد ملی", max_length=20, blank=True)
+    registration_no = models.CharField("شماره ثبت", max_length=20, blank=True)
+    postal_code = models.CharField("کد پستی", max_length=10, blank=True)
+    vat_percent = models.DecimalField("مالیات بر ارزش افزوده (درصد)", max_digits=4, decimal_places=1, default=10)
     card_number = models.CharField(
         "شماره کارت برای کارت‌به‌کارت", max_length=25, blank=True,
         help_text="روی فاکتور و صفحه مشتری نمایش داده می‌شود.",
@@ -188,10 +196,19 @@ class Customer(models.Model):
     GROUP_CONTROL = "control"
     GROUP_CHOICES = [(GROUP_TEST, "پیامک‌گیر"), (GROUP_CONTROL, "کنترل (بدون پیامک)")]
 
+    TITLE_MR, TITLE_MS = "آقا", "خانم"
+    TITLE_CHOICES = [(TITLE_MR, "آقا"), (TITLE_MS, "خانم")]
+
+    title = models.CharField("عنوان", max_length=5, choices=TITLE_CHOICES, blank=True)
     first_name = models.CharField("نام", max_length=50, blank=True)
     last_name = models.CharField("نام خانوادگی", max_length=50, blank=True)
     phone = models.CharField("موبایل", max_length=11, unique=True)
     sms_consent = models.BooleanField("اجازه پیامک داده", default=True)
+    # فاکتور رسمی (اختیاری؛ یک بار پر می‌شود و دفعه بعد آماده است)
+    national_code = models.CharField("کد ملی / شناسه ملی", max_length=20, blank=True)
+    economic_code = models.CharField("کد اقتصادی", max_length=20, blank=True)
+    address = models.CharField("نشانی", max_length=250, blank=True)
+    postal_code = models.CharField("کد پستی", max_length=10, blank=True)
     ab_group = models.CharField(
         "گروه آزمایش", max_length=10, choices=GROUP_CHOICES, default=random_group
     )
@@ -209,6 +226,18 @@ class Customer(models.Model):
     @property
     def full_name(self):
         return f"{self.first_name} {self.last_name}".strip()
+
+    @property
+    def formal_name(self):
+        """برای پیامک و فاکتور: «آقای علی جعفری»، «خانم مریم احمدی»؛ بی‌نام: «مشتری گرامی»."""
+        name = self.full_name
+        if not name:
+            return "مشتری گرامی"
+        if self.title == self.TITLE_MR:
+            return f"آقای {name}"
+        if self.title == self.TITLE_MS:
+            return f"خانم {name}"
+        return name
 
     @property
     def is_control(self):
@@ -410,6 +439,9 @@ class Visit(models.Model):
     submission_id = models.UUIDField(unique=True, null=True, editable=False)
     approved_digest = models.CharField(max_length=64, blank=True, editable=False)
     approved_at = models.DateTimeField("زمان تأیید مشتری", null=True, blank=True)
+    # فاکتور رسمی: نام خریدار (اگر غیر از مشتری است، مثلاً شرکت) و درصد مالیات؛ خالی = بدون مالیات
+    invoice_buyer = models.CharField("خریدار روی فاکتور رسمی", max_length=120, blank=True)
+    invoice_vat = models.DecimalField("مالیات فاکتور رسمی (درصد)", max_digits=4, decimal_places=1, null=True, blank=True)
     approved_total = models.PositiveBigIntegerField(
         "مبلغ تأییدشده", null=True, blank=True,
         help_text="مبلغی که مشتری تأیید کرد؛ اگر جمع کار از آن بیشتر شود، تأیید دوباره لازم است.",

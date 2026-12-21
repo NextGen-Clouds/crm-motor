@@ -28,6 +28,9 @@
         <div class="lookup-status" id="lookup-status"></div>
         {% for e in form.phone.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
+      <div class="field">
+        <div class="title-pick" id="title-pick" role="radiogroup" aria-label="عنوان مشتری">{% for r in form.title %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+      </div>
       <div class="form-grid two">
         <div class="field"><label for="id_first_name">{{ form.first_name.label }}</label>{{ form.first_name }}</div>
         <div class="field"><label for="id_last_name">{{ form.last_name.label }}</label>{{ form.last_name }}</div>
@@ -460,6 +463,7 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
         status.textContent = "✔ مشتری قبلی: " + name;
         status.className = "lookup-status found";
         if (!first.value) first.value = data.first_name || "";
+        if (data.title) { const t = document.querySelector('#title-pick input[value="' + data.title + '"]'); if (t) t.checked = true; }
         if (!last.value) last.value = data.last_name || "";
         if (!keepSelection) consent.checked = data.sms_consent;
         bikes = data.motorcycles;

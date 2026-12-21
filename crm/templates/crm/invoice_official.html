@@ -1,0 +1,171 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>فاکتور رسمی #{{ job.no|fa }}</title>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+  <style>
+    body { background: var(--soft, #f4f6fb); padding: 0; }
+    .inv-wrap { max-width: 900px; margin: 0 auto; padding: 1rem; }
+    .print-choice { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: 1rem; }
+    .print-choice a { display: block; border: 1.5px solid var(--line-2, #cbd3e1); border-radius: 14px; padding: .7rem .9rem; color: inherit; background: #fff; }
+    .print-choice a.on { border-color: var(--brand, #f97316); background: var(--brand-50, #fff7ed); }
+    .print-choice b { display: block; }
+    .print-choice small { color: var(--muted, #64748b); }
+    .inv-form { background: #fff; border-radius: 16px; padding: 1rem; margin-bottom: 1rem; border: 1px solid var(--line, #e6eaf2); }
+    .inv-form .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .6rem; }
+    .inv-form label { font-size: .85rem; color: var(--muted, #64748b); display: block; margin-bottom: .15rem; }
+    .inv-form input[type=text] { width: 100%; }
+    .inv-form h3 { margin: .2rem 0 .6rem; font-size: 1rem; }
+    .inv-form .help { font-size: .78rem; color: var(--muted, #64748b); }
+    .inv-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+
+    .invoice { background: #fff; color: #0f172a; width: 100%; max-width: 210mm; margin: 0 auto; padding: 12mm 10mm;
+      font-size: 12.5px; line-height: 1.75; border: 1px solid #e2e8f0; }
+    .invoice h1 { text-align: center; font-size: 17px; margin: 0 0 2px; }
+    .inv-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+    .inv-meta { font-size: 12px; text-align: left; }
+    .party { border: 1px solid #94a3b8; border-radius: 4px; margin: 6px 0; }
+    .party .t { background: #f1f5f9; border-bottom: 1px solid #94a3b8; padding: 2px 8px; font-weight: 700; text-align: center; }
+    .party .b { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 12px; padding: 4px 8px; }
+    .party .b span { color: #475569; }
+    .party .wide { grid-column: 1 / -1; }
+    table.items { width: 100%; border-collapse: collapse; margin-top: 6px; }
+    table.items th, table.items td { border: 1px solid #94a3b8; padding: 3px 6px; }
+    table.items th { background: #f1f5f9; font-weight: 700; }
+    table.items td.n, table.items th.n { text-align: center; white-space: nowrap; }
+    table.items td.m { text-align: left; white-space: nowrap; direction: ltr; }
+    table.items tfoot td { font-weight: 700; }
+    .words { border: 1px solid #94a3b8; border-top: 0; padding: 4px 8px; }
+    .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .signs div { border: 1px dashed #94a3b8; border-radius: 4px; height: 70px; padding: 4px 8px; color: #475569; }
+    .inv-foot { text-align: center; color: #94a3b8; font-size: 10px; margin-top: 8px; }
+    @media (max-width: 640px) {
+      .party .b { grid-template-columns: 1fr 1fr; }
+      .invoice { font-size: 11px; padding: 6mm 4mm; }
+      .print-choice { grid-template-columns: 1fr; }
+    }
+    @media print {
+      @page { size: A4; margin: 8mm; }
+      body { background: #fff; }
+      .inv-wrap { padding: 0; max-width: none; }
+      .invoice { border: 0; padding: 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="inv-wrap">
+  <div class="no-print">
+    <div class="print-choice">
+      <a href="{% url 'crm:job_receipt' job.pk %}"><b>{% icon "printer" "sm" %} رسید و فاکتور ساده</b><small>همان رسید همیشگی، کوچک و سریع</small></a>
+      <a class="on" href="{% url 'crm:job_invoice' job.pk %}"><b>{% icon "file" "sm" %} فاکتور رسمی</b><small>صورتحساب A4 با مشخصات فروشنده و خریدار</small></a>
+    </div>
+    {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+    <form method="post" class="inv-form">{% csrf_token %}
+      <h3>مشخصات خریدار</h3>
+      <div class="grid">
+        {% for f in form %}{% if f.name in "buyer national_code economic_code postal_code" %}
+        <div><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+        {% endif %}{% endfor %}
+        <div style="grid-column:1/-1"><label for="{{ form.address.id_for_label }}">{{ form.address.label }}</label>{{ form.address }}</div>
+      </div>
+      <h3 style="margin-top:1rem">مالیات</h3>
+      <div class="grid">
+        <label class="check" style="color:inherit">{{ form.vat }} {{ form.vat.label }}</label>
+        <div><label for="{{ form.vat_percent.id_for_label }}">{{ form.vat_percent.label }}</label>{{ form.vat_percent }}{% for e in form.vat_percent.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      </div>
+      <p class="help">مالیات فقط روی همین فاکتور رسمی اضافه می‌شود و حساب کار در برنامه را عوض نمی‌کند.</p>
+      {% if owner %}
+      <details style="margin-top:.6rem"{% if not shop.economic_code and not shop.national_id %} open{% endif %}>
+        <summary><b>مشخصات فروشنده (تعمیرگاه)</b> <span class="help">یک بار پر کنید؛ روی همه فاکتورها می‌آید</span></summary>
+        <div class="grid" style="margin-top:.6rem">
+          {% for f in form %}{% if f.name|slice:":2" == "s_" %}
+          <div{% if f.name == "s_address" %} style="grid-column:1/-1"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>
+          {% endif %}{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <div class="inv-actions">
+        <button class="btn primary" type="submit">{% icon "check" "sm" %}ذخیره و پیش‌نمایش</button>
+        <button class="btn secondary" type="button" onclick="window.print()">{% icon "printer" "sm" %}چاپ فاکتور رسمی</button>
+        <a class="btn ghost" href="{% url 'crm:job_detail' job.pk %}">بازگشت به کارت کار</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="invoice">
+    <div class="inv-top">
+      <div style="width:30%"></div>
+      <div style="text-align:center">
+        <h1>صورتحساب فروش کالا و خدمات</h1>
+      </div>
+      <div class="inv-meta" style="width:30%">
+        شماره: <b>{{ job.no|fa }}</b><br>
+        تاریخ: <b>{{ today|jdate }}</b>
+      </div>
+    </div>
+
+    <div class="party">
+      <div class="t">مشخصات فروشنده</div>
+      <div class="b">
+        <div><span>نام:</span> {{ seller }}</div>
+        <div><span>کد اقتصادی:</span> {{ shop.economic_code|default:"—"|fa }}</div>
+        <div><span>شناسه / کد ملی:</span> {{ shop.national_id|default:"—"|fa }}</div>
+        <div><span>شماره ثبت:</span> {{ shop.registration_no|default:"—"|fa }}</div>
+        <div><span>تلفن:</span> <span class="ltr">{{ shop.phone|default:"—"|fa }}</span></div>
+        <div><span>کد پستی:</span> {{ shop.postal_code|default:"—"|fa }}</div>
+        <div class="wide"><span>نشانی:</span> {{ shop.address|default:"—" }}</div>
+      </div>
+    </div>
+
+    <div class="party">
+      <div class="t">مشخصات خریدار</div>
+      <div class="b">
+        <div><span>نام:</span> {{ buyer }}</div>
+        <div><span>کد اقتصادی:</span> {{ customer.economic_code|default:"—"|fa }}</div>
+        <div><span>شناسه / کد ملی:</span> {{ customer.national_code|default:"—"|fa }}</div>
+        <div><span>تلفن:</span> <span class="ltr">{{ customer.phone|fa }}</span></div>
+        <div><span>کد پستی:</span> {{ customer.postal_code|default:"—"|fa }}</div>
+        <div><span>موتور:</span> {{ job.motorcycle.title|default:"—" }}{% if job.motorcycle.plate %} · پلاک <span class="ltr">{{ job.motorcycle.plate|fa }}</span>{% endif %}</div>
+        <div class="wide"><span>نشانی:</span> {{ customer.address|default:"—" }}</div>
+      </div>
+    </div>
+
+    <table class="items">
+      <thead><tr>
+        <th class="n">ردیف</th><th>شرح کالا یا خدمات</th><th class="n">تعداد</th>
+        <th class="n">مبلغ واحد (تومان)</th><th class="n">مبلغ کل (تومان)</th>
+      </tr></thead>
+      <tbody>
+        {% for l in lines %}
+        <tr><td class="n">{{ forloop.counter|fa }}</td><td>{{ l.description }}</td><td class="n">{{ l.qty|floatformat:"-2"|fa }}</td>
+          <td class="m">{{ l.unit_price|money }}</td><td class="m">{{ l.amount|money }}</td></tr>
+        {% empty %}
+        <tr><td colspan="5" class="n" style="color:#64748b">ردیفی ثبت نشده است.</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="4">جمع</td><td class="m">{{ subtotal|money }}</td></tr>
+        {% if discount %}<tr><td colspan="4">تخفیف</td><td class="m">{{ discount|money }}</td></tr>{% endif %}
+        {% if vat_pct %}
+        <tr><td colspan="4">مبلغ پس از تخفیف</td><td class="m">{{ after|money }}</td></tr>
+        <tr><td colspan="4">مالیات و عوارض ارزش افزوده ({{ vat_pct|floatformat:"-1"|fa }}٪)</td><td class="m">{{ vat|money }}</td></tr>
+        {% endif %}
+        <tr><td colspan="4">مبلغ کل صورتحساب</td><td class="m">{{ total|money }}</td></tr>
+        {% if paid %}<tr><td colspan="4">پرداخت‌شده</td><td class="m">{{ paid|money }}</td></tr>
+        <tr><td colspan="4">مانده</td><td class="m">{{ due|money }}</td></tr>{% endif %}
+      </tfoot>
+    </table>
+    <div class="words">مبلغ کل به حروف: <b>{{ total_words }} تومان</b></div>
+    {% if job.customer_note %}<div style="margin-top:6px"><span style="color:#475569">توضیحات:</span> {{ job.customer_note|linebreaksbr }}</div>{% endif %}
+
+    <div class="signs">
+      <div>مهر و امضای فروشنده</div>
+      <div>امضای خریدار</div>
+    </div>
+    <div class="inv-foot">صادر شده با پیستون · pistonlabs.ir</div>
+  </div>
+</div>
+</body>
+</html>

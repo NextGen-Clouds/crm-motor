@@ -7,9 +7,15 @@
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
 <body style="padding:0">
-<div class="no-print" style="text-align:center;padding:1rem">
-  <button class="btn primary" onclick="window.print()">{% icon "printer" "sm" %}چاپ رسید</button>
-  <a class="btn secondary" href="{% url 'crm:job_detail' job.pk %}">بازگشت به کارت کار</a>
+<div class="no-print print-pick">
+  <div class="print-pick-row">
+    <a class="on" href="{% url 'crm:job_receipt' job.pk %}"><b>{% icon "printer" "sm" %} رسید و فاکتور ساده</b><small>همین رسید، کوچک و سریع</small></a>
+    <a href="{% url 'crm:job_invoice' job.pk %}"><b>{% icon "file" "sm" %} فاکتور رسمی</b><small>صورتحساب A4؛ مشخصات خریدار را پر کنید</small></a>
+  </div>
+  <div style="text-align:center;margin-top:.7rem">
+    <button class="btn primary" onclick="window.print()">{% icon "printer" "sm" %}چاپ رسید</button>
+    <a class="btn secondary" href="{% url 'crm:job_detail' job.pk %}">بازگشت به کارت کار</a>
+  </div>
 </div>
 <div class="receipt">
   <div class="r-head">

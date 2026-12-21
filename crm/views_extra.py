@@ -152,6 +152,58 @@ def job_receipt(request, pk):
     })
 
 
+@login_required
+def job_invoice(request, pk):
+    """فاکتور رسمی (صورتحساب فروش کالا و خدمات): پر کردن مشخصات خریدار و فروشنده، مالیات اختیاری، چاپ A4."""
+    from decimal import Decimal
+
+    from .forms import OfficialInvoiceForm
+    from .utils import num_to_words
+
+    visit = get_object_or_404(Visit.objects.select_related("motorcycle__customer", "technician"), pk=pk)
+    shop = ShopSettings.load()
+    customer = visit.customer
+    owner = is_owner(request.user)
+    initial = {
+        "buyer": visit.invoice_buyer, "national_code": customer.national_code, "economic_code": customer.economic_code,
+        "address": customer.address, "postal_code": customer.postal_code,
+        "vat": visit.invoice_vat is not None, "vat_percent": visit.invoice_vat or shop.vat_percent,
+        "s_legal_name": shop.legal_name, "s_economic_code": shop.economic_code, "s_national_id": shop.national_id,
+        "s_registration_no": shop.registration_no, "s_postal_code": shop.postal_code, "s_address": shop.address,
+    }
+    form = OfficialInvoiceForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        for key in ("national_code", "economic_code", "address", "postal_code"):
+            setattr(customer, key, d[key].strip() if isinstance(d[key], str) else d[key])
+        customer.save(update_fields=["national_code", "economic_code", "address", "postal_code"])
+        visit.invoice_buyer = d["buyer"].strip()
+        visit.invoice_vat = d["vat_percent"] if d["vat"] else None
+        visit.save(update_fields=["invoice_buyer", "invoice_vat"])
+        if owner:  # مشخصات فروشنده مال کل تعمیرگاه است
+            for key in ("legal_name", "economic_code", "national_id", "registration_no", "postal_code", "address"):
+                setattr(shop, key, d["s_" + key].strip())
+            shop.save()
+        messages.success(request, "فاکتور رسمی آماده است؛ «چاپ» را بزنید.")
+        return redirect("crm:job_invoice", pk=pk)
+
+    lines = list(visit.lines.all())
+    subtotal = sum(int(line.amount) for line in lines)
+    after = int(visit.grand_total)
+    discount = max(subtotal - after, 0)
+    vat_pct = visit.invoice_vat
+    vat = int((Decimal(after) * vat_pct / 100).quantize(Decimal(1))) if vat_pct else 0
+    total = after + vat
+    paid = int(visit.paid)
+    return render(request, "crm/invoice_official.html", {
+        "job": visit, "shop": shop, "customer": customer, "form": form, "owner": owner, "lines": lines,
+        "buyer": visit.invoice_buyer or customer.formal_name, "subtotal": subtotal, "discount": discount,
+        "after": after, "vat_pct": vat_pct, "vat": vat, "total": total, "paid": paid, "due": max(total - paid, 0),
+        "total_words": num_to_words(total), "today": timezone.localdate(),
+        "seller": shop.legal_name or shop.name,
+    })
+
+
 # ---------------------------------------------------------------------------
 # کار پیشنهادی
 

@@ -1,8 +1,8 @@
 {% extends "crm/base.html" %}
 {% load crm_tags %}
-{% block title %}متن پیامک‌ها{% endblock %}
+{% block title %}پیامک‌ها{% endblock %}
 {% block content %}
-{% include "crm/settings/_head.html" with icon="message" c="violet" title="متن پیامک‌ها" sub="روی کلمه‌های رنگی بزنید تا جای‌نگهدار در متن قرار بگیرد. پیش‌نمایش با اطلاعات نمونه ساخته می‌شود." %}
+{% include "crm/settings/_head.html" with icon="message" c="violet" title="پیامک‌ها" sub="پیامک خودکار، یادآوری سرویس و متن پیامک‌ها" %}
 <div class="card sms-state-card" style="margin-bottom:1rem">
   <div class="sms-state">
     {% if sms_status.mode == "panel" %}
@@ -17,23 +17,22 @@
     {% endif %}
   </div>
   {% if sms_status.mode == "panel" and sms_status.pattern_labels %}
-  <p class="muted small" style="margin:.6rem 0 0">پیامک‌های خودکار {{ sms_status.pattern_labels|join:" و " }} با متن ثابت و تأییدشده پیستون می‌روند تا به همه شماره‌ها برسند؛ متن‌های این صفحه برای ارسال از گوشی است.</p>
+  <p class="muted small" style="margin:.6rem 0 0">پیامک‌های {{ sms_status.pattern_labels|join:" و " }} از خط خدماتی پیستون می‌روند تا به همه شماره‌ها برسند.</p>
   {% endif %}
 </div>
-<form method="post" novalidate>{% csrf_token %}
+<div class="card" style="margin-bottom:1rem">
+  <div class="section-title">{% icon "message" "sm" %}متن پیامک‌ها (ثابت و تأییدشده)</div>
+  <p class="muted small" style="margin:0 0 .8rem">متن پیامک‌ها رسمی و یکسان است و نام مشتری با عنوان کامل می‌آید (مثلاً «آقای علی جعفری»). چون پیامک‌ها از خط خدماتی با متن تأییدشده می‌روند، متن قابل تغییر نیست. نمونه با اطلاعات تعمیرگاه شما:</p>
   <div class="grid-2 even">
-  {% for b in blocks %}
-    <div class="card sms-block">
-      <div class="card-head"><h3>{{ b.title }}</h3><span class="pill c-gray sms-count">—</span></div>
-      {{ b.field }}
-      {% for e in b.field.errors %}<div class="errors">{{ e }}</div>{% endfor %}
-      <div class="chips" style="margin:.5rem 0">
-        {% for key, label in b.placeholders %}<button type="button" class="ph" data-ph="{{ key }}">{{ label }}</button>{% endfor %}
-      </div>
-      <div class="sms-preview"><div class="bubble-sms"></div></div>
+  {% for t in texts %}
+    <div class="sms-block">
+      <div class="card-head"><h3>{{ t.label }}</h3><span class="pill {% if t.parts > 2 %}c-rose{% elif t.parts > 1 %}c-amber{% else %}c-green{% endif %}">{{ t.parts|fa }} پیامک</span></div>
+      <div class="sms-preview"><div class="bubble-sms" style="white-space:pre-line">{{ t.text }}</div></div>
     </div>
   {% endfor %}
   </div>
+</div>
+<form method="post" novalidate>{% csrf_token %}
   <div class="card">
     <div class="section-title">{% icon "sliders" "sm" %}رفتار پیامک‌ها</div>
     <div class="form-grid two">
@@ -44,38 +43,6 @@
       {% include "crm/settings/_field.html" with field=form.return_window_days %}
     </div>
   </div>
-  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره متن پیامک‌ها</button></div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره تنظیمات پیامک</button></div>
 </form>
-{{ sample|json_script:"sms-sample" }}
-{% endblock %}
-{% block scripts %}
-<script>
-(function () {
-  const sample = JSON.parse(document.getElementById("sms-sample").textContent);
-  const fa = (n) => Number(n).toLocaleString("fa-IR");
-  document.querySelectorAll(".sms-block").forEach((block) => {
-    const area = block.querySelector("textarea");
-    const preview = block.querySelector(".bubble-sms");
-    const count = block.querySelector(".sms-count");
-    function render() {
-      const text = area.value.replace(/\{(\w+)\}/g, (m, k) => (k in sample ? sample[k] : m)).trim();
-      preview.textContent = text;
-      const n = [...text].length;
-      const parts = n <= 70 ? 1 : Math.ceil(n / 67);
-      count.textContent = fa(n) + " حرف · " + fa(parts) + " پیامک";
-      count.className = "pill sms-count " + (parts > 2 ? "c-rose" : parts > 1 ? "c-amber" : "c-green");
-    }
-    block.querySelectorAll(".ph").forEach((btn) => btn.addEventListener("click", () => {
-      const token = "{" + btn.dataset.ph + "}";
-      const s = area.selectionStart ?? area.value.length, e = area.selectionEnd ?? s;
-      area.value = area.value.slice(0, s) + token + area.value.slice(e);
-      area.focus(); area.selectionStart = area.selectionEnd = s + token.length;
-      render();
-    }));
-    const grow = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + 4 + "px"; };
-    area.addEventListener("input", () => { render(); grow(); });
-    render(); grow();
-  });
-})();
-</script>
 {% endblock %}

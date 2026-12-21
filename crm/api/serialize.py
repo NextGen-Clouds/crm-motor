@@ -19,7 +19,7 @@ def d(value):
 
 
 def customer_brief(c):
-    return {"id": c.pk, "name": c.full_name, "phone": c.phone, "sms_consent": c.sms_consent}
+    return {"id": c.pk, "name": c.full_name, "title": c.title, "phone": c.phone, "sms_consent": c.sms_consent}
 
 
 def bike(b):
