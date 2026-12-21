@@ -508,6 +508,17 @@ tech company. Zero starting capital, very small team.
     - Crash reports: saved on the phone, sent next start to `pistonlabs.ir/api/v1/crash/` (rate-limited, no login),
       shown grouped in panel ← اپ (stored in `app/crashes.jsonl`, last 300).
 
+40. **Signup: contract + SMS code (Dec 2026).**
+    - `pistonlabs.ir/agreement/` «قرارداد استفاده از پیستون» (`crm/agreement.py` VERSION/DATE; change VERSION when
+      the text changes). The signup tick now says the user read and accepts it (link opens the page).
+      `ShopAccount.terms_version`, `terms_accepted_at`, `phone_verified_at` (migration 0026); shown on the panel shop page.
+    - Phone verification (panel ← سایت «تأیید موبایل با کد پیامکی», default on): a valid form is kept server-side for
+      15 min (`signup.save_pending`, password only as a hash), a 5-digit code goes to the phone with the «کد تأیید»
+      (otp) pattern straight from the platform (`sms.send_signup_code`; `sms.send` is console-only on the platform),
+      and the shop is created only after the right code (5 tries, resend after 60 s, 3 codes/phone/hour, 10/IP/hour).
+      «اصلاح فرم» goes back with the data (no password). Without the otp pattern in panel ← پیامک nobody can sign up;
+      the panel site page warns about it. In DEBUG without a panel the code is only logged.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).

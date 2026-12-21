@@ -243,3 +243,10 @@
 .ref-field { margin-top: 12px; }
 .ref-field > summary { cursor: pointer; color: var(--muted, #64748b); font-size: .88rem; width: fit-content; }
 .ref-field[open] > summary { margin-bottom: 8px; }
+
+/* ثبت‌نام: مرحله کد تأیید موبایل */
+.verify-card p { margin: 0 0 12px; }
+.verify-card #code { font-size: 1.4rem; letter-spacing: .4em; text-align: center; }
+.verify-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.verify-actions .btn { flex: 1 1 180px; font-size: .9rem; }
+.consent a { color: var(--brand-600); font-weight: 700; text-decoration: underline; }

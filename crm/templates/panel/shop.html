@@ -50,7 +50,8 @@
   {% if s.account %}
     <dl class="kv" style="margin-bottom:1rem">
       {% if s.account.owner_name %}<dt>صاحب</dt><dd>{{ s.account.owner_name }}</dd>{% endif %}
-      {% if s.account.phone %}<dt>موبایل</dt><dd class="ltr" style="text-align:right">{{ s.account.phone|fa }}</dd>{% endif %}
+      {% if s.account.phone %}<dt>موبایل</dt><dd><span class="ltr">{{ s.account.phone|fa }}</span>{% if s.account.phone_verified_at %} <span class="pill c-green">تأیید با کد ✓</span>{% elif s.account.source == "signup" %} <span class="pill c-gray">تأیید نشده</span>{% endif %}</dd>{% endif %}
+      {% if s.account.terms_version %}<dt>قرارداد</dt><dd>نسخه {{ s.account.terms_version|fa }} · پذیرش {{ s.account.terms_accepted_at|jdate }}</dd>{% endif %}
       {% if s.account.city %}<dt>شهر</dt><dd>{{ s.account.city }}</dd>{% endif %}
       <dt>از</dt><dd>{{ s.account.created_at|jdate }} ({% if s.account.source == "signup" %}ثبت‌نام آنلاین{% else %}ساخت در پنل{% endif %})</dd>
       <dt>اعتبار تا</dt><dd class="strong">{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% else %}بدون محدودیت{% endif %}</dd>

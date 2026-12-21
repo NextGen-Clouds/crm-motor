@@ -377,7 +377,7 @@ def site_settings(request):
         "v": shown, "errors": errors, "saved": saved, "nav": "site", "b": bill, "b_errors": bill_errors,
         "seo": seo_values, "s_errors": seo_errors,
         "rw": rw, "rw_errors": rw_errors,
-        "wildcard": settings.WILDCARD_HOSTS,
+        "wildcard": settings.WILDCARD_HOSTS, "otp_ready": sms.signup_code_ready(),
     })
 
 

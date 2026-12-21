@@ -3,7 +3,7 @@ import re
 from fractions import Fraction
 
 from django.conf import settings
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -247,47 +247,103 @@ def pricing(request):
     })
 
 
-@sensitive_post_parameters("password")
-def register(request):
+def cache_has_code(request, phone):
+    """کد قبلی هنوز معتبر است؟ (اگر ارسال دوباره رد شد، شاید همان کد قبلی رسیده باشد)"""
+    from django.core.cache import cache
+
+    from . import otp
+
+    return cache.get(otp._key(request, "signup-code", phone)) is not None
+
+
+def _finish_signup(request, holder):
+    """تعمیرگاه را می‌سازد. خروجی: (پاسخ موفق، None) یا (None، پیام خطا)."""
     from django.core.management.base import CommandError
 
-    from . import signup
+    from . import activity, signup
+
+    try:
+        slug, token = signup.create_shop(holder)
+    except signup.SignupConflict as exc:
+        return None, str(exc)
+    except Exception as exc:  # noqa: BLE001 - نیمه‌کاره نماند
+        import logging
+
+        logging.getLogger("crm.signup").exception("ثبت‌نام %s نشد", holder.cleaned_data.get("slug"))
+        return None, ("ساخت تعمیرگاه نشد. چند دقیقه بعد دوباره امتحان کنید." if not isinstance(exc, CommandError)
+                      else "این آدرس همین حالا گرفته شد؛ یکی دیگر انتخاب کنید.")
+    d = holder.cleaned_data
+    activity.record(request, activity.SETTINGS, f"ثبت‌نام تعمیرگاه تازه: «{d['shop_name']}» ({tenancy.host_for(slug)})")
+    # اول همین‌جا (pistonlabs.ir که برایش باز شده) بگوییم تعمیرگاه ساخته شد؛ اگر آدرس تازه باز نشد
+    # (مثلاً با فیلترشکن)، کاربر فکر نکند ثبت‌نام نشده و دوباره تعمیرگاه نسازد.
+    request.session["signup_done"] = {"slug": slug, "token": token, "name": d["shop_name"], "phone": d["phone"]}
+    return redirect("site_register_done"), None
+
+
+@never_cache
+@sensitive_post_parameters("password", "code")
+def register(request):
+    from . import otp, rewards, signup
 
     if not signup.signup_open():
         return render(request, "site/register.html", {"closed": True, "contact": _contact(), **_billing_ctx()}, status=200)
-    from . import rewards
 
     ip = signup.form_ip(request)
     # کد معرف: از لینک ?ref=... (و تا ۳۰ روز در کوکی، اگر اول سایت را گشت)
     ref_code = (request.GET.get("ref") or request.COOKIES.get(rewards.REF_COOKIE) or "").strip().lower()[:30]
     referrer = rewards.referrer_for(ref_code) if ref_code else None
-    form = signup.SignupForm(request.POST or None, ip=ip, initial={"ref": referrer.slug if referrer else ""})
-    if request.method == "POST" and form.is_valid():
-        try:
-            slug, token = signup.create_shop(form)
-        except signup.SignupConflict as exc:
-            form.add_error(None, str(exc))
-        except Exception as exc:  # noqa: BLE001 - نیمه‌کاره نماند
-            import logging
+    ctx = {"domain": settings.TENANT_DOMAIN, "contact": _contact(), **_billing_ctx(), "referrer": referrer,
+           "friend_days": sitecfg.rewards()["friend_days"]}
 
-            logging.getLogger("crm.signup").exception("ثبت‌نام %s نشد", form.cleaned_data.get("slug"))
-            form.add_error(None, "ساخت تعمیرگاه نشد. چند دقیقه بعد دوباره امتحان کنید." if not isinstance(exc, CommandError)
-                           else "این آدرس همین حالا گرفته شد؛ یکی دیگر انتخاب کنید.")
+    # مرحله ۲: کد پیامکی
+    if request.method == "POST" and request.POST.get("step") == "verify":
+        pid = request.session.get("signup_pid")
+        pending = signup.load_pending(pid)
+        if pending is None:
+            return render(request, "site/register.html", {
+                **ctx, "form": signup.SignupForm(ip=ip),
+                "form_notice": "مهلت تأیید تمام شد (۱۵ دقیقه). فرم را دوباره پر کنید."})
+        phone = pending["data"]["phone"]
+        action = request.POST.get("action", "verify")
+        if action == "edit":
+            signup.drop_pending(pid)
+            request.session.pop("signup_pid", None)
+            initial = {k: v for k, v in pending["data"].items() if k in signup.SignupForm.base_fields and k != "password"}
+            return render(request, "site/register.html", {**ctx, "form": signup.SignupForm(ip=ip, initial=initial)})
+        verify = {"phone": phone}
+        if action == "resend":
+            sent, message = otp.send_signup_code(request, phone)
+            if sent:
+                verify["message"] = "کد تازه فرستاده شد."
+            else:
+                verify.update(error=message, failed=not cache_has_code(request, phone))
         else:
-            from . import activity
+            problem = otp.check_signup_code(request, phone, request.POST.get("code"))
+            if not problem:
+                response, problem = _finish_signup(request, signup.Verified(pending))
+                if response is not None:
+                    signup.drop_pending(pid)
+                    request.session.pop("signup_pid", None)
+                    return response
+            verify["error"] = problem
+        return render(request, "site/register.html", {**ctx, "otp_step": verify})
 
-            activity.record(request, activity.SETTINGS,
-                            f"ثبت‌نام تعمیرگاه تازه: «{form.cleaned_data['shop_name']}» ({tenancy.host_for(slug)})")
-            # اول همین‌جا (pistonlabs.ir که برایش باز شده) بگوییم تعمیرگاه ساخته شد؛ اگر آدرس تازه باز نشد
-            # (مثلاً با فیلترشکن)، کاربر فکر نکند ثبت‌نام نشده و دوباره تعمیرگاه نسازد.
-            request.session["signup_done"] = {
-                "slug": slug, "token": token, "name": form.cleaned_data["shop_name"], "phone": form.cleaned_data["phone"],
-            }
-            return redirect("site_register_done")
-    response = render(request, "site/register.html", {
-        "form": form, "domain": settings.TENANT_DOMAIN, "contact": _contact(), **_billing_ctx(),
-        "referrer": referrer, "friend_days": sitecfg.rewards()["friend_days"],
-    })
+    initial = {"ref": referrer.slug if referrer else ""}
+    form = signup.SignupForm(request.POST or None, ip=ip, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        if signup.verify_needed():
+            # مرحله ۱ درست بود: کد به همان موبایل؛ تعمیرگاه فقط بعد از کد درست ساخته می‌شود
+            signup.drop_pending(request.session.get("signup_pid"))
+            request.session["signup_pid"] = signup.save_pending(form)
+            phone = form.cleaned_data["phone"]
+            sent, message = otp.send_signup_code(request, phone)
+            return render(request, "site/register.html",
+                          {**ctx, "otp_step": {"phone": phone, "failed": not sent, "error": message}})
+        response, problem = _finish_signup(request, form)
+        if response is not None:
+            return response
+        form.add_error(None, problem)
+    response = render(request, "site/register.html", {**ctx, "form": form})
     if referrer and request.GET.get("ref"):
         response.set_cookie(rewards.REF_COOKIE, referrer.slug, max_age=rewards.REF_COOKIE_DAYS * 86400,
                             samesite="Lax", secure=request.is_secure(), httponly=True)
@@ -409,6 +465,14 @@ def pay_back(request, code):
 def terms(request):
     """قوانین، بازگشت وجه و حریم خصوصی (درگاه پرداخت و اینماد این صفحه را می‌خواهند)."""
     return render(request, "site/terms.html", {**_billing_ctx(), "contact": _contact()})
+
+
+def agreement_page(request):
+    """قرارداد استفاده؛ در ثبت‌نام تیکش اجباری است."""
+    from . import agreement
+
+    return render(request, "site/agreement.html", {**_billing_ctx(), "contact": _contact(),
+                                                   "version": agreement.VERSION, "date": agreement.DATE})
 
 
 def contact_page(request):

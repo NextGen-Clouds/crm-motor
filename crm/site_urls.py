@@ -21,6 +21,7 @@ urlpatterns = [
     path("pricing/", views_site.pricing, name="site_pricing"),
     path("demo/", views_site.demo, name="site_demo"),
     path("terms/", views_site.terms, name="site_terms"),
+    path("agreement/", views_site.agreement_page, name="site_agreement"),
     path("contact/", views_site.contact_page, name="site_contact"),
     path("app/", views_site.app_page, name="site_app"),
     path("app/piston.apk", views_site.app_download, name="site_app_download"),

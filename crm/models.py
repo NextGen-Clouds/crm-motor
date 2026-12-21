@@ -1528,6 +1528,10 @@ class ShopAccount(models.Model):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="referrals", verbose_name="معرف",
     )
     referral_rewarded_at = models.DateTimeField("هدیه معرف داده شد", null=True, blank=True)
+    # ثبت‌نام: موبایل با کد پیامکی تأیید شد؟ کدام نسخه قرارداد پذیرفته شد؟
+    phone_verified_at = models.DateTimeField("تأیید موبایل", null=True, blank=True)
+    terms_version = models.CharField("نسخه قرارداد", max_length=20, blank=True)
+    terms_accepted_at = models.DateTimeField("پذیرش قرارداد", null=True, blank=True)
 
     class Meta:
         verbose_name = "حساب تعمیرگاه"

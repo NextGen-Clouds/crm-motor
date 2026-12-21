@@ -151,7 +151,7 @@ def sitemap_entries():
     if signup.signup_open():
         pages.append(("/register/", None))
     pages += [(f"/guide/{g['slug']}/", g["updated"]) for g in guides.GUIDES]
-    pages += [("/app/", None), ("/contact/", None), ("/terms/", None)]
+    pages += [("/app/", None), ("/contact/", None), ("/agreement/", None), ("/terms/", None)]
     return pages
 
 

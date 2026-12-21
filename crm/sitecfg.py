@@ -291,7 +291,8 @@ def _write(data):
 
 # ---------- ثبت‌نام و اشتراک ----------
 
-BILLING_DEFAULTS = {"trial_days": 7, "signup_open": True, "card_number": "", "card_owner": "", "bank_name": ""}
+BILLING_DEFAULTS = {"trial_days": 7, "signup_open": True, "card_number": "", "card_owner": "", "bank_name": "",
+                    "verify_phone": True}
 
 
 def billing():
@@ -304,6 +305,7 @@ def billing():
     except (TypeError, ValueError):
         out["trial_days"] = BILLING_DEFAULTS["trial_days"]
     out["signup_open"] = bool(out["signup_open"])
+    out["verify_phone"] = bool(out["verify_phone"])
     return out
 
 
@@ -314,6 +316,7 @@ def clean_billing(data):
     if out["trial_days"] > 365:
         errors["trial_days"] = "دوره رایگان حداکثر ۳۶۵ روز."
     out["signup_open"] = data.get("signup_open") in ("1", "on", "true", True)
+    out["verify_phone"] = data.get("verify_phone") in ("1", "on", "true", True)
     card = re.sub(r"\D", "", (data.get("card_number") or "").translate(PERSIAN_DIGITS))
     if card and len(card) != 16:
         errors["card_number"] = "شماره کارت ۱۶ رقم است."

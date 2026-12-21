@@ -1769,6 +1769,10 @@ class PlatformBase(TestCase):
         self.tenancy, self.call = tenancy, call_command
         call_command("create_tenant", "shop2", password="pass-12345", name="تعمیرگاه دوم", stdout=StringIO())
         call_command("platform_user", "boss", password="panel-pass-1", stdout=StringIO())
+        # تأیید موبایل با کد در ثبت‌نام جدا آزموده می‌شود (SignupVerifyTests)
+        from . import sitecfg
+
+        sitecfg.save_billing({**sitecfg.billing(), "verify_phone": False})
 
     def signup(self, client=None, **extra):
         data = {"owner_name": "رضا نوری", "phone": "09121112233", "shop_name": "رضا موتور", "city": "تهران",
@@ -2027,7 +2031,7 @@ class SignupSubscriptionTests(PlatformBase):
         page = self.signup(slug="Moto۱۲٣", accept="")
         self.assertEqual(page.context["form"].cleaned_data["slug"], "moto123")
         self.assertContains(page, 'id="id_accept_error"')
-        self.assertContains(page, "برای ساخت حساب، این گزینه را تأیید کنید.")
+        self.assertContains(page, "برای ساخت حساب، قرارداد استفاده را بخوانید و تیکش را بزنید.")
         self.assertNotContains(page, "Kavir-Motor-1405")
         self.assertFalse(self.tenancy.exists("moto123"))
 
@@ -4425,3 +4429,110 @@ class AndroidApiV11Tests(AndroidApiTests):
         self.assertContains(page, "۲ بار")
         panel.post("/panel/app/", {"action": "clear_crashes"}, HTTP_HOST="pistonlabs.ir")
         self.assertContains(panel.get("/panel/app/", HTTP_HOST="pistonlabs.ir"), "خرابی گزارش نشده")
+
+
+class SignupVerifyTests(PlatformBase):
+    """ثبت‌نام: قرارداد اجباری، و تعمیرگاه فقط بعد از کد پیامکی درست ساخته می‌شود."""
+
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+
+        sitecfg.save_billing({**sitecfg.billing(), "verify_phone": True})
+        sitecfg.save_sms({"enabled": True, "username": "piston", "password": "secret-pass", "sender": "",
+                          "bodies": {"otp": "777"}})
+        self.sent = []
+
+    def gate(self, fail=False):
+        import json
+
+        def reply(req, timeout=None):
+            self.sent.append(json.loads(req.data))
+            return fara_reply("35", status=0, text="Blacklist") if fail else fara_reply("4512345678901234")
+
+        return mock.patch("urllib.request.urlopen", side_effect=reply)
+
+    def verify(self, code="12345", action="verify"):
+        with self.gate():
+            return self.client.post("/register/", {"step": "verify", "code": code, "action": action},
+                                    HTTP_HOST="pistonlabs.ir", REMOTE_ADDR="1.2.3.4")
+
+    def start(self, **extra):
+        with self.gate(), mock.patch("crm.otp.secrets.randbelow", return_value=12345):
+            return self.signup(**extra)
+
+    def shop_made(self):
+        from .models import ShopAccount
+
+        with self.platform():
+            return ShopAccount.objects.filter(slug="newshop").first()
+
+    def test_shop_is_created_only_after_the_right_code(self):
+        page = self.start()
+        self.assertContains(page, "کد ۵ رقمی")
+        self.assertEqual((self.sent[-1]["to"], self.sent[-1]["bodyId"], self.sent[-1]["text"]), ("09121112233", 777, "12345"))
+        self.assertIsNone(self.shop_made())
+        self.assertFalse(self.tenancy.exists("newshop"))
+        self.assertContains(self.verify("54321"), "کد درست نیست")
+        self.assertIsNone(self.shop_made())
+        done = self.verify("۱۲۳۴۵")
+        self.assertRedirects(done, "/register/done/", fetch_redirect_response=False)
+        acc = self.shop_made()
+        self.assertIsNotNone(acc.phone_verified_at)
+        self.assertEqual(acc.terms_version, "1")
+        self.assertIsNotNone(acc.terms_accepted_at)
+        # رمزی که در فرم نوشته شد، همان رمز ورود است (فقط hash آن نگه داشته شده بود)
+        self.shop_client()
+
+    def test_password_is_kept_only_as_hash_until_verified(self):
+        from django.core.cache import cache
+
+        self.start()
+        with self.platform():
+            pid = self.client.session["signup_pid"]
+        pending = cache.get(f"signup-pending:{pid}")
+        self.assertNotIn("password", pending["data"])
+        self.assertNotIn("Kavir-Motor-1405", str(pending))
+        self.assertTrue(pending["data"]["password_hash"].startswith(("pbkdf2", "argon2", "bcrypt", "scrypt")))
+
+    def test_resend_waits_and_edit_goes_back_to_the_form(self):
+        self.start()
+        self.assertContains(self.verify(action="resend"), "یک دقیقه صبر")
+        back = self.verify(action="edit")
+        self.assertContains(back, 'value="09121112233"')
+        self.assertNotContains(back, "Kavir-Motor-1405")
+        self.assertNotContains(back, "کد ۵ رقمی")
+        # بعد از «اصلاح»، کد قبلی دیگر کار نمی‌کند
+        self.assertContains(self.verify(), "مهلت تأیید تمام شد")
+
+    def test_wrong_code_is_limited(self):
+        self.start()
+        for _ in range(5):
+            self.verify("00000")
+        self.assertContains(self.verify(), "چند بار کد اشتباه")
+        self.assertIsNone(self.shop_made())
+
+    def test_contract_must_be_ticked(self):
+        page = self.start(accept="")
+        self.assertContains(page, "قرارداد استفاده را بخوانید")
+        self.assertEqual(self.sent, [])
+        self.assertContains(self.client.get("/register/", HTTP_HOST="pistonlabs.ir"), 'href="/agreement/"')
+        agreement = self.client.get("/agreement/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(agreement, "قرارداد استفاده از پیستون")
+        self.assertContains(agreement, "نسخه ۱")
+
+    def test_no_sms_panel_means_no_signup(self):
+        from . import sitecfg
+
+        sitecfg.save_sms({"enabled": False, "username": "", "password": "", "sender": "", "bodies": {}})
+        page = self.start()
+        self.assertContains(page, "ارسال کد تأیید الان ممکن نیست")
+        self.assertContains(self.verify(), "کد منقضی شده")
+        self.assertIsNone(self.shop_made())
+
+    def test_panel_switch_turns_verification_off(self):
+        from . import sitecfg
+
+        sitecfg.save_billing({**sitecfg.billing(), "verify_phone": False})
+        self.assertRedirects(self.start(), "/register/done/", fetch_redirect_response=False)
+        self.assertIsNone(self.shop_made().phone_verified_at)

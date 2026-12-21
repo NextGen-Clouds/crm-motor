@@ -68,8 +68,8 @@ class SignupForm(forms.Form):
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
     accept = forms.BooleanField(
-        label="قوانین استفاده را قبول دارم",
-        error_messages={"required": "برای ساخت حساب، این گزینه را تأیید کنید."},
+        label="قرارداد استفاده از پیستون را خوانده‌ام و قبول دارم",
+        error_messages={"required": "برای ساخت حساب، قرارداد استفاده را بخوانید و تیکش را بزنید."},
     )
     website = forms.CharField(required=False)  # مخفی؛ فقط ربات‌ها پرش می‌کنند
     ref = forms.CharField(label="کد معرف", max_length=30, required=False,
@@ -157,10 +157,13 @@ def create_shop(form):
 
 
 def _create_shop(form):
+    from . import agreement
+
     d = form.cleaned_data
+    # از مرحله تأیید موبایل فقط hash رمز می‌آید؛ رمز موقت تصادفی و بعد همان hash
     call_command(
-        "create_tenant", d["slug"], name=d["shop_name"], password=d["password"], username=d["phone"],
-        owner=d["owner_name"], phone=d["phone"], stdout=StringIO(),
+        "create_tenant", d["slug"], name=d["shop_name"], password=d.get("password") or secrets.token_urlsafe(18),
+        username=d["phone"], owner=d["owner_name"], phone=d["phone"], stdout=StringIO(),
     )
     from . import rewards
 
@@ -173,6 +176,8 @@ def _create_shop(form):
     ShopAccount.objects.create(
         slug=d["slug"], shop_name=d["shop_name"], owner_name=d["owner_name"], phone=d["phone"], city=d.get("city", ""),
         paid_until=until, source=ShopAccount.SOURCE_SIGNUP, signup_ip=form.ip[:45], referred_by=referrer,
+        terms_version=agreement.VERSION, terms_accepted_at=timezone.now(),
+        phone_verified_at=timezone.now() if d.get("phone_verified") else None,
     )
     subscription.write_state(d["slug"], until)
     if form.ip:
@@ -183,6 +188,9 @@ def _create_shop(form):
 
     with tenancy.using(d["slug"]):
         owner = User.objects.get(username=d["phone"])
+        if d.get("password_hash"):
+            owner.password = d["password_hash"]
+            owner.save(update_fields=["password"])
         ticket = (owner.username, owner.get_session_auth_hash())
     cache.set(welcome_key(d["slug"], token), ticket, WELCOME_TTL)
     return d["slug"], token
@@ -190,3 +198,40 @@ def _create_shop(form):
 
 def form_ip(request):
     return client_ip(request)
+
+
+# ---------- تأیید موبایل با کد پیامکی، قبل از ساخت تعمیرگاه ----------
+
+PENDING_TTL = 15 * 60
+
+
+def verify_needed():
+    return sitecfg.billing()["verify_phone"]
+
+
+def save_pending(form):
+    """فرم درست بود؛ تا تأیید کد، اطلاعات روی سرور می‌ماند (رمز فقط به‌صورت hash). خروجی: شناسه."""
+    from django.contrib.auth.hashers import make_password
+
+    data = {k: v for k, v in form.cleaned_data.items() if k not in ("password", "website", "accept")}
+    data["password_hash"] = make_password(form.cleaned_data["password"])
+    pid = secrets.token_urlsafe(18)
+    cache.set(f"signup-pending:{pid}", {"data": data, "ip": form.ip}, PENDING_TTL)
+    return pid
+
+
+def load_pending(pid):
+    return cache.get(f"signup-pending:{pid}") if pid else None
+
+
+def drop_pending(pid):
+    if pid:
+        cache.delete(f"signup-pending:{pid}")
+
+
+class Verified:
+    """ثبت‌نامی که موبایلش تأیید شد؛ همان چیزی که create_shop از فرم می‌خواهد."""
+
+    def __init__(self, pending):
+        self.cleaned_data = {**pending["data"], "phone_verified": True}
+        self.ip = pending["ip"]

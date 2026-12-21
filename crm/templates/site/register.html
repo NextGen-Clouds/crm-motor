@@ -16,12 +16,34 @@
             {% if contact.instagram %}<a class="btn outline" href="{{ contact.instagram }}" rel="noopener">{% icon "camera" %}اینستاگرام</a>{% endif %}
             <a class="btn outline" href="/#contact">راه‌های تماس</a>
           </div>
+        {% elif otp_step %}
+          <p class="signup-intro">یک قدم مانده: تأیید شماره موبایل</p>
+          <form method="post" class="form-card verify-card" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="step" value="verify">
+            {% if otp_step.error %}<div class="form-error" role="alert">{{ otp_step.error }}</div>{% endif %}
+            {% if otp_step.message and not otp_step.error %}<p class="hint" role="status">{{ otp_step.message }}</p>{% endif %}
+            {% if otp_step.failed %}<p>کد تأیید برای <b dir="ltr">{{ otp_step.phone|fa }}</b> هنوز فرستاده نشده.</p>
+            {% else %}<p>کد ۵ رقمی به <b dir="ltr">{{ otp_step.phone|fa }}</b> پیامک شد. همان را این‌جا بنویسید.</p>{% endif %}
+            <div class="fld wide">
+              <label for="code">کد تأیید</label>
+              <div class="input-row">{% icon "lock" %}<input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code"
+                maxlength="10" dir="ltr" placeholder="۱۲۳۴۵" autofocus required></div>
+              <p class="hint">کد تا ۵ دقیقه معتبر است. اگر تا یک دقیقه پیامک نرسید، «ارسال دوباره کد» را بزنید.</p>
+            </div>
+            <button class="btn primary submit" type="submit" name="action" value="verify">تأیید و ساخت تعمیرگاه{% icon "chev-left" %}</button>
+            <div class="verify-actions">
+              <button class="btn outline" type="submit" name="action" value="resend" formnovalidate>ارسال دوباره کد</button>
+              <button class="btn outline" type="submit" name="action" value="edit" formnovalidate>شماره اشتباه است؟ اصلاح فرم</button>
+            </div>
+          </form>
         {% else %}
           <p class="signup-intro">{% if trial_days %}{{ trial_days|fa }} روز رایگان، بدون نیاز به کارت بانکی{% else %}برای تعمیرگاه خودتان یک حساب مدیر بسازید.{% endif %}</p>
           {% if referrer %}<p class="ref-banner">🎁 «{{ referrer.shop_name }}» شما را معرفی کرده{% if friend_days %}؛ {{ friend_days|fa }} روز رایگان بیشتر می‌گیرید{% endif %}.</p>{% endif %}
           <form method="post" class="form-card" novalidate>
             {% csrf_token %}
             {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            {% if form_notice %}<div class="form-error" role="alert">{{ form_notice }}</div>{% endif %}
             <div class="fgrid">
               {% include "site/_signup_field.html" with field=form.owner_name symbol="user" %}
               {% include "site/_signup_field.html" with field=form.phone symbol="phone" %}
@@ -49,7 +71,7 @@
               {% include "site/_signup_field.html" with field=form.ref symbol="users" %}
             </details>
             <div class="hp" aria-hidden="true"><label>وب‌سایت <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-            <label class="consent">{{ form.accept }}<span>اطلاعات تعمیرگاه متعلق به من است و موافقم پیستون فقط برای ارائهٔ خدمات برنامه از آن استفاده کند.</span></label>
+            <label class="consent">{{ form.accept }}<span><a href="/agreement/" target="_blank" rel="noopener">قرارداد استفاده از پیستون</a> را خوانده‌ام و قبول دارم. اطلاعات تعمیرگاه مال من است و پیستون فقط برای ارائهٔ خدمات برنامه از آن استفاده می‌کند.</span></label>
             {{ form.accept.errors }}
             <button class="btn primary submit" type="submit">ساخت حساب تعمیرگاه{% icon "chev-left" %}</button>
           </form>

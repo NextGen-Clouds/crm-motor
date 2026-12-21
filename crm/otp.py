@@ -87,3 +87,47 @@ def check_code(request, phone, code):
     cache.delete(key)
     user = User.objects.filter(pk=data["user"], is_active=True).first()
     return user, "" if user else "این حساب غیرفعال است."
+
+
+# ---------- تأیید موبایل در ثبت‌نام ----------
+
+SIGNUP_CODE_TTL = 5 * 60
+SIGNUP_PHONE_SENDS_PER_HOUR = 3
+
+
+def send_signup_code(request, phone):
+    """(فرستاده شد؟, پیام). کد ۵ رقمی برای تأیید موبایل قبل از ساخت تعمیرگاه؛ هزینه با پیستون."""
+    wait_key = _key(request, "signup-wait", phone)
+    if cache.get(wait_key):
+        return False, "کد تازه فرستاده شده. یک دقیقه صبر کنید و دوباره بزنید."
+    if _bump(_key(request, "signup-phone", phone), 3600) > SIGNUP_PHONE_SENDS_PER_HOUR or \
+            _bump(_key(request, "signup-ip", client_ip(request)), 3600) > IP_SENDS_PER_HOUR:
+        return False, "تعداد درخواست کد زیاد شد. یک ساعت دیگر دوباره امتحان کنید یا به پشتیبانی پیام بدهید."
+    if not sms.signup_code_ready():
+        return False, "ارسال کد تأیید الان ممکن نیست. کمی بعد دوباره امتحان کنید یا به پشتیبانی پیام بدهید."
+    cache.set(wait_key, 1, RESEND_WAIT)
+    code = f"{secrets.randbelow(100000):05d}"
+    ok, _error = sms.send_signup_code(phone, code)
+    if not ok:
+        cache.delete(wait_key)
+        return False, "پیامک کد تأیید نرفت. کمی بعد دوباره امتحان کنید یا به پشتیبانی پیام بدهید."
+    cache.set(_key(request, "signup-code", phone), {"h": _hash(phone, code), "tries": 0}, SIGNUP_CODE_TTL)
+    return True, ""
+
+
+def check_signup_code(request, phone, code):
+    """'' اگر کد درست است؛ وگرنه پیام خطا. هر کد ۵ بار امتحان."""
+    key = _key(request, "signup-code", phone)
+    data = cache.get(key)
+    code = to_en_digits(code or "").strip()
+    if not data:
+        return "کد منقضی شده. «ارسال دوباره کد» را بزنید."
+    data["tries"] += 1
+    if data["tries"] > MAX_TRIES:
+        cache.delete(key)
+        return "چند بار کد اشتباه زده شد. «ارسال دوباره کد» را بزنید."
+    if not (len(code) == 5 and code.isdigit() and constant_time_compare(_hash(phone, code), data["h"])):
+        cache.set(key, data, SIGNUP_CODE_TTL)
+        return "کد درست نیست؛ همان ۵ رقمی را که پیامک شد بنویسید."
+    cache.delete(key)
+    return ""

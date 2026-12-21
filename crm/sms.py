@@ -246,6 +246,31 @@ def otp_ready():
     return bool(cfg and cfg["bodies"].get("otp"))
 
 
+def signup_code_ready():
+    """کد تأیید ثبت‌نام از سایت اصلی ممکن است؟ (پنل فراپیامک با الگوی «کد تأیید»؛ یا محیط آزمایشی بدون پنل)"""
+    cfg = _panel()
+    if cfg is not None:
+        return bool(cfg["bodies"].get("otp"))
+    return settings.SMS_BACKEND == "console" and settings.DEBUG
+
+
+def send_signup_code(phone, code):
+    """کد تأیید ثبت‌نام، از سایت اصلی (پلتفرم) با الگوی «کد تأیید». هزینه با پیستون؛ در کیف پول هیچ تعمیرگاهی نیست."""
+    cfg = _panel()
+    if cfg is None:
+        if settings.SMS_BACKEND == "console" and settings.DEBUG:
+            logger.info("SMS (console) signup code to %s: %s", phone, code)
+            return True, ""
+        return False, "پنل پیامک تنظیم نیست."
+    body = cfg["bodies"].get("otp")
+    if not body:
+        return False, "الگوی «کد تأیید» در پنل پیامک تنظیم نیست."
+    ok, error = _fara_send(cfg, "BaseServiceNumber", {"text": _arg(code), "to": phone, "bodyId": int(body)})
+    if not ok:
+        logger.warning("signup code SMS failed: %s", error)
+    return ok, error
+
+
 def _log(phone, kind, cost, ok, error):
     """سابقه همین تعمیرگاه (دیتابیس خودش) برای «کیف پول پیامک». خطای ثبت سابقه، ارسال را خراب نمی‌کند."""
     from django.db import transaction

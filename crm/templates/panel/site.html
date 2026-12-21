@@ -38,6 +38,8 @@
   <form method="post" class="form-grid">{% csrf_token %}
     <input type="hidden" name="section" value="billing">
     <label class="check"><input type="checkbox" name="signup_open" value="1" {% if b.signup_open %}checked{% endif %}> ثبت‌نام آنلاین باز است (pistonlabs.ir/register)</label>
+    <label class="check"><input type="checkbox" name="verify_phone" value="1" {% if b.verify_phone %}checked{% endif %}> تأیید موبایل با کد پیامکی در ثبت‌نام (بدون کد، تعمیرگاه ساخته نمی‌شود)</label>
+    {% if b.verify_phone and not otp_ready %}<p class="note warn">الگوی «کد تأیید» در <a href="/panel/sms/">پنل پیامک</a> تنظیم نیست؛ تا تنظیم نشود، کسی نمی‌تواند ثبت‌نام کند.</p>{% endif %}
     <div class="field"><label for="trial_days">روزهای رایگان بعد از ثبت‌نام</label><input type="text" id="trial_days" name="trial_days" value="{{ b.trial_days|fa }}" inputmode="numeric"></div>
     <div class="section-title" style="margin-top:.4rem">کارت Piston Labs برای واریز تمدید</div>
     <div class="field"><label for="card_number">شماره کارت</label><input type="text" id="card_number" name="card_number" value="{{ b.card_number }}" inputmode="numeric" class="ltr"></div>
