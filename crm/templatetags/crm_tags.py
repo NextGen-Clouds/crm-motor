@@ -96,6 +96,13 @@ def icon(name, cls=""):
 
 
 @register.filter
+def mmss(seconds):
+    """مدت صدا: ۷۵ ← «۱:۱۵»"""
+    seconds = int(seconds or 0)
+    return to_fa_digits(f"{seconds // 60}:{seconds % 60:02d}")
+
+
+@register.filter
 def initial(value):
     """حرف اول نام برای آواتار"""
     text = str(value or "").strip()

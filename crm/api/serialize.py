@@ -2,7 +2,7 @@
 from django.urls import reverse
 from django.utils import timezone
 
-from .. import job_actions
+from .. import job_actions, services
 from ..models import JobLine, Visit
 from ..permissions import can, is_owner
 from ..templatetags.crm_tags import jdate
@@ -59,6 +59,22 @@ def photo(p):
             "url": reverse("crm:api_photo", args=[p.pk]), "created": d(p.created_at)}
 
 
+def voice(v):
+    return {"id": v.pk, "seconds": v.seconds, "by": v.username, "created": d(v.created_at),
+            "url": reverse("crm:api_voice", args=[v.pk])}
+
+
+def last_job(info):
+    """«مثل دفعه قبل»: شماره، تاریخ و نام کارهای قبلی (بدون مبلغ)."""
+    return {"no": info["no"], "date": d(info["date"]), "text": info["text"]} if info else None
+
+
+def appointment(a):
+    return {"id": a.pk, "name": a.name, "title": a.title, "phone": a.phone, "date": d(a.date),
+            "time": a.time.strftime("%H:%M") if a.time else "", "service": a.service, "bike": a.bike, "status": a.status,
+            "status_label": a.get_status_display(), "online": a.is_online}
+
+
 def _no_price(row):
     return {**row, "unit_price": None, "amount": None}
 
@@ -70,6 +86,7 @@ def job_full(request, v):
     lines = list(v.lines.all())
     payments = list(v.payments.all()) if prices else []
     paid = sum(p.amount for p in payments)
+    editable = not job_actions.locked(request.user, v)
     data.update({
         "km": v.km, "notes": v.notes, "customer_note": v.customer_note, "estimate": v.estimate if prices else None,
         "complaint": v.complaint, "discount": v.discount if prices else None,
@@ -81,6 +98,9 @@ def job_full(request, v):
         "lines": [line(l) if prices else _no_price(line(l)) for l in lines],
         "payments": [payment(p) for p in payments],
         "photos": [photo(p) for p in v.photos.all()],
+        "voices": [voice(x) for x in v.voices.all()],
+        # فقط وقتی کارت هنوز خالی است پیشنهاد می‌شود
+        "repeat": last_job(services.last_job_info(v.motorcycle, v)) if editable and not lines else None,
         "checklist": [{"label": label, "ok": bool(good)} for label, good in v.checklist_rows],
         "items_received": v.items_received or [],
         "timeline": [{"code": t["code"], "label": t["label"], "at": d(t["at"])} for t in v.timeline],
@@ -88,7 +108,7 @@ def job_full(request, v):
         "public_link": job_actions.public_link(request, v) if prices else "",
         "web_url": reverse("crm:job_detail", args=[v.pk]),
         "can": {
-            "edit": not job_actions.locked(request.user, v),
+            "edit": editable,
             "pay": prices and not job_actions.locked(request.user, v, allow_payment=True),
             "status": [code for code, _ in Visit.STATUS_CHOICES
                        if code != v.status and not job_actions.status_problem(request.user, v, code)],

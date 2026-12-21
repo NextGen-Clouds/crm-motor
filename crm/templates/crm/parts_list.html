@@ -6,6 +6,8 @@
   <div><h1><span class="h-ico c-brand">{% icon "box" %}</span>قطعات و موجودی انبار</h1><div class="sub">موجودی با هر خرید، فروش و ثبت قطعه روی کار خودکار به‌روز می‌شود.</div></div>
   <div class="actions">
     {% if user.is_staff %}<a class="btn secondary" href="{% url 'crm:purchase_new' %}">{% icon "truck" %}ثبت خرید</a>{% endif %}
+    {% if user.is_staff %}<a class="btn secondary" href="{% url 'crm:prices_bulk' %}">{% icon "percent" %}گرانی یک‌جا</a>{% endif %}
+    <a class="btn secondary" href="{% url 'crm:stock_count' %}">{% icon "list" %}شمارش</a>
     {% if acl.prices %}<a class="btn primary" href="{% url 'crm:part_new' %}">{% icon "plus" %}قطعه جدید</a>{% endif %}
   </div>
 </div>
@@ -15,10 +17,10 @@
   <a class="tile c-amber {% if low_count %}hl{% endif %}" href="{% url 'crm:shopping' %}"><div class="top"><span class="label">رو به اتمام</span><span class="bubble">{% icon "alert" %}</span></div><span class="value">{{ low_count|fa }}</span><span class="hint">لیست خرید</span></a>
   {% if acl.sales %}<a class="tile c-teal" href="{% url 'crm:sale_new' %}"><div class="top"><span class="label">فروش پشت پیشخوان</span><span class="bubble">{% icon "store" %}</span></div><span class="value" style="font-size:1rem">فروش قطعه</span></a>{% endif %}
 </div>
-<form class="searchbar" method="get" style="margin-bottom:.7rem">
+<div class="scan-field" style="margin-bottom:.7rem"><form class="searchbar" method="get">
   {% icon "search" %}<input type="search" name="q" value="{{ q }}" placeholder="نام قطعه، کد، برند یا مدل موتور" aria-label="جستجوی قطعه">
   {% if category %}<input type="hidden" name="cat" value="{{ category }}">{% endif %}
-</form>
+</form><button class="btn secondary" type="button" data-scan="go" data-scan-title="بارکد قطعه" aria-label="اسکن بارکد قطعه">{% icon "scan" %}</button></div>
 {% if categories %}
 <div class="chips filter-chips">
   <a class="pill {% if not category and not low_only %}c-brand{% endif %}" href="{% url 'crm:parts_list' %}">همه</a>

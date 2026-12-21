@@ -7,7 +7,11 @@
     <h1>سلام{% if user.first_name %} {{ user.first_name }}{% endif %} 👋</h1>
     <div class="sub">امروز {{ today|jlong }} · {{ shop.name }}</div>
   </div>
+  {% if not first_job %}<div class="actions"><button class="btn secondary sm" type="button" data-scan="go">{% icon "scan" "sm" %}اسکن</button></div>{% endif %}
 </div>
+{% include "crm/_requests.html" with back=request.path %}
+{% if tonight %}<a class="card row evening-link" href="{% url 'crm:evening' %}"><span class="h-ico c-violet">{% icon "moon" %}</span><span class="grow strong">خلاصه امروز آماده است</span>{% icon "chev-left" "sm" %}</a>{% endif %}
+{% include "crm/_left_behind.html" %}
 
 {% if first_job and acl.intake %}
 <div class="card start-card">

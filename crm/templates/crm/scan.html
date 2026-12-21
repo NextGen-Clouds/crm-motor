@@ -1,0 +1,13 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}اسکن{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1><span class="h-ico">{% icon "scan" %}</span>اسکن</h1>
+  <div class="sub">برچسب QR موتور، QR رسید پذیرش یا بارکد قطعه؛ هر کدام بود همان باز می‌شود.</div></div></div>
+<div class="card book-state">
+  {% if found %}<p class="note warn" role="alert">{% icon "alert" "sm" %} {{ found.message }}{% if found.code %} <b dir="ltr">{{ found.code }}</b>{% endif %}</p>{% endif %}
+  <button class="btn primary lg" type="button" data-scan="go">{% icon "scan" %}{% if found %}دوباره اسکن کنید{% else %}باز کردن دوربین{% endif %}</button>
+  {% if new_part %}<p style="margin:.9rem 0 0"><a class="btn secondary" href="{{ new_part }}">{% icon "plus" "sm" %}ثبت قطعه تازه با همین بارکد</a></p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% if not found %}<script>addEventListener("load", function () { document.querySelector("#main [data-scan]").click(); });</script>{% endif %}{% endblock %}

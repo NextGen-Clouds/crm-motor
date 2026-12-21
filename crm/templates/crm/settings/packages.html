@@ -1,0 +1,31 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}پکیج‌های آماده{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumb"><a href="{% url 'crm:settings' %}">تنظیمات</a></div>
+    <h1><span class="h-ico c-brand">{% icon "layers" %}</span>پکیج‌های آماده</h1>
+    <div class="sub">کارهایی که همیشه با هم انجام می‌دهید را یک بار بسازید؛ بعد روی کارت کار با یک دکمه اضافه می‌شود و قطعه‌ها از انبار کم می‌شود.</div>
+  </div>
+  <div class="actions"><a class="btn primary" href="{% url 'crm:settings_package_new' %}">{% icon "plus" %}پکیج تازه</a></div>
+</div>
+<div class="card flush">
+  {% if packages %}
+  <ul class="list pad">
+    {% for r in packages %}
+    <li class="clickable" {% if not r.p.is_active %}style="opacity:.6"{% endif %}><a class="row" href="{% url 'crm:settings_package' r.p.pk %}">
+      <span class="h-ico c-brand">{% icon "layers" %}</span>
+      <div class="grow"><div class="strong">{{ r.p.name }}{% if not r.p.is_active %} <span class="pill c-gray">غیرفعال</span>{% endif %}</div>
+        <div class="muted">{{ r.info.text|default:"بدون ردیف" }}</div>
+        {% if r.off %}<span class="pill c-amber">{% icon "alert" %}غیرفعال شده: {{ r.off|join:"، " }}</span>{% endif %}</div>
+      <div class="end"><div class="strong">{{ r.info.price|money }} <span class="muted">ت</span></div><small class="muted">قیمت امروز</small></div>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">{% icon "layers" %}هنوز پکیجی نساخته‌اید.<br>مثلاً «سرویس کامل ۱۲۵»: اجرت سرویس + روغن + فیلتر + شمع.
+    <div style="margin-top:.8rem"><a class="btn primary" href="{% url 'crm:settings_package_new' %}">{% icon "plus" "sm" %}ساخت اولین پکیج</a></div></div>
+  {% endif %}
+</div>
+{% endblock %}

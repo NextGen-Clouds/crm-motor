@@ -8,11 +8,13 @@
     <div class="sub">{% if acl.all_jobs %}{{ open_count|fa }} موتور در تعمیرگاه است.{% else %}{{ open_count|fa }} کار باز به نام شماست.{% endif %} روی هر کارت بزنید تا جزئیات باز شود.</div>
   </div>
   <div class="actions">
+    <button class="btn secondary" type="button" data-scan="go">{% icon "scan" %}اسکن</button>
     {% if acl.appointments %}<a class="btn secondary" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>{% endif %}
     {% if acl.intake %}<a class="btn primary" href="{% url 'crm:job_new' %}">{% icon "plus" %}پذیرش موتور</a>{% endif %}
   </div>
 </div>
 
+{% include "crm/_left_behind.html" %}
 {% if open_count %}<nav class="board-jump" aria-label="رفتن به وضعیت">{% for col in columns %}{% if col.jobs %}<a class="c-{{ col.code|status_class }}" href="#col-{{ col.code }}">{{ col.label }} <b>{{ col.jobs|length|fa }}</b></a>{% endif %}{% endfor %}</nav>{% endif %}
 <div class="board">
   {% for col in columns %}

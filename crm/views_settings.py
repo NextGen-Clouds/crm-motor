@@ -26,7 +26,9 @@ from .forms_settings import (
     ExpenseCategoryFormSet, MotorcycleFormSet, PasswordResetByOwnerForm, ServiceFormSet, ShopInfoForm,
     SmsSettingsForm, TechnicianFormSet, UserCreateForm,
 )
-from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, ServiceType, ShopSettings, Technician
+from .models import (
+    BikeBrand, BikeModel, Customer, ExpenseCategory, ServicePackage, ServiceType, ShopSettings, Technician,
+)
 from .permissions import owner_required
 from .templatetags.crm_tags import jdate
 from .version import app_version
@@ -53,11 +55,19 @@ def settings_home(request):
     services_qs = ServiceType.objects.filter(is_active=True)
     no_price = services_qs.filter(default_price=0).count()
     users = User.objects.filter(is_active=True)
+    packages = ServicePackage.objects.filter(is_active=True).count()
     cards = [
         {"url": "crm:settings_shop", "icon": "store", "c": "brand", "title": "اطلاعات مغازه",
          "sub": shop.name, "warn": "" if shop.phone else "تلفن وارد نشده"},
         {"url": "crm:settings_services", "icon": "tag", "c": "blue", "title": "تعرفه اجرت و سرویس دوره‌ای",
          "sub": f"{services_qs.count()} خدمت فعال", "warn": f"{no_price} خدمت بدون قیمت" if no_price else ""},
+        {"url": "crm:settings_packages", "icon": "box", "c": "brand", "title": "پکیج‌های آماده",
+         "sub": f"{packages} پکیج؛ چند اجرت و قطعه با یک دکمه" if packages else "چند اجرت و قطعه با یک دکمه روی کارت کار",
+         "warn": ""},
+        {"url": "crm:settings_booking", "icon": "calendar", "c": "teal", "title": "نوبت آنلاین",
+         "sub": "لینک نوبت برای بیوی اینستاگرام" + ("؛ روشن است" if shop.booking_on else "؛ خاموش است"), "warn": ""},
+        {"url": "crm:prices_bulk", "icon": "percent", "c": "rose", "title": "گرانی یک‌جا",
+         "sub": "قیمت یک دسته قطعه یا همه اجرت‌ها با یک درصد", "warn": ""},
         {"url": "crm:settings_sms", "icon": "message", "c": "violet", "title": "پیامک‌ها",
          "sub": "پیامک خودکار و یادآوری (متن‌ها ثابت و تأییدشده‌اند)", "warn": ""},
         {"url": "crm:settings_users", "icon": "users", "c": "teal", "title": "کاربران و دسترسی‌ها",

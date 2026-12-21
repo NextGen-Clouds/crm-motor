@@ -12,6 +12,7 @@
     {% if acl.appointments %}<a class="c-teal" href="{% url 'crm:appointments' %}"><span class="bubble">{% icon "calendar" %}</span><span class="strong">نوبت‌ها</span><span class="muted">تقویم و نوبت‌دهی</span>{% if appts_today %}<span class="badge">{{ appts_today|fa }}</span>{% endif %}</a>{% endif %}
     {% if acl.customers %}<a class="c-violet" href="{% url 'crm:customer_list' %}"><span class="bubble">{% icon "users" %}</span><span class="strong">مشتریان</span><span class="muted">جستجو و سابقه</span></a>{% endif %}
     {% if acl.reminders %}<a class="c-amber" href="{% url 'crm:due_list' %}"><span class="bubble">{% icon "bell" %}</span><span class="strong">یادآوری و پیگیری</span><span class="muted">سرویس دوره‌ای و کار پیشنهادی</span>{% if pending or recos_due %}<span class="badge">{{ pending|add:recos_due|fa }}</span>{% endif %}</a>{% endif %}
+    <a class="c-brand" href="{% url 'crm:scan' %}" data-scan="go"><span class="bubble">{% icon "scan" %}</span><span class="strong">اسکن</span><span class="muted">برچسب موتور، رسید، بارکد قطعه</span></a>
     <a class="c-green" href="{% url 'crm:dashboard' %}?tour=1"><span class="bubble">{% icon "help" %}</span><span class="strong">راهنمای برنامه</span><span class="muted">تور قدم‌به‌قدم برنامه</span></a>
   </div>
 </div>
@@ -21,6 +22,7 @@
     {% if acl.parts %}<a class="c-brand" href="{% url 'crm:parts_list' %}"><span class="bubble">{% icon "box" %}</span><span class="strong">قطعات</span><span class="muted">موجودی و قیمت</span></a>{% endif %}
     {% if acl.sales %}<a class="c-violet" href="{% url 'crm:sale_new' %}"><span class="bubble">{% icon "store" %}</span><span class="strong">فروش قطعه</span><span class="muted">پشت پیشخوان</span></a>{% endif %}
     {% if user.is_staff %}<a class="c-teal" href="{% url 'crm:suppliers' %}"><span class="bubble">{% icon "truck" %}</span><span class="strong">خرید و فروشنده‌ها</span><span class="muted">فاکتور خرید، بدهی ما</span></a>{% endif %}
+    {% if acl.parts %}<a class="c-blue" href="{% url 'crm:stock_count' %}"><span class="bubble">{% icon "list" %}</span><span class="strong">شمارش انبار</span><span class="muted">انبارگردانی با اسکن</span></a>{% endif %}
     {% if acl.parts %}<a class="c-amber" href="{% url 'crm:shopping' %}"><span class="bubble">{% icon "cart" %}</span><span class="strong">لیست خرید</span><span class="muted">قطعه‌های رو به اتمام</span>{% if low_count %}<span class="badge">{{ low_count|fa }}</span>{% endif %}</a>{% endif %}
   </div>
 </div>{% endif %}
@@ -33,6 +35,8 @@
     <a class="c-rose" href="{% url 'crm:debtors' %}"><span class="bubble">{% icon "card" %}</span><span class="strong">بدهکاران</span><span class="muted">طلب از مشتریان</span></a>
     <a class="c-blue" href="{% url 'crm:technicians' %}"><span class="bubble">{% icon "user" %}</span><span class="strong">تعمیرکاران</span><span class="muted">پورسانت و پرداختی</span></a>
     <a class="c-green" href="{% url 'crm:report' %}"><span class="bubble">{% icon "chart" %}</span><span class="strong">گزارش و سود</span><span class="muted">سود و زیان ماهانه</span></a>
+    <a class="c-violet" href="{% url 'crm:evening' %}"><span class="bubble">{% icon "moon" %}</span><span class="strong">خلاصه امروز</span><span class="muted">موتور، دریافتی، بدهکار، صندوق</span></a>
+    <a class="c-rose" href="{% url 'crm:prices_bulk' %}"><span class="bubble">{% icon "percent" %}</span><span class="strong">گرانی یک‌جا</span><span class="muted">تغییر قیمت یک دسته با یک عدد</span></a>
     <a class="c-violet" href="{% url 'crm:cash_close' %}"><span class="bubble">{% icon "lock" %}</span><span class="strong">بستن صندوق</span><span class="muted">شمارش پول آخر روز</span></a>
     <a class="c-slate" data-no-prefetch href="{% url 'crm:activity' %}"><span class="bubble">{% icon "history" %}</span><span class="strong">چه کسی چه کرد</span><span class="muted">گزارش کارهای کاربران</span>{% if activity_new %}<span class="badge">{{ activity_new|fa }}</span>{% endif %}</a>
   </div>
@@ -44,6 +48,8 @@
     <a class="c-violet" href="{% url 'crm:sms_wallet' %}"><span class="bubble">{% icon "message" %}</span><span class="strong">کیف پول پیامک</span><span class="muted">موجودی، خرید و سابقه پیامک</span></a>
     <a class="c-slate" href="{% url 'crm:settings' %}"><span class="bubble">{% icon "sliders" %}</span><span class="strong">همه تنظیمات</span><span class="muted">مغازه، پیامک، کاربران، بکاپ</span></a>
     <a class="c-brand" href="{% url 'crm:settings_services' %}"><span class="bubble">{% icon "tag" %}</span><span class="strong">تعرفه اجرت</span><span class="muted">قیمت و فاصله سرویس</span></a>
+    <a class="c-brand" href="{% url 'crm:settings_packages' %}"><span class="bubble">{% icon "layers" %}</span><span class="strong">پکیج‌های آماده</span><span class="muted">چند اجرت و قطعه با یک دکمه</span></a>
+    <a class="c-teal" href="{% url 'crm:settings_booking' %}"><span class="bubble">{% icon "calendar" %}</span><span class="strong">نوبت آنلاین</span><span class="muted">لینک نوبت برای اینستاگرام</span></a>
     <a class="c-teal" href="{% url 'crm:settings_users' %}"><span class="bubble">{% icon "users" %}</span><span class="strong">کاربران</span><span class="muted">نقش‌ها، دسترسی، رمز</span></a>
     <a class="c-violet" href="{% url 'crm:settings_sms' %}"><span class="bubble">{% icon "message" %}</span><span class="strong">پیامک‌ها</span><span class="muted">خودکار و یادآوری</span></a>
   </div>

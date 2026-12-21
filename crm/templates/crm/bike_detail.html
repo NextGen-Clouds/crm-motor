@@ -1,0 +1,45 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}{{ bike.title|default:"موتور" }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="job-hero">
+    <span class="avatar lg av-{{ customer.phone|avatar }}">{% icon "bike" "lg" %}</span>
+    <div class="grow">
+      {% if acl.customers %}<div class="crumb"><a href="{% url 'crm:customer_detail' customer.pk %}">{{ customer.full_name|default:customer.phone|fa }}</a></div>{% endif %}
+      <h1 style="margin:0">{{ bike.title|default:"مدل نامشخص" }}</h1>
+      <div class="muted">{% if bike.plate %}پلاک {{ bike.plate|fa }}{% else %}بدون پلاک{% endif %}{% if bike.current_km %} · {{ bike.current_km|money }} کیلومتر{% endif %}{% if not acl.customers %} · {{ customer.full_name|default:"مشتری" }}{% endif %}</div>
+    </div>
+    <div class="actions">
+      <a class="btn secondary sm" href="{% url 'crm:bike_label' bike.pk %}" target="_blank">{% icon "qr" "sm" %}برچسب QR</a>
+    </div>
+  </div>
+  {% if open_job %}
+  <a class="note warn row" style="margin-top:.9rem" href="{% url 'crm:job_detail' open_job.pk %}"><span class="grow">این موتور الان داخل تعمیرگاه است: <b>کار #{{ open_job.no|fa }}</b> ({{ open_job.get_status_display }})</span>{% icon "chev-left" "sm" %}</a>
+  {% endif %}
+  {% if acl.intake %}
+  <div class="submit-pair" style="margin-top:.9rem">
+    <a class="btn {% if open_job %}secondary{% else %}primary{% endif %}" href="{% url 'crm:job_new' %}?bike={{ bike.pk }}">{% icon "plus" %}پذیرش این موتور</a>
+    <a class="btn secondary" href="{% url 'crm:visit_new' %}?bike={{ bike.pk }}">{% icon "zap" %}سرویس سریع</a>
+  </div>{% endif %}
+</div>
+{% if last %}<p class="note">{% icon "repeat" "sm" %} دفعه قبل ({{ last.date|jdate }}): {{ last.text }}</p>{% endif %}
+<div class="card">
+  <div class="card-head"><h2><span class="h-ico c-slate">{% icon "history" %}</span>سابقه این موتور</h2><span class="muted">{{ jobs|length|fa }} کار</span></div>
+  {% if jobs %}
+  <ul class="list">
+    {% for v in jobs %}
+    <li>
+      <a class="row" href="{% url 'crm:job_detail' v.pk %}">
+        <div class="grow"><span class="strong">{{ v.date|jdate }}</span> <span class="pill c-{{ v.status|status_class }}">{{ v.get_status_display }}</span></div>
+        {% if v.total_price and acl.prices %}<div class="strong">{{ v.total_price|money }} <span class="muted">ت</span></div>{% endif %}
+      </a>
+      <div class="muted">#{{ v.no|fa }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}{% if v.technician %} · {{ v.technician }}{% endif %}</div>
+      <div class="chips">{% for l in v.lines.all %}<span class="chip">{{ l.description }}</span>{% endfor %}</div>
+      {% if v.complaint %}<div class="muted" style="margin-top:.3rem">{{ v.complaint }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="empty">{% icon "file" %}هنوز کاری برای این موتور ثبت نشده.</div>{% endif %}
+</div>
+{% endblock %}

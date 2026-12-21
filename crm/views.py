@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import accounting, activity, job_actions, ratings, rewards, services, sitecfg, sms, tenancy, tour
+from . import accounting, activity, booking, job_actions, ratings, rewards, services, sitecfg, sms, tenancy, tour
 from .permissions import (
     can, is_owner, job_access, my_technician, owner_required, safe_next, section_required, visible_jobs,
 )
@@ -28,7 +28,8 @@ from .models import (
 )
 from .photos import ERROR_NOT_IMAGE, set_photo
 from .templatetags.crm_tags import qty
-from .utils import normalize_phone, to_en_digits, to_fa_digits
+from .utils import jalali_str, normalize_phone, to_en_digits, to_fa_digits
+from .views_tools import left_behind_context
 
 
 SMS_LOW = 20  # زیر این مقدار، روی داشبورد صاحب تعمیرگاه یادآوری خرید پیامک دیده می‌شود
@@ -89,6 +90,9 @@ def dashboard(request):
             "appointments": Appointment.objects.filter(date=today, status=Appointment.STATUS_BOOKED)[:6],
             "recos_due": services.recommendations_due(today, extra_days=0).count(),
             "low_count": len(services.low_stock_parts()),
+            "requests": booking.pending_requests()[:3] if can(request.user, "appointments") else [],
+            **left_behind_context(request, limit=3),
+            "tonight": is_owner(request.user) and timezone.localtime().hour >= 18,
             "today": today,
             "first_job": (fresh := not Visit.objects.exists()),
             "start_bonus": rewards.start_progress(tenancy.current()) if is_owner(request.user) else None,
@@ -127,9 +131,11 @@ def _save_intake(form, appointment=None):
 @section_required("intake")
 def visit_new(request):
     if request.method == "POST":
-        form = QuickVisitForm(request.POST)
+        form = QuickVisitForm(job_actions.intake_data(request.user, request.POST))
         if form.is_valid():
             visit, created = _save_intake(form)
+            for text in form.work_warnings:
+                messages.warning(request, text)
             if not created:
                 return redirect("crm:customer_detail", pk=visit.motorcycle.customer_id)
             customer = visit.motorcycle.customer
@@ -141,27 +147,47 @@ def visit_new(request):
             return redirect("crm:customer_detail", pk=customer.pk)
     else:
         form = QuickVisitForm(initial=_phone_initial(request))
-    return render(request, "crm/visit_form.html", _form_context(form, quick=True))
+    return render(request, "crm/visit_form.html", _form_context(form, quick=True, prices=can(request.user, "prices")))
 
 
 def _phone_initial(request):
+    """پیش‌پر کردن فرم با ?phone= یا ?bike= (مثلاً بعد از اسکن برچسب موتور)."""
+    bike_id = request.GET.get("bike", "")
+    if bike_id.isdigit() and len(bike_id) < 12:
+        bike = Motorcycle.objects.select_related("customer").filter(pk=bike_id).first()
+        if bike:
+            return {"phone": bike.customer.phone, "motorcycle": str(bike.pk)}
     phone = normalize_phone(request.GET.get("phone", ""))
     return {"phone": phone} if phone else {}
 
 
-def _form_context(form, quick):
+def _package_choices(form, prices):
+    """پکیج‌ها برای دکمه‌های فرم پذیرش؛ «on» یعنی فرم با خطا برگشته و این پکیج انتخاب شده بود."""
+    chosen = {str(v) for v in (form["packages"].value() or [])}
+    return [{**services.package_info(p, prices), "on": str(p.pk) in chosen,
+             "service_ids": [i.service_type_id for i in p.items.all() if i.service_type_id and i.usable]}
+            for p in services.active_packages()]
+
+
+def _form_context(form, quick, prices):
     return {
         "form": form,
         "quick": quick,
         "catalog": services.bike_catalog(),
-        "prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
+        "prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)} if prices else {},
+        "packages": _package_choices(form, prices),
         "faults": [] if quick else ShopSettings.load().fault_list,
     }
 
 
 @section_required("intake", "customers")
 def customer_lookup(request):
-    """برای فرم ثبت سریع: با وارد کردن موبایل، اطلاعات مشتری قبلی پر می‌شود."""
+    """برای فرم ثبت سریع: با وارد کردن موبایل (یا پلاک)، اطلاعات مشتری قبلی پر می‌شود."""
+    if "plate" in request.GET:
+        # بدون دسترسی «مشتری‌ها» فقط پلاک کامل: با چند رقم نمی‌شود فهرست مشتری‌ها را بیرون کشید
+        found = services.bikes_by_plate(request.GET["plate"], exact=not can(request.user, "customers"))
+        return JsonResponse({"bikes": [
+            {"id": b.pk, "label": str(b), "phone": b.customer.phone, "name": b.customer.full_name} for b in found]})
     phone = normalize_phone(request.GET.get("phone", ""))
     if not phone:
         return JsonResponse({"found": False, "valid": False})
@@ -184,11 +210,17 @@ def customer_lookup(request):
                     "plate": b.plate,
                     "current_km": b.current_km,
                     "daily_km": b.daily_km,
+                    "last": _last_json(b),
                 }
                 for b in customer.motorcycles.all()
             ],
         }
     )
+
+
+def _last_json(bike):
+    last = services.last_job_info(bike)
+    return {"no": last["no"], "date": jalali_str(last["date"]), "text": last["text"]} if last else None
 
 
 @section_required("customers")
@@ -398,7 +430,8 @@ def jobs_board(request):
         .prefetch_related("lines", "payments")[:15]
     return render(
         request, "crm/jobs_board.html",
-        {"columns": columns, "delivered": delivered, "open_count": len(open_jobs)},
+        {"columns": columns, "delivered": delivered, "open_count": len(open_jobs),
+         **left_behind_context(request)},
     )
 
 
@@ -409,7 +442,7 @@ def job_new(request):
     if appt_id and str(appt_id).isdigit():
         appt = Appointment.objects.filter(pk=appt_id).first()
     if request.method == "POST":
-        form = JobIntakeForm(request.POST)
+        form = JobIntakeForm(job_actions.intake_data(request.user, request.POST))
         if form.is_valid():
             visit, created = _save_intake(form, appt)
             if not created:
@@ -417,6 +450,8 @@ def job_new(request):
             deposit = form.deposit_payment
             job_actions.record_intake(request, visit, deposit)
             messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.no}" + ("؛ بیعانه ثبت شد." if deposit else ""))
+            for text in form.work_warnings:
+                messages.warning(request, text)
             rewards.after_job(request)
             _auto_job_sms(request, visit, "intake")
             if request.POST.get("then") == "print":
@@ -426,6 +461,8 @@ def job_new(request):
         initial = _phone_initial(request)
         if appt:
             initial.update({"phone": appt.phone, "complaint": appt.service})
+            if appt.title:
+                initial["title"] = appt.title
             if appt.name and not appt.customer_id:
                 first, _, last = appt.name.partition(" ")
                 initial.update({"first_name": first, "last_name": last})
@@ -433,7 +470,7 @@ def job_new(request):
                 brand = services.split_brand(appt.bike)
                 initial["bike_brand"], initial["bike_model"] = brand
         form = JobIntakeForm(initial=initial)
-    ctx = _form_context(form, quick=False)
+    ctx = _form_context(form, quick=False, prices=can(request.user, "prices"))
     ctx["appointment"] = appt
     ctx["tour"] = tour.for_page(request, "intake")
     return render(request, "crm/visit_form.html", ctx)
@@ -456,6 +493,13 @@ def job_detail(request, pk):
     link = _public_link(request, visit)
     customer = visit.customer
     parts = services.parts_with_stock().filter(is_active=True)
+    editable = not job_actions.locked(request.user, visit)
+    have = {line.service_type_id for line in visit.lines.all()} | {None}
+    packages = [
+        {**services.package_info(p, prices),
+         # همه خدمت‌های این پکیج از قبل روی کار است: دوباره زدنش سؤال می‌پرسد
+         "again": (ids := {i.service_type_id for i in p.items.all()} - {None}) and ids <= have}
+        for p in services.active_packages()] if editable else []
     return render(
         request,
         "crm/job_detail.html",
@@ -481,6 +525,9 @@ def job_detail(request, pk):
                 motorcycle=visit.motorcycle, status=Recommendation.STATUS_OPEN
             ).exclude(visit=visit),
             "auto_send": sms.can_send("ready"),
+            "editable": editable, "packages": packages, "voices": visit.voices.all(),
+            "repeat": services.last_job_info(visit.motorcycle, visit) if editable and not visit.lines.all() else None,
+            "part_codes": {p.pk: p.code for p in parts if p.code},
             "warranty": visit.warranty_info(shop),
             "in_warranty": visit.in_warranty(shop=shop),
             "warranty_source": visit.warranty_source(shop) if visit.is_open and not visit.warranty_of_id else None,
@@ -829,7 +876,8 @@ def part_edit(request, pk=None):
                 messages.warning(request, "قطعه ذخیره شد ولی " + ERROR_NOT_IMAGE)
             return redirect("crm:part_detail", pk=part.pk)
     else:
-        form = PartForm(instance=part, owner=is_owner(request.user))
+        code = "" if part else to_en_digits(request.GET.get("code", "")).strip()[:50]  # بارکدی که اسکن شد و قطعه‌ای نداشت
+        form = PartForm(instance=part, owner=is_owner(request.user), initial={"code": code} if code else None)
     return render(request, "crm/part_form.html", {"form": form, "part": part, "categories": services.part_categories()})
 
 
@@ -898,7 +946,7 @@ def more(request):
             "recos_due": services.recommendations_due(extra_days=0).count(),
             "appts_today": Appointment.objects.filter(
                 date=timezone.localdate(), status=Appointment.STATUS_BOOKED
-            ).count(),
+            ).count() + (booking.pending_requests().count() if can(request.user, "appointments") else 0),
             "support": sitecfg.contact_links(),
             # کارت «اپ اندروید» فقط وقتی فایل منتشر شده و همین صفحه داخل خود اپ باز نیست
             "android_app": (f"{request.scheme}://{settings.TENANT_DOMAIN}/app/"

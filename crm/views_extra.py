@@ -1,11 +1,12 @@
 """عکس کار، رسید پذیرش با QR، کارهای پیشنهادی، نوبت‌دهی و جستجوی سراسری."""
 import datetime
+import re
 
 import jdatetime
 import segno
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.views.decorators.cache import never_cache
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,11 +14,11 @@ from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
-from . import activity, services, tenancy
+from . import activity, booking, services, tenancy
 from .permissions import can, is_owner, job_access, job_visible, safe_next, section_required, visible_jobs
-from .photos import ERROR_NOT_IMAGE, clear_photo, read_image, set_photo
+from .photos import AUDIO_TYPES, ERROR_NOT_IMAGE, clear_photo, read_image, set_photo
 from .forms import AppointmentForm, RecommendationForm
-from .models import Appointment, Expense, JobPhoto, Part, PurchaseInvoice, Recommendation, ShopSettings, Visit
+from .models import Appointment, Expense, JobPhoto, JobVoice, Part, PurchaseInvoice, Recommendation, ShopSettings, Visit
 from .templatetags.crm_tags import jdate
 
 # ---------------------------------------------------------------------------
@@ -29,6 +30,33 @@ def _image_response(field):
         response = FileResponse(field.open("rb"))
     except FileNotFoundError as exc:
         raise Http404 from exc
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+def voice_response(request, voice):
+    """فایل صدا. آیفون بدون پشتیبانی از Range صدا را پخش نمی‌کند؛ فایل کوچک است و یک‌جا خوانده می‌شود."""
+    try:
+        with voice.audio.open("rb") as f:
+            data = f.read()
+    except (OSError, ValueError) as exc:
+        raise Http404 from exc
+    kind = AUDIO_TYPES.get(voice.audio.name.rsplit(".", 1)[-1], "application/octet-stream")
+    size, status, start = len(data), 200, 0
+    match = re.fullmatch(r"bytes=(\d{0,12})-(\d{0,12})", request.headers.get("Range", ""))
+    if match and (match[1] or match[2]) and size:
+        if match[1]:
+            start, end = int(match[1]), min(int(match[2]), size - 1) if match[2] else size - 1
+        else:
+            start, end = max(size - int(match[2]), 0), size - 1
+        if start > end:
+            return HttpResponse(status=416, headers={"Content-Range": f"bytes */{size}"})
+        data, status = data[start:end + 1], 206
+    response = HttpResponse(data, content_type=kind, status=status)
+    if status == 206:
+        response["Content-Range"] = f"bytes {start}-{start + len(data) - 1}/{size}"
+    response["Accept-Ranges"] = "bytes"
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
@@ -50,6 +78,11 @@ def private_image(request, name):
         if not job_visible(request.user, photo.visit):  # تعمیرکار: فقط عکس کارهای خودش
             raise Http404
         return _image_response(photo.image)
+    if folder == "voices":  # یادداشت صوتی: مثل عکس کار، فقط برای کسی که کار را می‌بیند
+        voice = get_object_or_404(JobVoice.objects.select_related("visit"), audio=name)
+        if not job_visible(request.user, voice.visit):
+            raise Http404
+        return voice_response(request, voice)
     models = {"parts": Part} if can(request.user, "parts") else {}
     if is_owner(request.user):
         models.update(purchases=PurchaseInvoice, expenses=Expense)
@@ -141,8 +174,9 @@ def record_photo(request, kind, pk):
 # رسید پذیرش با QR
 
 
-def qr_svg(text, scale=4):
-    return mark_safe(segno.make(text, error="m").svg_inline(scale=scale, dark="#0f172a", border=2))
+def qr_svg(text, scale=4, fit=False):
+    """fit=True: بدون اندازه ثابت (فقط viewBox)، تا هر اندازه‌ای که CSS بگوید کامل دیده شود."""
+    return mark_safe(segno.make(text, error="m").svg_inline(scale=scale, dark="#0f172a", border=2, omitsize=fit))
 
 
 @job_access
@@ -280,7 +314,7 @@ def appointments(request):
     if day not in days:
         days = [day + datetime.timedelta(days=i) for i in range(7)]
     counts = {}
-    for a in Appointment.objects.filter(date__in=days, status=Appointment.STATUS_BOOKED):
+    for a in Appointment.objects.filter(date__in=days, status__in=[Appointment.STATUS_BOOKED, Appointment.STATUS_PENDING]):
         counts[a.date] = counts.get(a.date, 0) + 1
     shop = ShopSettings.load()
     rows = [
@@ -302,18 +336,37 @@ def appointments(request):
         "prev": (days[0] - datetime.timedelta(days=7)).isoformat(),
         "next": (days[0] + datetime.timedelta(days=7)).isoformat(),
         "upcoming": Appointment.objects.filter(date__gt=day, status=Appointment.STATUS_BOOKED)[:10],
+        "requests": booking.pending_requests(), "booking_on": shop.booking_on,
+        "booking_link": request.build_absolute_uri(reverse("crm:book")),
     })
 
 
 @section_required("appointments")
 @require_POST
 def appointment_status(request, pk):
-    appt = get_object_or_404(Appointment, pk=pk)
+    appt = get_object_or_404(Appointment.objects.select_related("customer"), pk=pk)
     status = request.POST.get("status")
-    if status in dict(Appointment.STATUS_CHOICES):
+    back = safe_next(request, reverse("crm:appointments") + f"?d={appt.date.isoformat()}")
+    if appt.status == Appointment.STATUS_PENDING:  # درخواست آنلاین: تأیید یا رد
+        if status not in (Appointment.STATUS_BOOKED, Appointment.STATUS_CANCELLED):
+            return redirect(back)
+        result = booking.decide(request, appt, status)
+        if result is None:
+            messages.info(request, "این درخواست همین الان تعیین تکلیف شده بود.")
+        elif status == Appointment.STATUS_CANCELLED:
+            messages.success(request, "درخواست رد شد. اگر لازم است خودتان به مشتری زنگ بزنید.")
+        elif result["sms"] == "sent":
+            messages.success(request, "نوبت تأیید شد و پیامک تأیید برای مشتری رفت.")
+        elif result["sms"] == "failed":
+            messages.warning(request, f"نوبت تأیید شد ولی پیامک نرفت: {result['error']}")
+        else:  # دکمه پیامک کنار همان نوبت در صفحه آن روز است
+            messages.success(request, "نوبت تأیید شد. با دکمه «پیامک» از گوشی خودتان به مشتری خبر بدهید.")
+            return redirect(reverse("crm:appointments") + f"?d={appt.date.isoformat()}")
+        return redirect(back)
+    if status in dict(Appointment.STATUS_CHOICES) and status != Appointment.STATUS_PENDING:
         appt.status = status
         appt.save(update_fields=["status"])
-    return redirect(reverse("crm:appointments") + f"?d={appt.date.isoformat()}")
+    return redirect(back)
 
 
 # ---------------------------------------------------------------------------

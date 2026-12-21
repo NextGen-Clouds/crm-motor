@@ -13,7 +13,7 @@
   <div class="form-grid three">
     {% for f in form %}{% if f.name != "is_active" %}
     <div class="field {% if f.errors %}has-error{% endif %}">
-      <label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}
+      <label for="{{ f.id_for_label }}">{{ f.label }}</label>{% if f.name == "code" %}<div class="scan-field">{{ f }}<button class="btn secondary" type="button" data-scan="#{{ f.id_for_label }}" aria-label="اسکن بارکد">{% icon "scan" "sm" %}</button></div>{% else %}{{ f }}{% endif %}
       {% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}
       {% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}
     </div>

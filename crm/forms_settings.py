@@ -1,4 +1,5 @@
 """فرم‌های بخش تنظیمات داخل برنامه (به‌جای پنل مدیریت جنگو)."""
+import datetime
 import re
 
 from django import forms
@@ -6,11 +7,13 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.forms import modelformset_factory
+from django.utils import timezone
 
-from .forms import FlexibleIntegerField
+from .booking import SLOT_CHOICES, WEEKDAYS
+from .forms import FlexibleIntegerField, parse_time
 from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, Motorcycle, ServiceType, ShopSettings, Technician
 from .permissions import set_role
-from .utils import normalize_phone, to_en_digits
+from .utils import jalali_str, normalize_phone, parse_jalali, to_en_digits, to_fa_digits
 
 ROLE_OWNER = "owner"
 ROLE_RECEPTION = "reception"
@@ -100,6 +103,74 @@ class SmsSettingsForm(forms.ModelForm):
         model = ShopSettings
         # متن پیامک‌ها ثابت و تأییدشده است (الگوی فراپیامک)؛ تعمیرگاه فقط روشن/خاموش و زمان‌ها را عوض می‌کند
         fields = ["auto_status_sms", "auto_intake_sms", "lead_days", "experiment_enabled", "return_window_days"]
+
+
+class BookingSettingsForm(forms.ModelForm):
+    """نوبت آنلاین: روشن/خاموش، روز و ساعت کاری، فاصله و ظرفیت، روزهای تعطیل."""
+
+    booking_days = forms.TypedMultipleChoiceField(label="روزهای کاری", choices=list(enumerate(WEEKDAYS)), coerce=int,
+                                                  required=False, widget=forms.CheckboxSelectMultiple)
+    booking_start = forms.CharField(label="از ساعت", max_length=5, widget=forms.TextInput(attrs={"inputmode": "numeric"}))
+    booking_end = forms.CharField(label="تا ساعت", max_length=5, widget=forms.TextInput(attrs={"inputmode": "numeric"}))
+    booking_slot = forms.TypedChoiceField(label="فاصله نوبت‌ها", choices=SLOT_CHOICES, coerce=int)
+    booking_capacity = FlexibleIntegerField(label="در هر نوبت چند موتور می‌پذیرید؟")
+    closed = forms.CharField(label="روزهای تعطیل", required=False, widget=forms.Textarea(attrs={"rows": 3, "dir": "ltr"}),
+                             help_text="هر خط یک تاریخ، مثل ۱۴۰۵/۱۰/۱۵. در این روزها نوبت آنلاین داده نمی‌شود.")
+
+    class Meta:
+        model = ShopSettings
+        fields = ["booking_on", "booking_days", "booking_start", "booking_end", "booking_slot", "booking_capacity",
+                  "booking_note"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            shop, today = self.instance, timezone.localdate().isoformat()
+            self.initial.update(booking_start=to_fa_digits(f"{shop.booking_start:%H:%M}"),
+                                booking_end=to_fa_digits(f"{shop.booking_end:%H:%M}"))
+            self.initial["closed"] = "\n".join(
+                jalali_str(datetime.date.fromisoformat(d)) for d in sorted(shop.booking_closed or []) if d >= today)
+
+    def _time(self, name):
+        value = parse_time(self.cleaned_data.get(name))
+        if not value:
+            raise forms.ValidationError("ساعت را مثل ۹:۰۰ بنویسید.")
+        return value
+
+    def clean_booking_start(self):
+        return self._time("booking_start")
+
+    def clean_booking_end(self):
+        return self._time("booking_end")
+
+    def clean_booking_capacity(self):
+        value = self.cleaned_data.get("booking_capacity") or 1
+        if not 1 <= value <= 50:
+            raise forms.ValidationError("عدد بین ۱ تا ۵۰ بنویسید.")
+        return value
+
+    def clean_closed(self):
+        days = set()
+        for line in (self.cleaned_data.get("closed") or "").replace("،", "\n").splitlines():
+            if not line.strip():
+                continue
+            date = parse_jalali(line)
+            if not date:
+                raise forms.ValidationError(f"تاریخ «{line.strip()[:20]}» درست نیست؛ مثل ۱۴۰۵/۱۰/۱۵ بنویسید.")
+            days.add(date.isoformat())
+        return sorted(days)[:200]
+
+    def clean(self):
+        d = super().clean()
+        if d.get("booking_start") and d.get("booking_end") and d["booking_start"] >= d["booking_end"]:
+            self.add_error("booking_end", "ساعت پایان باید بعد از ساعت شروع باشد.")
+        if d.get("booking_on") and not d.get("booking_days"):
+            self.add_error("booking_days", "حداقل یک روز کاری را انتخاب کنید.")
+        return d
+
+    def save(self, commit=True):
+        self.instance.booking_closed = self.cleaned_data["closed"]
+        return super().save(commit)
 
 
 class ServiceTypeForm(BlankRowMixin, forms.ModelForm):

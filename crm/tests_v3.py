@@ -4610,9 +4610,7 @@ class FormalSmsAndInvoiceTests(Base):
         self.assertEqual(visit.grand_total, 200000)
 
 
-class RolesTests(Base):
-    """نقش‌ها: مدیر، پذیرش، تعمیرکار. تعمیرکار فقط کارهای خودش را بدون مبلغ می‌بیند و «سهم من» را دارد."""
-
+class RolesBase(Base):
     def setUp(self):
         super().setUp()
         from .permissions import set_role
@@ -4630,6 +4628,10 @@ class RolesTests(Base):
         c = Client()
         c.force_login(user)
         return c
+
+
+class RolesTests(RolesBase):
+    """نقش‌ها: مدیر، پذیرش، تعمیرکار. تعمیرکار فقط کارهای خودش را بدون مبلغ می‌بیند و «سهم من» را دارد."""
 
     def test_worker_sees_only_own_jobs_without_money(self):
         c = self.as_user(self.worker_user)
@@ -4894,3 +4896,619 @@ class RolesApiTests(PlatformBase):
         # مدیر همه‌چیز
         owner = self.login()
         self.assertTrue(self.req("GET", "/api/v1/me/", token=owner).json()["user"]["perms"]["prices"])
+
+
+# ---------------------------------------------------------------------------
+# بسته‌های ۱ تا ۳: نوبت آنلاین، اسکن، پکیج، مثل دفعه قبل، پلاک، صدا، جامانده، گرانی، خلاصه شب
+
+WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 400
+M4A = b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 400
+
+
+class BookingTests(Base):
+    """نوبت آنلاین: صفحه عمومی بدون ورود."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+        shop = ShopSettings.load()
+        shop.name, shop.phone, shop.booking_on = "رضا موتور", "02112345678", True
+        shop.booking_days = list(range(7))
+        shop.booking_capacity = 1
+        shop.save()
+        self.shop, self.public = shop, Client()
+        self.day = self.today + datetime.timedelta(days=2)
+
+    def ask(self, time="10:00", client=None, **over):
+        data = {"slot": f"{self.day.isoformat()}T{time}", "title": "آقا", "name": "حسین کریمی", "phone": "۰۹۱۲۰۰۰۰۰۰۷",
+                "bike": "هوندا", "service": "تعویض روغن", "website": "", **over}
+        return (client or self.public).post(reverse("crm:book"), data)
+
+    def test_request_then_one_tap_approval_with_formal_sms(self):
+        page = self.public.get(reverse("crm:book"))
+        self.assertContains(page, f"{self.day.isoformat()}T10:00")
+        self.assertNotContains(page, self.customer.phone)
+        resp = self.ask()
+        appt = Appointment.objects.get()
+        self.assertEqual((appt.status, appt.phone, appt.time), ("pending", "09120000007", datetime.time(10, 0)))
+        self.assertRedirects(resp, reverse("crm:book_status", args=[appt.token]))
+        self.assertContains(self.public.get(resp.url), "منتظر تأیید")
+        # تعمیرگاه می‌بیند و با یک ضربه تأیید می‌کند؛ پیامک همان الگوی تأییدشده «نوبت» با نام رسمی است
+        self.assertContains(self.client.get(reverse("crm:dashboard")), "درخواست نوبت آنلاین")
+        with mock.patch("crm.sms.can_send", return_value=True), mock.patch("crm.sms.send", return_value=(True, "")) as send:
+            self.client.post(reverse("crm:appointment_status", args=[appt.pk]), {"status": "booked"})
+        phone, text, kind, args = send.call_args.args
+        self.assertEqual((phone, kind, args[0]), ("09120000007", "appointment", "آقای حسین کریمی"))
+        self.assertIn("آقای حسین کریمی", text)
+        appt.refresh_from_db()
+        self.assertEqual(appt.status, "booked")
+        self.assertContains(self.public.get(resp.url), "نوبت شما تأیید شد")
+
+    def test_double_approval_sends_one_sms(self):
+        self.ask()
+        appt = Appointment.objects.get()
+        with mock.patch("crm.sms.can_send", return_value=True), mock.patch("crm.sms.send", return_value=(True, "")) as send:
+            for _ in range(2):
+                self.client.post(reverse("crm:appointment_status", args=[appt.pk]), {"status": "booked"})
+        self.assertEqual(send.call_count, 1)
+
+    def test_no_sms_without_shop_approval_or_consent(self):
+        with mock.patch("crm.sms.can_send", return_value=True), mock.patch("crm.sms.send", return_value=(True, "")) as send:
+            self.ask(phone=self.customer.phone)
+            send.assert_not_called()
+            Customer.objects.update(sms_consent=False)
+            self.client.post(reverse("crm:appointment_status", args=[Appointment.objects.get().pk]), {"status": "booked"})
+            send.assert_not_called()
+
+    def test_full_slot_past_day_closed_day_and_bad_input_are_refused(self):
+        self.ask()
+        self.assertContains(self.ask(phone="09120000008"), "پر شد")
+        self.assertEqual(self.ask("10:17").status_code, 200)       # ساعتی که در جدول نیست
+        self.ask("11:00", slot=f"{(self.today - datetime.timedelta(days=1)).isoformat()}T11:00")
+        self.ask("11:00", slot="2026-13-90Txx")
+        self.ask("11:00", phone="123")
+        self.ask("11:00", name="<b>x</b>")
+        self.assertEqual(Appointment.objects.count(), 1)
+        self.shop.booking_closed = [self.day.isoformat()]
+        self.shop.save()
+        self.ask("12:00")
+        self.assertEqual(Appointment.objects.count(), 1)
+        self.assertNotContains(self.public.get(reverse("crm:book")), f"{self.day.isoformat()}T10:00")
+
+    def test_staff_booking_also_fills_the_slot(self):
+        Appointment.objects.create(date=self.day, time=datetime.time(10, 20), phone="09120000001")
+        self.assertContains(self.ask(), "پر شد")
+
+    def test_robot_flood_and_same_phone_are_limited(self):
+        from . import booking
+
+        self.ask(website="http://spam")
+        self.assertFalse(Appointment.objects.exists())
+        for hour in (9, 10, 11):
+            self.ask(f"{hour:02d}:00")
+        self.assertContains(self.ask("12:00"), "چند درخواست باز")
+        for hour in range(12, 18):
+            self.ask(f"{hour:02d}:00", phone=f"091200000{hour}")
+        self.assertEqual(Appointment.objects.count(), booking.MAX_PER_IP)
+        self.assertContains(self.ask("17:00", phone="09120000099"), "یک ساعت دیگر دوباره")
+
+    def test_closed_booking_and_expired_subscription(self):
+        self.shop.booking_on = False
+        self.shop.save()
+        self.assertContains(self.public.get(reverse("crm:book")), "باز نیست")
+        self.ask()
+        self.assertFalse(Appointment.objects.exists())
+
+    def test_customer_can_cancel_with_own_link_only(self):
+        self.ask()
+        appt = Appointment.objects.get()
+        self.assertEqual(self.public.get(reverse("crm:book_status", args=["0" * 32])).status_code, 404)
+        self.assertEqual(self.public.get(reverse("crm:book_status", args=["xyz"])).status_code, 404)
+        self.public.post(reverse("crm:book_cancel", args=[appt.token]))
+        appt.refresh_from_db()
+        self.assertEqual(appt.status, "cancelled")
+        self.assertTrue(ActivityLog.objects.filter(text__contains="لغو کرد").exists())
+
+    def test_pending_request_is_not_an_intake_until_approved(self):
+        self.ask()
+        appt = Appointment.objects.get()
+        self.client.post(reverse("crm:appointment_status", args=[appt.pk]), {"status": "arrived"})
+        appt.refresh_from_db()
+        self.assertEqual(appt.status, "pending")
+
+    def test_settings_page_saves_days_hours_and_holidays(self):
+        url = reverse("crm:settings_booking")
+        self.assertContains(self.client.get(url), "/book/")
+        holiday = jalali_str(self.day)
+        self.client.post(url, {
+            "booking_on": "on", "booking_days": ["0", "1"], "booking_start": "۸:۳۰", "booking_end": "۱۷", "booking_slot": "30",
+            "booking_capacity": "۳", "closed": holiday, "booking_note": "فقط سرویس"})
+        shop = ShopSettings.load()
+        self.assertEqual((shop.booking_days, shop.booking_start, shop.booking_slot, shop.booking_capacity, shop.booking_closed),
+                         ([0, 1], datetime.time(8, 30), 30, 3, [self.day.isoformat()]))
+        bad = self.client.post(url, {"booking_on": "on", "booking_start": "18", "booking_end": "9", "booking_slot": "30",
+                                     "booking_capacity": "1", "closed": "", "booking_note": ""})
+        self.assertEqual(bad.status_code, 200)
+        self.assertEqual(ShopSettings.load().booking_start, datetime.time(8, 30))
+
+
+class PackageTests(Base):
+    def setUp(self):
+        super().setUp()
+        from .models import ServicePackage, ServicePackageItem
+
+        self.pack = ServicePackage.objects.create(name="سرویس کامل ۱۲۵")
+        ServicePackageItem.objects.create(package=self.pack, service_type=self.oil)
+        ServicePackageItem.objects.create(package=self.pack, part=self.part, qty=2)
+
+    def intake(self, **over):
+        return {"phone": self.customer.phone, "motorcycle": str(self.bike.pk), "date": self.jtoday, "sms_consent": "on", **over}
+
+    def test_one_tap_adds_all_lines_at_todays_price_and_deducts_stock(self):
+        visit = Visit.objects.create(motorcycle=self.bike, date=self.today)
+        self.part.sell_price = 450000  # گران شده؛ پکیج قیمت امروز را می‌گیرد
+        self.part.save()
+        self.client.post(reverse("crm:job_package", args=[visit.pk]), {"package": self.pack.pk})
+        visit.refresh_from_db()
+        self.assertEqual(visit.total_price, 200000 + 2 * 450000)
+        self.assertEqual(stock(self.part), -2)
+        self.assertTrue(visit.items.filter(service_type=self.oil).exists())  # یادآوری سرویس بعدی
+
+    def test_quick_visit_with_only_a_package_and_no_double_service(self):
+        resp = self.client.post(reverse("crm:visit_new"), self.intake(
+            packages=[self.pack.pk], services=[self.oil.pk], total_price="", paid="on", pay_method="cash"))
+        self.assertEqual(resp.status_code, 302)
+        visit = Visit.objects.get()
+        self.assertEqual(visit.lines.filter(service_type=self.oil).count(), 1)
+        self.assertEqual((visit.total_price, visit.paid), (1000000, 1000000))
+        self.assertEqual(self.client.post(reverse("crm:visit_new"), self.intake()).status_code, 200)  # هیچ کاری انتخاب نشده
+        self.assertEqual(Visit.objects.count(), 1)
+
+    def test_same_as_last_time_uses_todays_prices_and_skips_inactive(self):
+        old = self.job(Visit.STATUS_DELIVERED)
+        JobLine.objects.create(visit=old, kind="part", part=self.pad, description="لنت جلو", unit_price=100, unit_cost=1)
+        JobLine.objects.create(visit=old, kind="other", description="تراشکاری", unit_price=70000)
+        JobLine.objects.create(visit=old, kind="part", part=self.part, description="روغن قدیمی", unit_price=100)
+        Part.objects.filter(pk=self.part.pk).update(is_active=False)
+        self.oil.default_price = 260000
+        self.oil.save()
+        visit = Visit.objects.create(motorcycle=self.bike, date=self.today)
+        self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), "مثل دفعه قبل")
+        page = self.client.post(reverse("crm:job_repeat", args=[visit.pk]), follow=True)
+        self.assertContains(page, "دیگر فعال نیست")
+        self.assertEqual({line.description: line.unit_price for line in visit.lines.all()},
+                         {"تعویض روغن": 260000, "لنت جلو": 220000, "تراشکاری": 70000})
+
+    def test_repeat_from_intake_form_and_not_from_another_bike(self):
+        self.job(Visit.STATUS_DELIVERED)
+        self.client.post(reverse("crm:job_new"), self.intake(repeat_last="1"))
+        self.assertEqual(Visit.objects.latest("pk").lines.count(), 1)
+        other = Motorcycle.objects.create(customer=self.customer, model="پالس")
+        self.client.post(reverse("crm:job_new"), self.intake(repeat_last="1", motorcycle=str(other.pk)))
+        self.assertEqual(Visit.objects.latest("pk").lines.count(), 0)
+        data = self.client.get(reverse("crm:customer_lookup"), {"phone": self.customer.phone}).json()
+        self.assertEqual([bool(b["last"]) for b in data["motorcycles"]], [True, False])
+
+    def test_owner_builds_a_package_in_settings(self):
+        from .models import ServicePackage
+
+        url = reverse("crm:settings_package_new")
+        self.client.post(url, {"name": "ترمز کامل", "item": [f"s{self.oil.pk}", f"p{self.pad.pk}", "p999999", ""],
+                               "item_qty": ["۱", "۱٫۵", "1", "1"], "is_active": "on"})
+        pack = ServicePackage.objects.get(name="ترمز کامل")
+        self.assertEqual([(str(i), float(i.qty)) for i in pack.items.all()], [("تعویض روغن موتور", 1.0), ("لنت جلو", 1.5)])
+        self.assertContains(self.client.post(url, {"name": "ترمز کامل", "item": [f"s{self.oil.pk}"], "item_qty": ["1"]}),
+                            "نام دیگری")
+        self.assertContains(self.client.post(url, {"name": "خالی"}), "حداقل یک")
+        self.assertContains(self.client.get(reverse("crm:settings_packages")), "ترمز کامل")
+        self.client.post(reverse("crm:settings_package", args=[pack.pk]), {"action": "delete"})
+        self.assertFalse(ServicePackage.objects.filter(pk=pack.pk).exists())
+
+    def test_locked_job_and_bad_package(self):
+        visit = self.job(Visit.STATUS_CANCELLED)
+        before = visit.lines.count()
+        self.client.post(reverse("crm:job_package", args=[visit.pk]), {"package": self.pack.pk})
+        self.client.post(reverse("crm:job_repeat", args=[visit.pk]))
+        self.assertEqual(visit.lines.count(), before)
+        open_job = self.job()
+        self.client.post(reverse("crm:job_package", args=[open_job.pk]), {"package": "abc"})
+        self.assertEqual(open_job.lines.count(), 1)
+
+
+class PlateAndScanTests(Base):
+    def test_plate_search_ignores_spaces_dashes_and_persian_digits(self):
+        url = reverse("crm:customer_lookup")
+        for text in ("۱۲۳-۴۵۶۷۸", "12345678", "123 45", "۴۵۶۷۸"):
+            self.assertEqual([b["id"] for b in self.client.get(url, {"plate": text}).json()["bikes"]], [self.bike.pk], text)
+        self.assertEqual(self.client.get(url, {"plate": "12"}).json()["bikes"], [])
+
+    def test_partial_plate_needs_customers_access(self):
+        from .permissions import set_role
+
+        user = User.objects.create_user("pazir", password="pass-12345")
+        set_role(user, "reception")
+        shop = ShopSettings.load()
+        shop.role_access = {"reception": {"intake": True, "customers": False}}
+        shop.save()
+        c = Client()
+        c.force_login(user)
+        url = reverse("crm:customer_lookup")
+        self.assertEqual(c.get(url, {"plate": "45678"}).json()["bikes"], [])
+        self.assertEqual(len(c.get(url, {"plate": "12345678"}).json()["bikes"]), 1)
+
+    def test_label_scan_opens_bike_for_staff_and_nothing_for_strangers(self):
+        self.assertContains(self.client.get(reverse("crm:bike_label", args=[self.bike.pk])), "<svg")
+        self.bike.refresh_from_db()
+        tag = self.bike.tag
+        self.assertRegex(tag, r"^[0-9a-f]{12}$")
+        self.client.get(reverse("crm:bike_label", args=[self.bike.pk]))
+        self.bike.refresh_from_db()
+        self.assertEqual(self.bike.tag, tag)
+        url = reverse("crm:bike_tag", args=[tag])
+        self.assertRedirects(self.client.get(url), reverse("crm:bike_detail", args=[self.bike.pk]))
+        stranger, fake = Client().get(url), Client().get(reverse("crm:bike_tag", args=["0" * 12]))
+        for secret in (self.customer.phone, self.customer.last_name, self.bike.plate, self.bike.model):
+            self.assertNotContains(stranger, secret)
+        self.assertEqual(stranger.status_code, fake.status_code)  # درست و غلط بودن کد لو نمی‌رود
+        page = self.client.get(reverse("crm:job_new") + f"?bike={self.bike.pk}")
+        self.assertContains(page, f'data-selected-bike="{self.bike.pk}"')
+        self.assertContains(page, self.customer.phone)
+
+    def test_scan_resolves_receipt_part_and_unknown_code(self):
+        visit = self.job()
+        scan = reverse("crm:scan")
+        self.assertRedirects(self.client.get(scan, {"c": f"https://x.ir/j/{visit.token.hex}/"}),
+                             reverse("crm:job_detail", args=[visit.pk]))
+        self.assertRedirects(self.client.get(scan, {"c": "۱۰۰۱"}), reverse("crm:part_detail", args=[self.part.pk]))
+        Part.objects.filter(pk=self.pad.pk).update(code="626012345678")
+        self.assertRedirects(self.client.get(scan, {"c": "0626012345678"}), reverse("crm:part_detail", args=[self.pad.pk]))
+        page = self.client.get(scan, {"c": "6260999"})
+        self.assertContains(page, "/parts/new/?code=6260999")
+        self.assertContains(self.client.get("/parts/new/?code=6260999"), 'value="6260999"')
+        for junk in ("", "/b/zz/", "https://evil.example/b/x", "/j/" + "f" * 32 + "/", "x" * 5000):
+            self.assertEqual(self.client.get(scan, {"c": junk}).status_code, 200)
+
+    def test_stock_count_page_fixes_only_filled_rows(self):
+        StockMove.objects.create(part=self.part, qty=5, kind="purchase")
+        StockMove.objects.create(part=self.pad, qty=4, kind="purchase")
+        self.client.post(reverse("crm:stock_count"), {f"c{self.part.pk}": "۳", f"c{self.pad.pk}": ""})
+        self.assertEqual((stock(self.part), stock(self.pad)), (3, 4))
+        page = self.client.post(reverse("crm:stock_count"), {f"c{self.part.pk}": "abc", f"c{self.pad.pk}": "4"}, follow=True)
+        self.assertContains(page, "درست نبود")
+        self.assertEqual(stock(self.part), 3)
+
+
+class EveningAndPricesTests(Base):
+    def ready_job(self, days):
+        visit = self.job()
+        visit.set_status(Visit.STATUS_READY)
+        log = visit.status_log
+        log[-1]["at"] = (timezone.now() - datetime.timedelta(days=days)).isoformat()
+        Visit.objects.filter(pk=visit.pk).update(status_log=log)
+        return visit
+
+    def test_left_behind_after_three_days_with_one_sms(self):
+        fresh, old = self.ready_job(1), self.ready_job(4)
+        self.assertEqual([r["job"].pk for r in services.left_behind()], [old.pk])
+        for page in ("dashboard", "jobs_board", "evening"):
+            self.assertContains(self.client.get(reverse(f"crm:{page}")), 'id="left-behind"')
+        url = reverse("crm:job_pickup_sms", args=[old.pk])
+        with mock.patch("crm.sms.can_send", return_value=True), \
+                mock.patch("crm.job_actions.send_job_sms", return_value={"label": "x", "ok": True, "error": ""}) as send:
+            self.client.post(url)
+            self.client.post(url)
+            self.client.post(reverse("crm:job_pickup_sms", args=[self.job().pk]))  # آماده نیست
+        self.assertEqual([c.args[2] for c in send.call_args_list], ["ready"])
+        self.assertFalse(services.left_behind()[0]["sms_ok"])
+
+    def test_failed_pickup_sms_can_be_retried(self):
+        old = self.ready_job(5)
+        with mock.patch("crm.sms.can_send", return_value=True), \
+                mock.patch("crm.job_actions.send_job_sms", return_value={"label": "x", "ok": False, "error": "اعتبار"}):
+            self.client.post(reverse("crm:job_pickup_sms", args=[old.pk]))
+        self.assertTrue(services.left_behind()[0]["sms_ok"])
+
+    def test_evening_summary_numbers(self):
+        visit = self.job(Visit.STATUS_DELIVERED)
+        Visit.objects.filter(pk=visit.pk).update(delivered_at=timezone.now())
+        Payment.objects.create(visit=visit, amount=150000, date=self.today, method="cash")
+        CashMove.objects.create(kind="owner_in", amount=9000000, date=self.today)  # آورده صاحب مغازه دریافتی نیست
+        s = services.evening_summary()
+        self.assertEqual((s["intakes"], s["delivered"], s["received"], s["unpaid_total"], s["cash_closed"]),
+                         (1, 1, 150000, 50000, False))
+        text = services.evening_text(s)
+        self.assertIn("۱ نفر امروز بدهکار", text)
+        self.assertIn("هنوز بسته نشده", text)
+        CashClosing.objects.create(date=self.today, expected=0, counted=0)
+        self.assertIn("صندوق بسته شد", services.evening_text(services.evening_summary()))
+        self.assertContains(self.client.get(reverse("crm:evening")), "امروز بردند و بدهکار ماندند")
+        self.assertEqual(self.client.get(reverse("crm:evening") + "?d=1999-99-99").status_code, 200)
+
+    def bulk(self, **over):
+        return self.client.post(reverse("crm:prices_bulk"), {
+            "target": "parts", "category": "روغن", "direction": "up", "percent": "۱۰", "step": "1000", "action": "preview", **over})
+
+    def test_bulk_price_rise_preview_apply_undo(self):
+        from .models import PriceChange
+
+        Part.objects.filter(pk=self.part.pk).update(category="روغن")
+        Part.objects.filter(pk=self.pad.pk).update(category="ترمز")
+        page = self.bulk()
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.sell_price, 400000)  # پیش‌نمایش چیزی را عوض نمی‌کند
+        self.assertEqual([(r["old"], r["new"]) for r in page.context["rows"]], [(400000, 440000)])
+        data = {"action": "apply", "token": page.context["token"], "row": [self.part.pk, self.pad.pk]}
+        self.client.post(reverse("crm:prices_bulk"), data)
+        self.client.post(reverse("crm:prices_bulk"), data)  # دو بار ثبت: دو بار گران نمی‌شود
+        self.part.refresh_from_db()
+        self.pad.refresh_from_db()
+        self.assertEqual((self.part.sell_price, self.pad.sell_price), (440000, 220000))
+        change = PriceChange.objects.get()
+        self.client.post(reverse("crm:prices_undo", args=[change.pk]))
+        self.client.post(reverse("crm:prices_undo", args=[change.pk]))
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.sell_price, 400000)
+
+    def test_bulk_price_stale_tampered_and_unchecked(self):
+        page = self.bulk(category="__all__")
+        self.pad.sell_price = 999000
+        self.pad.save()
+        url, token = reverse("crm:prices_bulk"), page.context["token"]
+        self.client.post(url, {"action": "apply", "token": token, "row": [self.part.pk, self.pad.pk]})
+        self.client.post(url, {"action": "apply", "token": token[:-3] + "abc", "row": [self.part.pk]})
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.sell_price, 400000)
+        self.client.post(url, {"action": "apply", "token": token, "row": [self.part.pk]})  # لنت تیک ندارد
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.sell_price, 440000)
+        self.assertContains(self.bulk(percent="0"), "تعداد معتبر")
+        self.assertContains(self.bulk(percent="95", direction="down"), "ارزان نمی‌شود")
+
+    def test_bulk_services_and_rounding(self):
+        from .pricing import new_price
+
+        self.assertEqual(new_price(400, 10, 1000), 400)      # گرد کردن، قیمت کوچک را صفر نمی‌کند
+        self.assertEqual(new_price(123456, 10, 1000), 136000)
+        self.assertEqual(new_price(123456, -10, 5000), 110000)
+        ServiceType.objects.exclude(pk=self.oil.pk).update(default_price=0)
+        page = self.bulk(target="services", category="")
+        self.assertEqual([r["new"] for r in page.context["rows"]], [220000])
+
+
+class VoiceNoteTests(Base):
+    def setUp(self):
+        super().setUp()
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=media)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def add(self, visit, data=WEBM, client=None, name="voice.webm"):
+        return (client or self.client).post(reverse("crm:job_voice_add", args=[visit.pk]),
+                                            {"audio": SimpleUploadedFile(name, data), "seconds": "12"})
+
+    def test_record_play_with_range_and_delete(self):
+        visit = self.job()
+        self.add(visit)
+        voice = visit.voices.get()
+        self.assertEqual(voice.seconds, 12)
+        self.assertContains(self.client.get(reverse("crm:job_detail", args=[visit.pk])), voice.audio.url)
+        full = self.client.get(voice.audio.url)
+        self.assertEqual((full.status_code, full["Content-Type"], len(full.content)), (200, "audio/webm", len(WEBM)))
+        part = self.client.get(voice.audio.url, HTTP_RANGE="bytes=0-1")
+        self.assertEqual((part.status_code, part.content, part["Content-Range"]), (206, WEBM[:2], f"bytes 0-1/{len(WEBM)}"))
+        self.assertEqual(self.client.get(voice.audio.url, HTTP_RANGE="bytes=99999-").status_code, 416)
+        self.assertEqual(Client().get(voice.audio.url).status_code, 404)
+        public = Client().get(reverse("crm:public_job", args=[visit.token.hex]))
+        self.assertNotContains(public, "voices/")
+        path = voice.audio.path
+        self.client.post(reverse("crm:job_voice_delete", args=[visit.pk, voice.pk]))
+        self.assertFalse(os.path.exists(path))
+
+    def test_only_real_audio_is_saved(self):
+        visit = self.job()
+        for data in (PNG * 5, b"<html>" * 50, b"", WEBM[:20]):
+            self.add(visit, data)
+        self.assertEqual(visit.voices.count(), 0)
+        with mock.patch("crm.photos.AUDIO_MAX_BYTES", 100):
+            self.add(visit)
+        self.assertEqual(visit.voices.count(), 0)
+        self.add(visit, M4A, name="evil.html")
+        self.assertTrue(visit.voices.get().audio.name.endswith(".m4a"))
+
+
+class PacksRolesTests(RolesBase):
+    """تعمیرکار در قابلیت‌های تازه هم مبلغ، موبایل و کار دیگران را نمی‌بیند."""
+
+    def test_worker_uses_packages_without_seeing_prices(self):
+        from .models import ServicePackage, ServicePackageItem
+
+        pack = ServicePackage.objects.create(name="سرویس کامل")
+        ServicePackageItem.objects.create(package=pack, service_type=self.oil)
+        c = self.as_user(self.worker_user)
+        page = c.get(reverse("crm:job_detail", args=[self.mine.pk]))
+        self.assertContains(page, "سرویس کامل")
+        self.assertNotContains(page, "۲۰۰٬۰۰۰")
+        c.post(reverse("crm:job_package", args=[self.mine.pk]), {"package": pack.pk})
+        self.assertEqual(self.mine.lines.count(), 2)
+        c.post(reverse("crm:job_package", args=[self.other.pk]), {"package": pack.pk})
+        c.post(reverse("crm:job_repeat", args=[self.other.pk]))
+        self.assertEqual(self.other.lines.count(), 1)
+
+    def test_worker_is_kept_out_of_owner_and_customer_tools(self):
+        c = self.as_user(self.worker_user)
+        home = reverse("crm:dashboard")
+        for name in ("evening", "prices_bulk", "settings_packages", "settings_booking", "booking_poster"):
+            self.assertRedirects(c.get(reverse(f"crm:{name}")), home, msg_prefix=name)
+            self.assertRedirects(self.as_user(self.reception_user).get(reverse(f"crm:{name}")), home, msg_prefix=name)
+        for name in ("bike_detail", "bike_label"):
+            self.assertRedirects(c.get(reverse(f"crm:{name}", args=[self.bike.pk])), home)
+        c.get(reverse("crm:customer_lookup"), {"plate": "12345678"})
+        self.assertRedirects(c.get(reverse("crm:customer_lookup"), {"plate": "12345678"}), home)
+        c.post(reverse("crm:job_pickup_sms", args=[self.mine.pk]))
+        self.mine.refresh_from_db()
+        self.assertIsNone(self.mine.pickup_sms_at)
+        for page in ("dashboard", "jobs_board"):
+            self.assertNotContains(c.get(reverse(f"crm:{page}")), 'id="left-behind"')
+
+    def test_worker_scan_opens_only_own_job(self):
+        self.bike.ensure_tag()
+        c = self.as_user(self.worker_user)
+        self.assertRedirects(c.get(reverse("crm:scan"), {"c": f"/b/{self.bike.tag}/"}),
+                             reverse("crm:job_detail", args=[self.mine.pk]))
+        self.assertContains(c.get(reverse("crm:scan"), {"c": f"/j/{self.other.token.hex}/"}), "به شما داده نشده")
+        Visit.objects.filter(pk=self.mine.pk).update(technician=self.reza)
+        found = c.get(reverse("crm:scan"), {"c": f"/b/{self.bike.tag}/"}, headers={"X-Requested-With": "fetch"}).json()
+        self.assertEqual(set(found), {"type", "message"})
+
+    def test_worker_voice_only_on_own_job(self):
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        with override_settings(MEDIA_ROOT=media):
+            c = self.as_user(self.worker_user)
+            for job in (self.mine, self.other):
+                c.post(reverse("crm:job_voice_add", args=[job.pk]), {"audio": SimpleUploadedFile("a.webm", WEBM), "seconds": "3"})
+            self.assertEqual((self.mine.voices.count(), self.other.voices.count()), (1, 0))
+            self.client.post(reverse("crm:job_voice_add", args=[self.other.pk]),
+                             {"audio": SimpleUploadedFile("a.webm", WEBM), "seconds": "3"})
+            self.assertEqual(c.get(self.other.voices.get().audio.url).status_code, 404)
+            self.assertEqual(c.get(self.mine.voices.get().audio.url).status_code, 200)
+
+    def test_intake_without_prices_records_no_money(self):
+        shop = ShopSettings.load()
+        shop.role_access = {"reception": {"intake": True, "prices": False}}
+        shop.save()
+        c = self.as_user(self.reception_user)
+        for name in ("job_new", "visit_new"):
+            page = c.get(reverse(f"crm:{name}"))
+            self.assertNotContains(page, "200000")
+            self.assertNotContains(page, 'id="id_total_price"')
+            self.assertNotContains(page, 'id="id_deposit"')
+        c.post(reverse("crm:job_new"), {"phone": "09125550000", "date": self.jtoday, "deposit": "50000", "estimate": "70000"})
+        visit = Visit.objects.latest("pk")
+        self.assertEqual((visit.motorcycle.customer.phone, visit.estimate, visit.payments.count()), ("09125550000", None, 0))
+
+
+class PacksApiTests(PlatformBase):
+    """همان قابلیت‌ها در API اپ اندروید."""
+
+    HOST = AndroidApiTests.HOST
+    req = AndroidApiTests.req
+    login = AndroidApiTests.login
+    intake = AndroidApiV11Tests.intake
+    worker_with_job = RolesApiTests.worker_with_job
+
+    def setUp(self):
+        super().setUp()
+        self.signup()
+
+    def make_package(self):
+        from .models import ServicePackage, ServicePackageItem
+
+        with self.tenancy.using("newshop"):
+            st = ServiceType.objects.first()
+            ServiceType.objects.filter(pk=st.pk).update(default_price=300000)
+            pack = ServicePackage.objects.create(name="سرویس کامل")
+            ServicePackageItem.objects.create(package=pack, service_type=st)
+            return pack.pk
+
+    def test_package_repeat_and_catalog(self):
+        pack, token = self.make_package(), self.login()
+        self.assertEqual(self.req("GET", "/api/v1/catalog/", token=token).json()["packages"][0]["price"], 300000)
+        job = self.intake(token, packages=[pack]).json()["job"]
+        self.assertEqual((len(job["lines"]), job["grand_total"], job["repeat"]), (1, 300000, None))
+        self.req("POST", f"/api/v1/jobs/{job['id']}/status/", {"status": "delivered"}, token=token)
+        again = self.intake(token, motorcycle=str(job["bike"]["id"])).json()["job"]
+        self.assertEqual(again["repeat"]["no"], job["no"])
+        r = self.req("POST", f"/api/v1/jobs/{again['id']}/repeat/", {}, token=token)
+        self.assertEqual((r.status_code, r.json()["added"], r.json()["job"]["grand_total"]), (201, 1, 300000))
+        self.assertEqual(self.req("POST", f"/api/v1/jobs/{again['id']}/package/", {"package": pack}, token=token)
+                         .json()["job"]["grand_total"], 600000)
+        self.assertEqual(self.req("POST", f"/api/v1/jobs/{again['id']}/package/", {"package": "x"}, token=token).status_code, 404)
+        bikes = self.req("GET", "/api/v1/lookup/", {"phone": "09125550000"}, token=token).json()["bikes"]
+        self.assertEqual(bikes[0]["last"]["no"], job["no"])
+
+    def test_worker_gets_no_money_or_other_jobs(self):
+        pack = self.make_package()
+        token, mine, other = self.worker_with_job()
+        self.assertIsNone(self.req("GET", "/api/v1/catalog/", token=token).json()["packages"][0]["price"])
+        r = self.req("POST", f"/api/v1/jobs/{mine['id']}/package/", {"package": pack}, token=token)
+        self.assertEqual((r.status_code, r.json()["job"]["lines"][0]["amount"]), (201, None))
+        for path in (f"jobs/{other['id']}/package/", f"jobs/{other['id']}/repeat/", f"jobs/{mine['id']}/pickup-sms/"):
+            self.assertEqual(self.req("POST", f"/api/v1/{path}", {"package": pack}, token=token).status_code, 403, path)
+        self.assertEqual(self.req("GET", "/api/v1/evening/", token=token).status_code, 403)
+        self.assertEqual(self.req("GET", "/api/v1/lookup/", {"plate": "12345"}, token=token).status_code, 403)
+        dash = self.req("GET", "/api/v1/dashboard/", token=token).json()
+        self.assertEqual((dash["requests"], dash["left_behind"]), ([], []))
+        self.assertEqual(self.req("GET", "/api/v1/events/", token=token).json()["requests"], [])
+        scan = self.req("GET", "/api/v1/scan/", {"c": f"/j/{'0' * 32}/"}, token=token).json()
+        self.assertEqual(scan["type"], "none")
+
+    def test_booking_request_reaches_the_app_and_is_approved_once(self):
+        token = self.login()
+        with self.tenancy.using("newshop"):
+            shop = ShopSettings.load()
+            shop.booking_on, shop.booking_days = True, list(range(7))
+            shop.save()
+        day = timezone.localdate() + datetime.timedelta(days=3)
+        r = Client().post("/book/", {"slot": f"{day.isoformat()}T10:00", "title": "خانم", "name": "مریم احمدی",
+                                     "phone": "09120000005"}, HTTP_HOST=self.HOST)
+        self.assertEqual(r.status_code, 302)
+        got = self.req("GET", "/api/v1/dashboard/", token=token).json()["requests"][0]
+        self.assertEqual((got["name"], got["time"], got["status"]), ("مریم احمدی", "10:00", "pending"))
+        self.assertEqual(len(self.req("GET", "/api/v1/events/", token=token).json()["requests"]), 1)
+        url = f"/api/v1/appointments/{got['id']}/status/"
+        self.assertEqual(self.req("POST", url, {"status": "arrived"}, token=token).status_code, 400)
+        ok = self.req("POST", url, {"status": "booked"}, token=token).json()
+        self.assertEqual((ok["sms"], ok["appointment"]["status"]), ("phone", "booked"))
+        self.assertIn("خانم مریم احمدی", ok["text"])
+        self.assertEqual(self.req("POST", url, {"status": "booked"}, token=token).status_code, 409)
+        # درخواست فقط در همین تعمیرگاه است
+        self.assertFalse(Appointment.objects.exists())
+
+    def test_voice_upload_play_delete(self):
+        token = self.login()
+        job = self.intake(token).json()["job"]
+        url = f"/api/v1/jobs/{job['id']}/voices/"
+        bad = self.req("POST", url, {"audio": SimpleUploadedFile("a.m4a", PNG * 4)}, token=token, multipart=True)
+        self.assertEqual((bad.status_code, bad.json()["error"]), (400, "not_audio"))
+        r = self.req("POST", url, {"audio": SimpleUploadedFile("a.m4a", M4A), "seconds": "7"}, token=token, multipart=True)
+        voice = r.json()["job"]["voices"][0]
+        self.assertEqual((r.status_code, voice["seconds"]), (201, 7))
+        play = self.req("GET", voice["url"], token=token)
+        self.assertEqual((play["Content-Type"], play.content), ("audio/mp4", M4A))
+        self.assertEqual(self.req("GET", voice["url"]).status_code, 401)
+        self.assertEqual(self.req("DELETE", voice["url"], token=token).json()["job"]["voices"], [])
+
+    def test_scan_plate_evening(self):
+        token = self.login()
+        job = self.intake(token, plate="۱۳۵-۵۰۵۷۳").json()["job"]
+        with self.tenancy.using("newshop"):
+            tag = Motorcycle.objects.get(pk=job["bike"]["id"]).ensure_tag()
+        found = self.req("GET", "/api/v1/scan/", {"c": f"https://{self.HOST}/b/{tag}/"}, token=token).json()
+        self.assertEqual((found["type"], found["open_job"], found["customer"]["phone"]), ("bike", job["id"], "09125550000"))
+        plates = self.req("GET", "/api/v1/lookup/", {"plate": "50573"}, token=token).json()["plates"]
+        self.assertEqual(plates[0]["bike"]["id"], job["bike"]["id"])
+        eve = self.req("GET", "/api/v1/evening/", token=token).json()
+        self.assertEqual((eve["intakes"], eve["cash_closed"], eve["quiet"]), (1, False, False))
+        self.assertIn("۱ موتور آمد", eve["text"])
+        # برچسب این تعمیرگاه در تعمیرگاه دیگر باز نمی‌شود
+        shop2 = self.login("admin", "pass-12345", host="shop2.pistonlabs.ir")
+        miss = self.req("GET", "/api/v1/scan/", {"c": f"/b/{tag}/"}, token=shop2, host="shop2.pistonlabs.ir").json()
+        self.assertEqual(miss["type"], "none")
+
+    def test_expired_shop_keeps_public_pages_polite(self):
+        from . import subscription
+
+        with self.tenancy.using("newshop"):
+            shop = ShopSettings.load()
+            shop.booking_on, shop.booking_days = True, list(range(7))
+            shop.save()
+        self.assertContains(Client().get("/book/", HTTP_HOST=self.HOST), "چه روزی؟")
+        subscription.write_state("newshop", timezone.localdate() - datetime.timedelta(days=40))
+        self.assertContains(Client().get("/book/", HTTP_HOST=self.HOST), "باز نیست")
+        self.assertEqual(Client().get("/b/000000000000/", HTTP_HOST=self.HOST).status_code, 200)
+        self.assertEqual(Client().get("/scan/", HTTP_HOST=self.HOST)["Location"], "/account/")

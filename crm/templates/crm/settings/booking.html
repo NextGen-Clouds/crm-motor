@@ -1,0 +1,40 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}نوبت آنلاین{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="calendar" c="teal" title="نوبت آنلاین" sub="لینک را در بیوی اینستاگرام بگذارید. مشتری روز و ساعت را انتخاب می‌کند و شما با یک ضربه تأیید می‌کنید." %}
+<div class="grid-2">
+<form method="post" novalidate>{% csrf_token %}
+  <div class="card">
+    <div class="form-grid">
+      {% include "crm/settings/_field.html" with field=form.booking_on %}
+      <div class="field {% if form.booking_days.errors %}has-error{% endif %}"><span class="strong small">روزهای کاری</span>
+        <div class="day-pick">{% for cb in form.booking_days %}<label>{{ cb.tag }}{{ cb.choice_label }}</label>{% endfor %}</div>
+        {% for e in form.booking_days.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      <div class="form-grid two tight">
+        {% include "crm/settings/_field.html" with field=form.booking_start %}
+        {% include "crm/settings/_field.html" with field=form.booking_end %}
+        {% include "crm/settings/_field.html" with field=form.booking_slot %}
+        {% include "crm/settings/_field.html" with field=form.booking_capacity %}
+      </div>
+      <p class="muted small" style="margin:0">با این تنظیم، هر روز {{ slots|fa }} ساعت برای نوبت باز است. نوبت‌هایی که خودتان ثبت می‌کنید هم جا را پر می‌کند.</p>
+      {% include "crm/settings/_field.html" with field=form.closed %}
+      {% include "crm/settings/_field.html" with field=form.booking_note %}
+    </div>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره</button></div>
+</form>
+<div>
+  <div class="card" style="text-align:center">
+    <div class="card-head"><h2><span class="h-ico c-teal">{% icon "link" %}</span>لینک نوبت شما</h2>{% if form.instance.booking_on %}<span class="pill c-green">روشن</span>{% else %}<span class="pill c-gray">خاموش</span>{% endif %}</div>
+    <div class="link-box"><code>{{ link }}</code><button class="btn primary sm" type="button" data-copy="{{ link }}">{% icon "copy" "sm" %}<span>کپی</span></button></div>
+    <div class="qr-box" style="margin:1rem 0 .4rem">{{ qr }}</div>
+    <div class="actions" style="justify-content:center">
+      <a class="btn secondary sm" href="{% url 'crm:book' %}" target="_blank">{% icon "eye" "sm" %}دیدن صفحه</a>
+      <a class="btn secondary sm" href="{% url 'crm:booking_poster' %}" target="_blank">{% icon "printer" "sm" %}چاپ پوستر</a>
+    </div>
+    <p class="muted small" style="margin:.9rem 0 0">در اینستاگرام: ویرایش پروفایل ← پیوندها ← افزودن پیوند. پوستر را هم به شیشه مغازه بچسبانید.</p>
+  </div>
+</div>
+</div>
+{% endblock %}

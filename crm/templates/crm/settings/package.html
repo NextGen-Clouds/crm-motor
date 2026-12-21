@@ -1,0 +1,76 @@
+{% extends "crm/base.html" %}
+{% load static crm_tags %}
+{% block title %}{% if package %}پکیج {{ package.name }}{% else %}پکیج تازه{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumb"><a href="{% url 'crm:settings_packages' %}">پکیج‌های آماده</a></div>
+  <h1><span class="h-ico c-brand">{% icon "layers" %}</span>{% if package %}{{ package.name }}{% else %}پکیج تازه{% endif %}</h1>
+</div></div>
+{% if problem %}<ul class="messages" role="alert"><li class="error">{% icon "alert" %}<span>{{ problem }}</span></li></ul>{% endif %}
+<form method="post" id="pack-form" novalidate>{% csrf_token %}
+  <div class="card">
+    <div class="field"><label for="p-name">نام پکیج</label><input type="text" name="name" id="p-name" maxlength="60" value="{{ name }}" placeholder="مثلاً سرویس کامل ۱۲۵" required></div>
+    <div class="section-title" style="margin-top:1rem">داخل این پکیج</div>
+    <div class="lines-editor" id="pk-rows"></div>
+    <template id="pk-tpl">
+      <div class="pk-row">
+        <select name="item" aria-label="خدمت یا قطعه">
+          <option value="">انتخاب کنید…</option>
+          <optgroup label="اجرت (تعرفه)">{% for s in services %}<option value="s{{ s.pk }}">{{ s.name }}</option>{% endfor %}</optgroup>
+          {% regroup parts by category as groups %}{% for g in groups %}<optgroup label="قطعه: {{ g.grouper|default:'بدون دسته' }}">{% for p in g.list %}<option value="p{{ p.pk }}" {% if p.code %}data-code="{{ p.code }}"{% endif %}>{{ p.name }}{% if p.fits %} – {{ p.fits }}{% endif %}</option>{% endfor %}</optgroup>{% endfor %}
+        </select>
+        <input type="text" name="item_qty" inputmode="decimal" aria-label="تعداد" value="۱">
+        <span class="muted small pk-price"></span>
+        <button type="button" class="btn ghost" aria-label="حذف ردیف">{% icon "trash" "sm" %}</button>
+      </div>
+    </template>
+    <div class="actions" style="justify-content:flex-start;margin-top:.7rem">
+      <button type="button" class="btn soft sm" id="pk-add">{% icon "plus" "sm" %}ردیف جدید</button>
+      <button type="button" class="btn secondary sm" id="pk-scan">{% icon "scan" "sm" %}اسکن قطعه</button>
+    </div>
+    <div class="total-bar" style="margin-top:.9rem"><span>جمع با قیمت امروز</span><b id="pk-total">۰</b></div>
+    <p class="muted small" style="margin:.6rem 0 0">قیمت داخل پکیج ذخیره نمی‌شود: هر بار، قیمت همان روزِ تعرفه و انبار روی کار می‌نشیند.</p>
+    <label class="check" style="margin-top:.8rem"><input type="checkbox" name="is_active" {% if active %}checked{% endif %}> فعال (روی کارت کار و پذیرش دیده شود)</label>
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}ذخیره پکیج</button></div>
+</form>
+{% if package %}<form method="post" style="margin-top:.8rem;text-align:center">{% csrf_token %}<button class="btn ghost" name="action" value="delete" onclick="return confirm('این پکیج حذف شود؟ کارهای قبلی دست نمی‌خورند.')">{% icon "trash" "sm" %}حذف پکیج</button></form>{% endif %}
+{% endblock %}
+{% block scripts %}
+{{ rows|json_script:"pk-data" }}{{ prices|json_script:"pk-prices" }}
+<script>
+(function () {
+  var rows = document.getElementById("pk-rows"), tpl = document.getElementById("pk-tpl");
+  var data = JSON.parse(document.getElementById("pk-data").textContent), prices = JSON.parse(document.getElementById("pk-prices").textContent);
+  var fa = function (n) { return Number(n).toLocaleString("fa-IR"); };
+  var num = function (s) { return Number(String(s || "1").replace(/[۰-۹]/g, function (c) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(c); }).replace("٫", ".").replace("/", ".")) || 0; };
+  function total() {
+    var sum = 0;
+    rows.querySelectorAll(".pk-row").forEach(function (r) {
+      var p = prices[r.querySelector("select").value] || 0, a = Math.round(p * num(r.querySelector("input").value));
+      sum += a; r.querySelector(".pk-price").textContent = r.querySelector("select").value ? (p ? fa(a) + " ت" : "بدون قیمت") : "";
+    });
+    document.getElementById("pk-total").textContent = fa(sum) + " تومان";
+  }
+  function add(d) {
+    var r = tpl.content.firstElementChild.cloneNode(true);
+    if (d) { r.querySelector("select").value = d.key; r.querySelector("input").value = d.qty; }
+    r.addEventListener("input", total);
+    r.querySelector("button").addEventListener("click", function () { r.remove(); if (!rows.children.length) add(); total(); });
+    rows.appendChild(r); return r;
+  }
+  data.forEach(add); if (!data.length) { add(); add(); } total();
+  document.getElementById("pk-add").addEventListener("click", function () { add().querySelector("select").focus(); });
+  document.getElementById("pk-scan").addEventListener("click", function () {
+    window.pistonScan({ title: "اسکن قطعه‌های پکیج", many: true, onCode: function (c) {
+      var o = window.pistonCode.find(tpl.content.querySelectorAll("option[data-code]"), c, function (x) { return x.dataset.code; });
+      if (!o) return { ok: false, text: "قطعه‌ای با این بارکد نیست" };
+      var free = Array.prototype.find.call(rows.querySelectorAll("select"), function (s) { return !s.value; });
+      var had = Array.prototype.some.call(rows.querySelectorAll("select"), function (s) { return s.value === o.value; });
+      if (!had) { (free || add().querySelector("select")).value = o.value; total(); }
+      return { text: had ? "از قبل هست: " + o.textContent : "✔ " + o.textContent };
+    } });
+  });
+})();
+</script>
+{% endblock %}

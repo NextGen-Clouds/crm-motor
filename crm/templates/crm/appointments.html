@@ -4,7 +4,12 @@
 {% block content %}
 <div class="page-head">
   <div><h1><span class="h-ico c-teal">{% icon "calendar" %}</span>نوبت‌دهی</h1><div class="sub">مشتری زنگ زد؟ نوبت بدهید تا شلوغی روزها معلوم باشد. روز نوبت با یک دکمه پذیرش می‌شود.</div></div>
+  <div class="actions">
+    {% if booking_on %}<button class="btn secondary sm" type="button" data-copy="{{ booking_link }}">{% icon "link" "sm" %}<span>کپی لینک نوبت آنلاین</span></button>{% endif %}
+    {% if user.is_staff %}<a class="btn {% if booking_on %}secondary icon{% else %}soft c-teal{% endif %} sm" href="{% url 'crm:settings_booking' %}" aria-label="تنظیم نوبت آنلاین">{% icon "sliders" "sm" %}{% if not booking_on %}نوبت آنلاین را روشن کنید{% endif %}</a>{% endif %}
+  </div>
 </div>
+{% include "crm/_requests.html" %}
 <div class="day-strip">
   <a class="nav" href="?d={{ prev }}" title="هفته قبل">{% icon "chev-right" %}</a>
   {% for d in strip %}
@@ -26,7 +31,7 @@
               <div class="strong">{% if a.customer %}<a href="{% url 'crm:customer_detail' a.customer.pk %}" style="color:inherit">{{ a.name|default:a.phone|fa }}</a>{% else %}{{ a.name|default:a.phone|fa }}{% endif %}</div>
               <div class="muted">{{ a.phone|fa }}{% if a.bike %} · {{ a.bike }}{% endif %}{% if a.service %} · {{ a.service }}{% endif %}</div>
             </div>
-            <span class="pill {% if a.status == 'booked' %}c-teal{% elif a.status == 'arrived' %}c-green{% else %}c-gray{% endif %}">{{ a.get_status_display }}</span>
+            <span class="pill {% if a.status == 'pending' %}c-amber{% elif a.status == 'booked' %}c-teal{% elif a.status == 'arrived' %}c-green{% else %}c-gray{% endif %}">{{ a.get_status_display }}</span>
           </div>
           {% if a.status == "booked" %}
           <div class="actions" style="margin-top:.5rem;justify-content:flex-start">
@@ -58,9 +63,10 @@
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-teal">{% icon "plus" %}</span>نوبت جدید</h2></div>
     <form method="post" class="form-grid two tight" novalidate>{% csrf_token %}
-      {% for f in form %}
-      <div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
-      {% endfor %}
+      {% for f in form %}{% if f.name == "title" %}
+      <div class="field span-all"><div class="title-pick" role="radiogroup" aria-label="عنوان مشتری">{% for r in f %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div></div>
+      {% else %}<div class="field {% if f.errors %}has-error{% endif %}"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      {% endif %}{% endfor %}
       <button class="btn primary span-all" type="submit">{% icon "check" "sm" %}ثبت نوبت</button>
     </form>
   </div>

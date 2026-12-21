@@ -12,8 +12,8 @@ from itertools import zip_longest
 from .models import (
     ACCOUNT_CASH, ACCOUNT_CHOICES, Appointment, BikeBrand, CashMove, Customer, Expense,
     ExpenseCategory, JobLine, Motorcycle, Part, Payment, PurchaseInvoice, PurchaseLine,
-    Recommendation, Sale, SaleLine, ServiceType, ShopSettings, StockMove, Supplier, SupplierPayment, Technician,
-    Visit,
+    Recommendation, Sale, SaleLine, ServicePackage, ServiceType, ShopSettings, StockMove, Supplier, SupplierPayment,
+    Technician, Visit,
 )
 from .services import attribute_return
 from .utils import jalali_str, normalize_phone, parse_int, parse_int_strict, parse_jalali, to_en_digits, to_fa_digits
@@ -225,11 +225,48 @@ def add_service_lines(visit, services):
         )
 
 
-class QuickVisitForm(CustomerBikeForm):
+def active_packages():
+    return ServicePackage.objects.filter(is_active=True)
+
+
+class ReadyWorkMixin(forms.Form):
+    """پکیج‌های آماده و «مثل دفعه قبل» در فرم پذیرش و ثبت سریع."""
+
+    packages = forms.ModelMultipleChoiceField(label="پکیج آماده", queryset=ServicePackage.objects.none(), required=False,
+                                              widget=forms.CheckboxSelectMultiple)
+    repeat_last = forms.BooleanField(label="مثل دفعه قبل", required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["packages"].queryset = active_packages()
+        self.work_warnings = []
+
+    def add_ready_work(self, visit):
+        """کار تکراری اضافه نمی‌کند: خدمتی که هم تیک خورده و هم در پکیج است، یک بار حساب می‌شود."""
+        from . import services
+
+        d = self.cleaned_data
+        skipped, lines = [], []
+        for package in d.get("packages") or []:
+            added, off = services.add_package_lines(visit, package, skip_existing=True)
+            lines += added
+            skipped += off
+        if d.get("repeat_last") and d.get("motorcycle_obj"):
+            source = services.last_job(visit.motorcycle, exclude=visit)
+            if source is not None:
+                added, off = services.repeat_last_lines(visit, source, skip_existing=True)
+                lines += added
+                skipped += off
+        if skipped:
+            self.work_warnings.append(f"«{'، '.join(dict.fromkeys(skipped))}» دیگر فعال نیست و اضافه نشد.")
+        self.work_warnings += services.stock_warnings(lines)
+
+
+class QuickVisitForm(ReadyWorkMixin, CustomerBikeForm):
     """ثبت سریع: کار همین حالا انجام و تحویل شد (مثل تعویض روغن)."""
 
     services = forms.ModelMultipleChoiceField(
-        label="خدمات انجام‌شده", queryset=active_services(), widget=forms.CheckboxSelectMultiple,
+        label="خدمات انجام‌شده", queryset=active_services(), widget=forms.CheckboxSelectMultiple, required=False,
     )
     total_price = FlexibleIntegerField(money=True,
         label="مبلغ کل (تومان)", required=False,
@@ -245,6 +282,13 @@ class QuickVisitForm(CustomerBikeForm):
         super().__init__(*args, **kwargs)
         self.fields["services"].queryset = active_services()
 
+    def clean(self):
+        d = super().clean()
+        repeat = d.get("repeat_last") and d.get("motorcycle_obj")
+        if "services" not in self.errors and not (d.get("services") or d.get("packages") or repeat):
+            self.add_error("services", "حداقل یک خدمت یا پکیج را انتخاب کنید.")
+        return d
+
     @transaction.atomic
     def save(self):
         d = self.cleaned_data
@@ -253,7 +297,8 @@ class QuickVisitForm(CustomerBikeForm):
             submission_id=d.get("submission_id"), motorcycle=bike, date=d["date"], km=d.get("km"), notes=d.get("notes", ""),
             status=Visit.STATUS_DELIVERED, delivered_at=timezone.now(),
         )
-        add_service_lines(visit, d["services"])
+        add_service_lines(visit, d.get("services") or [])
+        self.add_ready_work(visit)
         total = d.get("total_price")
         if total is not None:
             listed = visit.subtotal
@@ -262,7 +307,7 @@ class QuickVisitForm(CustomerBikeForm):
                 visit.save(update_fields=["discount"])
             elif total > listed:
                 lines = list(visit.lines.all())
-                if len(lines) == 1:
+                if len(lines) == 1 and lines[0].qty == 1:
                     lines[0].unit_price = total
                     lines[0].save()
                 else:
@@ -280,7 +325,7 @@ class QuickVisitForm(CustomerBikeForm):
         return visit
 
 
-class JobIntakeForm(CustomerBikeForm):
+class JobIntakeForm(ReadyWorkMixin, CustomerBikeForm):
     """پذیرش موتور برای تعمیر: کارت کار ساخته می‌شود و بعداً تکمیل می‌شود."""
 
     complaint = forms.CharField(
@@ -345,6 +390,7 @@ class JobIntakeForm(CustomerBikeForm):
             urgent=bool(d.get("urgent")), customer_note=d.get("customer_note", ""), items_received=d.get("items", []),
         )
         add_service_lines(visit, d.get("services") or [])
+        self.add_ready_work(visit)
         visit.recalc()
         attribute_return(visit, d.get("reminder_code", ""))
         self.deposit_payment = None
@@ -887,6 +933,8 @@ class AppointmentForm(forms.Form):
         label="موبایل", max_length=20,
         widget=forms.TextInput(attrs={"inputmode": "tel", "autocomplete": "off", "placeholder": "۰۹۱۲..."}),
     )
+    title = forms.ChoiceField(label="عنوان", choices=Customer.TITLE_CHOICES, required=False, initial=Customer.TITLE_MR,
+                              widget=forms.RadioSelect)
     name = forms.CharField(label="نام", max_length=100, required=False)
     bike = forms.CharField(label="موتور", max_length=60, required=False)
     service = forms.CharField(label="کار درخواستی", max_length=150, required=False)
@@ -919,7 +967,7 @@ class AppointmentForm(forms.Form):
         customer = Customer.objects.filter(phone=d["phone"]).first()
         name = d.get("name") or (customer.full_name if customer else "")
         return Appointment.objects.create(
-            date=d["date"], time=d.get("time"), customer=customer, name=name, phone=d["phone"],
+            date=d["date"], time=d.get("time"), customer=customer, title=d.get("title") or "", name=name, phone=d["phone"],
             bike=d.get("bike", ""), service=d.get("service", ""),
         )
 

@@ -1,9 +1,9 @@
 {% load crm_tags %}
 {# ویرایشگر چندردیفی برای خرید و فروش. mode: buy | sell #}
 <div class="lines-editor" id="lines-editor" data-mode="{{ mode }}">
-  <div class="searchbar" style="margin-bottom:.7rem">
-    {% icon "qr" %}<input type="search" id="le-code" aria-label="کد یا بارکد قطعه" placeholder="کد یا بارکد قطعه را بزنید و Enter (یا با بارکدخوان اسکن کنید)" autocomplete="off">
-  </div>
+  <div class="scan-field" style="margin-bottom:.7rem"><div class="searchbar">
+    {% icon "qr" %}<input type="search" id="le-code" aria-label="کد یا بارکد قطعه" placeholder="بارکد قطعه و Enter" autocomplete="off">
+  </div><button type="button" class="btn secondary" id="le-scan">{% icon "scan" "sm" %}اسکن</button></div>
   <div id="le-rows"></div>
   <template id="le-tpl">
     <div class="le-row">
@@ -90,14 +90,10 @@
 
   document.getElementById("le-add").addEventListener("click", () => addRow().querySelector("select").focus());
   const code = document.getElementById("le-code");
-  code.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    const c = en(code.value).trim().toLowerCase();
-    if (!c) return;
-    const id = Object.keys(parts).find((k) => (parts[k].code || "").toLowerCase() === c);
-    if (!id) { code.setCustomValidity("قطعه‌ای با این کد پیدا نشد"); code.reportValidity(); return; }
-    code.setCustomValidity("");
+  /* هر بار اسکن: قطعه تازه = ردیف تازه، قطعه تکراری = یکی بیشتر */
+  function addByCode(c) {
+    const id = window.pistonCode.find(Object.keys(parts), c, (k) => parts[k].code);
+    if (!id) return { ok: false, text: "قطعه‌ای با این کد پیدا نشد" };
     const existing = [...rows.querySelectorAll(".le-row")].find((r) => r.querySelector("select").value === id);
     if (existing) {
       const q = existing.querySelector("[name=line_qty]");
@@ -108,9 +104,20 @@
       row.querySelector("select").value = id;
       info(row);
     }
-    code.value = "";
     recalc();
+    const row = [...rows.querySelectorAll(".le-row")].find((r) => r.querySelector("select").value === id);
+    return { ok: true, text: "✔ " + parts[id].name + " × " + row.querySelector("[name=line_qty]").value };
+  }
+  code.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (!code.value.trim()) return;
+    const out = addByCode(code.value);
+    code.setCustomValidity(out.ok ? "" : out.text);
+    if (out.ok) code.value = ""; else code.reportValidity();
   });
+  document.getElementById("le-scan").addEventListener("click", () =>
+    window.pistonScan({ title: "قطعه‌ها را یکی‌یکی اسکن کنید", many: true, onCode: addByCode }));
   code.addEventListener("input", () => code.setCustomValidity(""));
 
   if (prefill.length) prefill.forEach((p) => addRow(p)); else addRow();

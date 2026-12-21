@@ -44,7 +44,7 @@
       <div class="title">کار روزانه</div>
       <a class="nav-item {% if nav == 'home' %}active{% endif %}" href="{% url 'crm:dashboard' %}">{% icon "home" %}داشبورد</a>
       <a class="nav-item {% if nav == 'jobs' %}active{% endif %}" data-tour="nav-jobs" href="{% url 'crm:jobs_board' %}">{% icon "wrench" %}کارهای تعمیرگاه</a>
-      {% if acl.appointments %}<a class="nav-item {% if nav == 'appts' %}active{% endif %}" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>{% endif %}
+      {% if acl.appointments %}<a class="nav-item {% if nav == 'appts' %}active{% endif %}" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها{% if badges.requests %}<span class="badge">{{ badges.requests|fa }}</span>{% endif %}</a>{% endif %}
       {% if acl.customers %}<a class="nav-item {% if nav == 'customers' %}active{% endif %}" data-tour="nav-customers" href="{% url 'crm:customer_list' %}">{% icon "users" %}مشتریان</a>{% endif %}
       {% if acl.reminders %}<a class="nav-item {% if nav == 'due' %}active{% endif %}" href="{% url 'crm:due_list' %}">{% icon "bell" %}یادآوری و پیگیری{% if badges.pending or badges.recos %}<span class="badge">{{ badges.pending|add:badges.recos|fa }}</span>{% endif %}</a>{% endif %}
       {% if not acl.owner and acl.technician %}<a class="nav-item {% if nav == 'share' %}active{% endif %}" href="{% url 'crm:my_share' %}">{% icon "wallet" %}سهم من</a>{% endif %}
@@ -143,7 +143,7 @@
   {% if user.is_staff %}<a href="{% url 'crm:money' %}" data-tour="nav-money" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
   {% elif acl.customers %}<a href="{% url 'crm:customer_list' %}" data-tour="nav-customers" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>
   {% elif acl.technician %}<a href="{% url 'crm:my_share' %}" class="{% if nav == 'share' %}active{% endif %}">{% icon "wallet" %}سهم من</a>{% endif %}
-  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav == 'share' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if acl.parts and badges.low or acl.reminders and badges.pending %}<span class="badge">{% if acl.parts and acl.reminders %}{{ badges.low|add:badges.pending|fa }}{% elif acl.parts %}{{ badges.low|fa }}{% else %}{{ badges.pending|fa }}{% endif %}</span>{% endif %}</a>
+  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav == 'share' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if menu_badge %}<span class="badge">{{ menu_badge|fa }}</span>{% endif %}</a>
 </nav>
 {% block scripts %}{% endblock %}
 {% if tour %}{{ tour|json_script:"tour-steps" }}<script src="{% static 'crm/tour.js' %}" defer></script>{% endif %}
@@ -199,6 +199,7 @@ document.querySelectorAll('input[data-money]').forEach(function (el) {
 </script>
 <script src="{% static 'crm/jdatepicker.js' %}" defer></script>
 <script src="{% static 'crm/ui.js' %}" defer></script>
+<script src="{% static 'crm/scan.js' %}" data-lib="{% static 'crm/vendor/zxing-0.21.3.min.js' %}" data-url="{% url 'crm:scan' %}" defer></script>
 <script type="speculationrules">
 {"prefetch": [{"eagerness": "moderate", "where": {"and": [
   {"selector_matches": ".bottom-nav a, .nav-item, .job-card, a.tile, .qa, .list a.row, .menu-grid a, .set-card"},

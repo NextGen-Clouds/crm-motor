@@ -42,6 +42,22 @@
     }
   });
 
+  /* کپی لینک، و ثبت «پیامک رفت» وقتی پیامک از گوشی خود تعمیرگاه فرستاده می‌شود */
+  document.addEventListener("click", function (e) {
+    var c = e.target.closest && e.target.closest("[data-copy]");
+    if (c) {
+      var span = c.querySelector("span"), was = span && span.textContent;
+      var done = function () { if (span && was !== "کپی شد ✔") { span.textContent = "کپی شد ✔"; setTimeout(function () { span.textContent = was; }, 1800); } };
+      if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(done, function () { prompt("لینک:", c.dataset.copy); });
+      else prompt("لینک:", c.dataset.copy);
+      return;
+    }
+    var p = e.target.closest && e.target.closest("a[data-pickup]"), token = document.querySelector("[name=csrfmiddlewaretoken]");
+    if (p && token) {
+      fetch(p.dataset.pickup, { method: "POST", keepalive: true, headers: { "X-CSRFToken": token.value, "X-Requested-With": "fetch" } }).catch(function () {});
+    }
+  });
+
   window.addEventListener("pageshow", stop);  // برگشت با دکمه «قبلی»: دکمه‌ها دوباره آماده
 
   document.querySelectorAll(".nav-item.active, .bottom-nav a.active").forEach(function (a) { a.setAttribute("aria-current", "page"); });

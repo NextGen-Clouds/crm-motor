@@ -1,0 +1,23 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}خلاصه روز{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1><span class="h-ico c-violet">{% icon "moon" %}</span>خلاصه {% if day == today %}امروز{% else %}روز{% endif %}</h1><div class="sub">{{ day|jlong }}</div></div>
+  <div class="actions"><a class="btn secondary sm" href="?d={{ prev }}">{% icon "chev-right" "sm" %}روز قبل</a>{% if next %}<a class="btn secondary sm" href="?d={{ next }}">روز بعد{% icon "chev-left" "sm" %}</a>{% endif %}</div></div>
+<div class="tiles">
+  <div class="tile solid"><span class="label">دریافتی</span><span class="value money">{{ s.received|money }} <small style="color:#ffedd5">تومان</small></span><span class="hint">خروجی: {{ s.money.out|money }}</span></div>
+  <div class="tile c-blue"><span class="label">موتور پذیرش‌شده</span><span class="value">{{ s.intakes|fa }}</span><span class="hint">{{ s.delivered|fa }} تحویل · {{ s.inside|fa }} داخل</span></div>
+  <a class="tile {% if s.unpaid %}c-rose hl{% else %}c-green{% endif %}" href="{% url 'crm:debtors' %}"><span class="label">بدهکار امروز</span><span class="value">{{ s.unpaid|length|fa }}</span><span class="hint">کل طلب: {{ s.debt_total|short_money }} از {{ s.debtors|fa }} نفر</span></a>
+  <a class="tile {% if s.cash_closed %}c-green{% else %}c-amber hl{% endif %}" href="{% url 'crm:cash_close' %}"><span class="label">صندوق</span><span class="value" style="font-size:1.05rem">{% if s.cash_closed %}بسته شد{% else %}هنوز باز است{% endif %}</span><span class="hint">{% if s.cash_closed %}شمارش ثبت شده{% else %}پول را بشمارید و ببندید{% endif %}</span></a>
+</div>
+{% if s.unpaid %}
+<div class="card"><div class="card-head"><h2><span class="h-ico c-rose">{% icon "card" %}</span>امروز بردند و بدهکار ماندند</h2><span class="pill c-rose">{{ s.unpaid_total|money }} ت</span></div>
+  <ul class="list">{% for r in s.unpaid %}{% with c=r.job.motorcycle.customer %}<li><a class="row" href="{% url 'crm:job_detail' r.job.pk %}"><div class="grow"><div class="strong">{{ c.full_name|default:c.phone|fa }}</div><div class="muted">#{{ r.job.no|fa }} · {{ r.job.motorcycle|bike }}</div></div><span class="strong">{{ r.balance|money }} <span class="muted">ت</span></span></a></li>{% endwith %}{% endfor %}</ul></div>
+{% endif %}
+{% include "crm/_left_behind.html" %}
+<div class="card"><div class="card-head"><h2><span class="h-ico c-teal">{% icon "calendar" %}</span>فردا</h2></div>
+  <ul class="list">
+    <li><a class="row" href="{% url 'crm:appointments' %}"><span class="grow">{% if s.tomorrow %}{{ s.tomorrow|fa }} نوبت ثبت‌شده برای روز بعد{% else %}برای روز بعد نوبتی ثبت نشده{% endif %}</span>{% icon "chev-left" "sm" %}</a></li>
+    {% if s.requests %}<li><a class="row" href="{% url 'crm:appointments' %}"><span class="grow strong">{{ s.requests|fa }} درخواست نوبت آنلاین منتظر تأیید شماست</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
+  </ul></div>
+{% endblock %}

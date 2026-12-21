@@ -30,6 +30,32 @@ def read_image(upload):
     return ContentFile(upload.read()), ext
 
 
+AUDIO_TYPES = {"webm": "audio/webm", "ogg": "audio/ogg", "m4a": "audio/mp4"}
+AUDIO_MAX_BYTES = 4 * 1024 * 1024  # حدود ۴ دقیقه صدا؛ یادداشت کوتاه است نه آرشیو
+ERROR_NOT_AUDIO = "صدا ذخیره نشد: فایل صوتی نبود یا خیلی طولانی بود."
+
+
+def audio_ext(head):
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return "webm"
+    if head.startswith(b"OggS"):
+        return "ogg"
+    if head[4:8] == b"ftyp":
+        return "m4a"
+    return None
+
+
+def read_audio(upload):
+    """(ContentFile, پسوند) یا (None, None). مثل عکس: نوع از چند بایت اول فایل، نه پسوند یا ادعای مرورگر."""
+    if not upload or not 100 < upload.size <= AUDIO_MAX_BYTES:
+        return None, None
+    ext = audio_ext(upload.read(16))
+    if not ext:
+        return None, None
+    upload.seek(0)
+    return ContentFile(upload.read()), ext
+
+
 def set_photo(instance, upload, field="photo"):
     """
     عکس یک رکورد را می‌گذارد یا عوض می‌کند (عکس قبلی از دیسک پاک می‌شود).

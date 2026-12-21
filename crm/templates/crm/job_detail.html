@@ -1,5 +1,5 @@
 {% extends "crm/base.html" %}
-{% load crm_tags %}
+{% load static crm_tags %}
 {% block title %}کار #{{ job.no|fa }}{% endblock %}
 {% block content %}
 <div class="card">
@@ -98,7 +98,19 @@
     </table>
     </div>
     {% else %}
-    <div class="empty">{% icon "receipt" %}هنوز ردیفی اضافه نشده. از فرم پایین اجرت یا قطعه اضافه کنید.</div>
+    {% if not repeat and not packages %}<div class="empty">{% icon "receipt" %}هنوز ردیفی اضافه نشده. از فرم پایین اجرت یا قطعه اضافه کنید.</div>{% endif %}
+    {% endif %}
+
+    {% if repeat or packages %}
+    <details class="fold no-print" style="margin-top:.6rem" {% if not job.lines.all %}open{% endif %}>
+      <summary class="{% if job.lines.all %}btn soft sm{% else %}muted small{% endif %}">{% if job.lines.all %}{% icon "layers" "sm" %}افزودن پکیج آماده{% else %}با یک ضربه اضافه کنید (قیمت امروز):{% endif %}</summary>
+      <div class="packs" style="margin-top:.5rem">
+        {% if repeat %}<form method="post" action="{% url 'crm:job_repeat' job.pk %}">{% csrf_token %}<button class="pack last" type="submit"><span class="h-ico c-teal">{% icon "repeat" %}</span><span class="grow"><b>مثل دفعه قبل</b><small>{{ repeat.date|jdate }} · {{ repeat.text|truncatechars:70 }}</small></span></button></form>{% endif %}
+        {% for p in packages %}<form method="post" action="{% url 'crm:job_package' job.pk %}">{% csrf_token %}<button class="pack" type="submit" name="package" value="{{ p.id }}" {% if p.again %}onclick="return confirm('کارهای این پکیج از قبل روی این کارت هست. دوباره اضافه شود؟')"{% endif %}><span class="h-ico c-brand">{% icon "layers" %}</span><span class="grow"><b>{{ p.name }}</b><small>{{ p.text|truncatechars:70 }}</small>{% if p.price %}<small class="strong" style="color:var(--brand-700)">{{ p.price|money }} تومان</small>{% endif %}</span></button></form>{% endfor %}
+      </div>
+    </details>
+    {% elif user.is_staff and editable and not job.lines.all %}
+    <p class="muted small no-print" style="margin:.5rem 0 0">{% icon "layers" "sm" %} کارهای تکراری دارید؟ یک بار <a href="{% url 'crm:settings_packages' %}">پکیج آماده</a> بسازید تا با یک دکمه اضافه شود.</p>
     {% endif %}
 
     <form method="post" action="{% url 'crm:job_line_add' job.pk %}" class="line-form no-print" id="line-form" style="margin-top:1rem">{% csrf_token %}
@@ -108,7 +120,7 @@
         {% endfor %}
       </div>
       <div class="field" data-kind="labor">{{ line_form.service_type }}</div>
-      <div class="field" data-kind="part" hidden>{{ line_form.part }}</div>
+      <div class="field" data-kind="part" hidden><div class="scan-field">{{ line_form.part }}<button class="btn secondary" type="button" id="line-scan" aria-label="اسکن بارکد قطعه">{% icon "scan" "sm" %}</button></div></div>
       <div class="field"><input type="text" name="description" id="id_description" aria-label="شرح" placeholder="شرح (اگر از لیست انتخاب شد، لازم نیست)" maxlength="150"></div>
       <div class="field"><input type="text" name="qty" id="id_qty" inputmode="decimal" aria-label="تعداد" placeholder="تعداد: ۱"></div>
       {% if acl.prices %}<div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" data-money aria-label="قیمت (تومان)" placeholder="قیمت (تومان)"></div>{% endif %}
@@ -146,6 +158,23 @@
     </form>
     <p class="muted" style="margin:.6rem 0 0">مبلغ پرداخت‌نشده بعد از «تحویل شد» در لیست بدهکاران می‌آید.</p>
   </div>{% endif %}
+
+  <div class="card no-print" id="voices">
+    <div class="card-head"><h2><span class="h-ico c-rose">{% icon "mic" %}</span>یادداشت صوتی</h2>{% if voices %}<span class="muted">{{ voices|length|fa }} صدا</span>{% endif %}</div>
+    {% if voices %}<ul class="voices">
+      {% for v in voices %}<li class="voice" data-src="{{ v.audio.url }}" data-seconds="{{ v.seconds }}">
+        <button type="button" class="v-play" aria-label="پخش">{% icon "play" %}{% icon "pause" %}</button>
+        <div class="grow"><div class="small"><b>{{ v.username|default:"—" }}</b> · {{ v.created_at|jdate }} {{ v.created_at|time:"H:i"|fa }}</div><div class="bar"><span></span></div><small><time>{{ v.seconds|mmss }}</time></small></div>
+        <form method="post" action="{% url 'crm:job_voice_delete' job.pk v.pk %}">{% csrf_token %}<button class="btn ghost" type="submit" onclick="return confirm('این صدا حذف شود؟')" aria-label="حذف صدا">{% icon "trash" "sm" %}</button></form>
+      </li>{% endfor %}
+    </ul>{% endif %}
+    <form method="post" action="{% url 'crm:job_voice_add' job.pk %}" id="voice-form" class="voice-rec">{% csrf_token %}
+      <button type="button" class="voice-btn" id="voice-rec" aria-pressed="false" aria-label="ضبط یادداشت صوتی">{% icon "mic" %}</button>
+      <div class="grow"><div class="small" id="voice-msg" role="status">نگه دارید و حرف بزنید؛ مثلاً «کاسه نمد جلو هم نشتی دارد».</div>
+        <div class="muted small">فقط همکاران می‌شنوند، در لینک مشتری نیست.</div></div>
+      <button type="button" class="btn ghost sm" id="voice-cancel" hidden>لغو</button>
+    </form>
+  </div>
 
   <div class="card" id="photos">
     <div class="card-head"><h2><span class="h-ico c-violet">{% icon "camera" %}</span>عکس‌ها</h2><span class="muted">{{ photos|length|fa }} عکس</span></div>
@@ -290,6 +319,8 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'crm/voice.js' %}" defer></script>
+{{ part_codes|json_script:"part-codes" }}
 {{ service_prices|json_script:"service-prices" }}
 {{ part_prices|json_script:"part-prices" }}
 <script>
@@ -317,6 +348,15 @@
     help.textContent = "موجودی انبار: " + fa(p.stock);
   });
   show();
+  /* اسکن بارکد: همان قطعه انتخاب می‌شود؛ تعداد و «افزودن» با خود شما */
+  const codes = JSON.parse(document.getElementById("part-codes").textContent);
+  document.getElementById("line-scan").addEventListener("click", () => window.pistonScan({ title: "بارکد قطعه", onCode: (c) => {
+    const id = window.pistonCode.find(Object.keys(codes), c, (k) => codes[k]);
+    if (!id) return { ok: false, text: "قطعه‌ای با این بارکد نیست" };
+    const sel = form.querySelector("[name=part]");
+    sel.value = id; sel.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true };
+  } }));
   const copy = document.getElementById("copy-link");
   if (copy) copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(copy.dataset.link); copy.lastChild.textContent = "کپی شد ✔"; }

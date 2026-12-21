@@ -1,0 +1,19 @@
+{% load crm_tags %}{% if left_behind %}
+<div class="card alert-card c-amber" id="left-behind">
+  <div class="card-head"><h2><span class="h-ico c-amber">{% icon "hourglass" %}</span>موتورهای جامانده</h2><span class="pill c-amber">{{ left_total|fa }}</span></div>
+  <p class="muted small" style="margin:-.3rem 0 .2rem">آماده‌اند و ۳ روز یا بیشتر است نبرده‌اند.{% if left_total > left_behind|length %} <a href="{% url 'crm:jobs_board' %}#left-behind">دیدن همه</a>{% endif %}</p>
+  <ul class="list">
+    {% for r in left_behind %}{% with j=r.job c=r.job.motorcycle.customer %}
+    <li><div class="row">
+      <a class="grow" href="{% url 'crm:job_detail' j.pk %}" style="color:inherit"><div class="strong">{{ c.full_name|default:c.phone|fa }}</div>
+        <div class="muted">{{ j.motorcycle|bike }} · <b>{{ r.days|fa }} روز</b> آماده{% if j.balance > 0 %} · مانده {{ j.balance|money }} ت{% endif %}</div></a>
+      <span class="acts">
+        {% if acl.customers %}<a class="btn secondary icon sm" href="tel:{{ c.phone }}" aria-label="تماس با {{ c.full_name|default:'مشتری' }}">{% icon "phone" "sm" %}</a>{% endif %}
+        {% if r.sms_ok %}{% if can_auto and c.sms_consent %}<form method="post" action="{% url 'crm:job_pickup_sms' j.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn soft c-amber sm" type="submit">{% icon "send" "sm" %}پیامک</button></form>
+        {% else %}<a class="btn soft c-amber sm" href="{% sms_link c.phone r.text %}" data-pickup="{% url 'crm:job_pickup_sms' j.pk %}">{% icon "send" "sm" %}پیامک</a>{% endif %}
+        {% else %}<span class="pill c-green" title="{{ j.pickup_sms_at|jdate }}">{% icon "check" %}پیامک رفت</span>{% endif %}
+      </span>
+    </div></li>
+    {% endwith %}{% endfor %}
+  </ul>
+</div>{% endif %}

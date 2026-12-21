@@ -71,7 +71,7 @@
     <ul class="list">
       {% for b in bikes %}
       <li class="row">
-        <div class="grow"><div class="strong">{{ b.title|default:"مدل نامشخص" }}</div><div class="muted">پلاک: {{ b.plate|default:"—"|fa }}</div></div>
+        <div class="grow"><a class="strong" href="{% url 'crm:bike_detail' b.pk %}">{{ b.title|default:"مدل نامشخص" }}</a><div class="muted">پلاک: {{ b.plate|default:"—"|fa }}</div></div>
         <div class="end muted">
           {% if b.current_km %}{{ b.current_km|money }} کیلومتر<br>{% endif %}
           {% if b.daily_km %}روزی {{ b.daily_km|fa }} کیلومتر{% endif %}

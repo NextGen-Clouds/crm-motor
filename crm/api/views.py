@@ -18,11 +18,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
-from .. import activity, job_actions, rewards, services, sitecfg, sms, tenancy
+from .. import activity, booking, job_actions, rewards, scan, services, sitecfg, sms, tenancy
 from ..auth import ShopLoginForm, fail_key, remember_shop
 from ..forms import JobEditForm, JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm
 from ..models import (
-    ApiToken, Appointment, Customer, JobLine, JobPhoto, Reminder, ServiceType, ShopSettings, Technician, Visit,
+    ApiToken, Appointment, Customer, JobLine, JobPhoto, JobVoice, Reminder, ServicePackage, ServiceType, ShopSettings,
+    Technician, Visit,
 )
 from ..permissions import ROLE_LABELS, can, is_owner, job_visible, my_technician, perms_for, role_of, safe_next, visible_jobs
 from ..photos import read_image
@@ -215,6 +216,11 @@ def dashboard(request):
                           "service": a.service, "bike": a.bike}
                          for a in Appointment.objects.filter(date=today, status=Appointment.STATUS_BOOKED)[:8]]
         if can(user, "appointments") else [],
+        # درخواست‌های نوبت آنلاین که منتظر تأییدند
+        "requests": [S.appointment(a) for a in booking.pending_requests()[:10]] if can(user, "appointments") else [],
+        "left_behind": [{"job": S.job_brief(r["job"], user), "days": r["days"], "sms_ok": r["sms_ok"],
+                         "balance": r["job"].balance} for r in services.left_behind(today)[:10]]
+        if can(user, "all_jobs") and can(user, "prices") else [],
         "recos_due": services.recommendations_due(today, extra_days=0).count() if can(user, "reminders") else 0,
         "first_job": can(user, "intake") and not Visit.objects.exists(),
         "start_bonus": rewards.start_progress(tenancy.current()) if owner else None,
@@ -236,6 +242,7 @@ def catalog(request):
         "bikes": services.bike_catalog(),
         "services": [{"id": s.pk, "name": s.name, "price": s.default_price if can(request.user, "prices") else None}
                      for s in ServiceType.objects.filter(is_active=True).order_by("name")],
+        "packages": [services.package_info(p, can(request.user, "prices")) for p in services.active_packages()],
         "technicians": [{"id": t.pk, "name": str(t)} for t in Technician.objects.filter(is_active=True)],
         "faults": shop.fault_list, "checks": shop.check_list, "items": shop.item_list,
         "statuses": [{"code": c, "label": l, "open": c in Visit.OPEN_STATUSES} for c, l in Visit.STATUS_CHOICES],
@@ -344,7 +351,7 @@ def _intake(request, form_class, quick):
         _match_offline_bike(data)
     data.setdefault("date", jalali_str(timezone.localdate()))
     data.setdefault("sms_consent", True)
-    form = form_class(data)
+    form = form_class(job_actions.intake_data(request.user, data))
     if not form.is_valid():
         raise invalid(form)
     with transaction.atomic():
@@ -359,6 +366,7 @@ def _intake(request, form_class, quick):
                 notes.append("این مشتری با پیامک یادآوری برگشته است. ✔")
         else:
             job_actions.record_intake(request, visit, form.deposit_payment, offline_note=offline_note)
+        notes += form.work_warnings
     sms_result = None if quick else job_actions.job_sms(request, visit, "intake")
     days = rewards.check_start(tenancy.current())
     if days:
@@ -370,7 +378,7 @@ def _intake(request, form_class, quick):
 def _job(pk):
     return get_object_or_404(
         Visit.objects.select_related("motorcycle__customer", "technician").prefetch_related(
-            "lines", "payments", "photos"), pk=pk)
+            "lines", "payments", "photos", "voices"), pk=pk)
 
 
 def _mine(request, pk):
@@ -558,6 +566,116 @@ def job_sms(request, pk):
     return ok({"sent": False, "error": "", "text": text, "phone": visit.customer.phone})
 
 
+@api(methods=("POST",), need=("prices",))
+def job_pickup_sms(request, pk):
+    """موتور جامانده: پیامک «آماده تحویل» دوباره. sent=false و error خالی: متن را از گوشی بفرستید."""
+    _mine(request, pk)
+    return ok(job_actions.pickup_sms(request, _job(pk)))
+
+
+# ---------- پکیج آماده، مثل دفعه قبل، یادداشت صوتی ----------
+
+def _editable(request, pk):
+    _mine(request, pk)
+    visit = get_object_or_404(Visit.objects.select_related("motorcycle"), pk=pk)
+    if job_actions.locked(request.user, visit):
+        raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
+    return visit
+
+
+@api(methods=("POST",))
+def job_package(request, pk):
+    """{"package": شناسه} همه ردیف‌های پکیج با قیمت امروز."""
+    key = str(body(request).get("package", ""))
+    with transaction.atomic():
+        visit = _editable(request, pk)
+        package = ServicePackage.objects.filter(pk=key, is_active=True).first() if key.isdigit() and len(key) < 12 else None
+        if package is None:
+            raise ApiError(404, "not_found", "این پکیج پیدا نشد.")
+        lines, warnings = job_actions.add_package(request, visit, package)
+    return ok({"job": S.job_full(request, _job(pk)), "added": len(lines), "warning": " ".join(warnings)}, status=201)
+
+
+@api(methods=("POST",))
+def job_repeat(request, pk):
+    with transaction.atomic():
+        source, lines, warnings = job_actions.repeat_last(request, _editable(request, pk))
+        if source is None:
+            raise ApiError(404, "not_found", "برای این موتور کار تحویل‌شده قبلی پیدا نشد.")
+    return ok({"job": S.job_full(request, _job(pk)), "added": len(lines), "warning": " ".join(warnings)}, status=201)
+
+
+@api(methods=("POST",))
+def job_voices(request, pk):
+    """فرم چندبخشی: audio (webm، ogg یا m4a) و seconds"""
+    from ..photos import ERROR_NOT_AUDIO
+
+    _mine(request, pk)
+    visit = get_object_or_404(Visit, pk=pk)
+    if visit.voices.count() >= job_actions.MAX_VOICES:
+        raise ApiError(400, "too_many", "برای این کار ۲۰ یادداشت صوتی هست؛ قدیمی‌ها را حذف کنید.")
+    if job_actions.add_voice(request, visit, request.FILES.get("audio"), request.POST.get("seconds")) is None:
+        raise ApiError(400, "not_audio", ERROR_NOT_AUDIO)
+    return ok({"job": S.job_full(request, _job(pk))}, status=201)
+
+
+@api(methods=("GET", "DELETE"))
+def voice(request, voice_id):
+    from ..views_extra import voice_response
+
+    item = get_object_or_404(JobVoice.objects.select_related("visit"), pk=voice_id)
+    _mine(request, item.visit_id)
+    if request.method == "DELETE":
+        pk = item.visit_id
+        job_actions.delete_voice(request, item)
+        return ok({"job": S.job_full(request, _job(pk))})
+    return voice_response(request, item)
+
+
+# ---------- نوبت آنلاین، اسکن، خلاصه شب ----------
+
+@api(methods=("POST",), need=("appointments",))
+def appointment_status(request, pk):
+    """{"status": "booked" | "cancelled"} برای درخواست آنلاین. sms=phone یعنی متن را از گوشی بفرستید."""
+    appt = get_object_or_404(Appointment, pk=pk)
+    status = str(body(request).get("status", ""))
+    if status not in (Appointment.STATUS_BOOKED, Appointment.STATUS_CANCELLED):
+        raise ApiError(400, "status", "وضعیت نوبت درست نیست.")
+    result = booking.decide(request, appt, status)
+    if result is None:
+        raise ApiError(409, "decided", "این درخواست قبلاً تعیین تکلیف شده.")
+    appt = Appointment.objects.select_related("customer").get(pk=pk)
+    return ok({"appointment": S.appointment(appt), **result, "text": services.appointment_message(appt),
+               "phone": appt.phone})
+
+
+@api()
+def scan_code(request):
+    """?c=<متن QR یا بارکد> ← {"type": "bike" | "job" | "part" | "none", ...}"""
+    from ..models import Motorcycle
+
+    found = scan.resolve(request.user, request.GET.get("c", ""))
+    if found["type"] == "bike":
+        bike = Motorcycle.objects.select_related("customer").get(pk=found["id"])
+        found.update(bike=S.bike(bike), customer=S.customer_brief(bike.customer), last=S.last_job(services.last_job_info(bike)))
+        job = scan.job_for_bike(request.user, bike)
+        found["open_job"] = job.pk if job and job.is_open else None
+    return ok(found)
+
+
+@api(owner=True)
+def evening(request):
+    """خلاصه امروز برای اعلان ساعت ۹ شب صاحب تعمیرگاه."""
+    s = services.evening_summary()
+    return ok({
+        "day": S.d(s["day"]), "text": services.evening_text(s), "web_url": "/evening/",
+        **{k: s[k] for k in ("intakes", "delivered", "received", "unpaid_total", "debtors", "debt_total", "cash_closed",
+                             "inside", "left_behind", "tomorrow", "requests")},
+        "unpaid": len(s["unpaid"]),
+        "quiet": not (s["intakes"] or s["delivered"] or s["received"]),
+    })
+
+
 # ---------- مشتری‌ها ----------
 
 @api(need=("customers",))
@@ -595,7 +713,12 @@ def customer(request, pk):
 
 @api(need=("intake", "customers"))
 def lookup(request):
-    """برای فرم پذیرش: با موبایل، مشتری قبلی و موتورهایش."""
+    """برای فرم پذیرش: با موبایل (یا ?plate= پلاک)، مشتری قبلی و موتورهایش."""
+    if "plate" in request.GET:
+        # بدون دسترسی «مشتری‌ها» فقط پلاک کامل جواب می‌دهد
+        found = services.bikes_by_plate(request.GET["plate"], exact=not can(request.user, "customers"))
+        return ok({"found": bool(found), "valid": True,
+                   "plates": [{"bike": S.bike(b), "customer": S.customer_brief(b.customer)} for b in found]})
     phone = normalize_phone(request.GET.get("phone", ""))
     if not phone:
         return ok({"found": False, "valid": False})
@@ -604,7 +727,7 @@ def lookup(request):
         return ok({"found": False, "valid": True})
     return ok({"found": True, "valid": True, "customer": {**S.customer_brief(c), "first_name": c.first_name,
                                                           "last_name": c.last_name},
-               "bikes": [S.bike(b) for b in c.motorcycles.all()]})
+               "bikes": [{**S.bike(b), "last": S.last_job(services.last_job_info(b))} for b in c.motorcycles.all()]})
 
 
 @api()
@@ -690,8 +813,10 @@ def events(request):
     since = max(since, now - datetime.timedelta(days=7))
     approved = (visible_jobs(request.user, Visit.objects.filter(approved_at__gt=since))
                 .select_related("motorcycle__customer", "technician").order_by("approved_at")[:20])
+    requests = booking.pending_requests().filter(created_at__gt=since)[:20] if can(request.user, "appointments") else []
     return ok({"now": now.isoformat(),
-               "approvals": [{**S.job_brief(v, request.user), "at": S.d(v.approved_at)} for v in approved]})
+               "approvals": [{**S.job_brief(v, request.user), "at": S.d(v.approved_at)} for v in approved],
+               "requests": [S.appointment(a) for a in requests]})
 
 
 # ---------- دستگاه‌های واردشده ----------

@@ -1,0 +1,31 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>پوستر نوبت آنلاین</title>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+  <style>
+    .poster { max-width: 148mm; margin: 1rem auto; background: #fff; color: #0f172a; border-radius: 18px; padding: 12mm 10mm; text-align: center; }
+    .poster h1 { font-size: 26pt; margin: 0 0 2mm; }
+    .poster h2 { font-size: 17pt; color: #c2410c; margin: 0 0 7mm; }
+    .poster svg { width: 86mm; height: 86mm; max-width: 100%; }
+    .poster p { font-size: 13pt; margin: 6mm 0 0; }
+    @media print { @page { size: A5; margin: 0; } .poster { margin: 0 auto; border-radius: 0; } }
+  </style>
+</head>
+<body style="padding:0">
+<div class="no-print actions" style="justify-content:center;padding:1rem">
+  <button class="btn primary" onclick="window.print()">{% icon "printer" "sm" %}چاپ پوستر</button>
+  <a class="btn secondary" href="{% url 'crm:settings_booking' %}">بازگشت</a>
+</div>
+<main class="poster">
+  <h1>{{ shop.name }}</h1>
+  <h2>بدون تماس، نوبت بگیرید</h2>
+  {{ qr }}
+  <p>کد را با دوربین گوشی اسکن کنید</p>
+  <p class="ltr" style="font-size:11pt;margin-top:2mm;direction:ltr">{{ link }}</p>
+  {% if shop.phone %}<p dir="ltr">{{ shop.phone|fa }}</p>{% endif %}
+</main>
+</body>
+</html>

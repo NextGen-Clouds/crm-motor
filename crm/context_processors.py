@@ -2,14 +2,16 @@ from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
 from .models import ShopSettings
-from .permissions import Acl
+from .permissions import Acl, can
 from .version import app_version
 
 # هر صفحه زیر کدام بخش منو است (برای پررنگ شدن منو)
 NAV = {
     "dashboard": "home",
     "jobs_board": "jobs", "job_detail": "jobs", "job_new": "jobs", "visit_new": "jobs", "job_receipt": "jobs",
-    "appointments": "appts",
+    "appointments": "appts", "bike_detail": "customers", "stock_count": "parts", "scan": "scan",
+    "settings_packages": "settings", "settings_package": "settings", "settings_package_new": "settings",
+    "settings_booking": "settings", "prices_bulk": "prices", "evening": "evening",
     "customer_list": "customers", "customer_titles": "customers", "customer_detail": "customers",
     "due_list": "due",
     "parts_list": "parts", "part_detail": "parts", "part_new": "parts", "part_edit": "parts",
@@ -28,13 +30,20 @@ NAV = {
 
 
 def _badges():
-    from . import services
+    from . import booking, services
 
     return {
         "pending": len(services.pending_groups()),
         "low": len(services.low_stock_parts()),
         "recos": services.recommendations_due(extra_days=0).count(),
+        "requests": booking.pending_requests().count(),
     }
+
+
+def _menu_badge(user, badges):
+    """عدد روی دکمه «منو»ی گوشی: فقط بخش‌هایی که این کاربر می‌بیند."""
+    return sum(badges[key] for key, section in (("low", "parts"), ("pending", "reminders"), ("requests", "appointments"))
+               if can(user, section))
 
 
 def _activity_badge():
@@ -83,7 +92,8 @@ def shop(request):
         "subscription": getattr(request, "subscription", None),
         "shop": ShopSettings.load(),
         "nav": NAV.get(match.url_name if match else "", ""),
-        "badges": SimpleLazyObject(_badges),
+        "badges": (badges := SimpleLazyObject(_badges)),
+        "menu_badge": SimpleLazyObject(lambda: _menu_badge(request.user, badges)),
         "activity_new": SimpleLazyObject(_activity_badge) if request.user.is_staff else 0,
         "sms_pill": SimpleLazyObject(_sms_pill) if request.user.is_staff else None,
         "app_version": app_version(),

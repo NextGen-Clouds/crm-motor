@@ -4,13 +4,14 @@
 """
 import datetime
 import random
+import secrets
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from crm.models import (
     Appointment, CashMove, Customer, Expense, ExpenseCategory, JobLine, Motorcycle, Part, Payment,
-    PurchaseInvoice, PurchaseLine, Recommendation, Sale, SaleLine, ServiceType, ShopSettings,
+    PurchaseInvoice, PurchaseLine, Recommendation, Sale, SaleLine, ServicePackage, ServicePackageItem, ServiceType, ShopSettings,
     StockMove, Supplier, SupplierPayment, Technician, Visit,
 )
 
@@ -167,7 +168,45 @@ class Command(BaseCommand):
                 date=today + datetime.timedelta(days=i // 2), time=datetime.time(hour, 30 if i % 2 else 0),
                 customer=c, name=c.full_name, phone=c.phone, bike=bike.title if bike else "", service=service,
             )
+        self._new_tools(today, customers, techs)
         self.stdout.write(self.style.SUCCESS("demo data created"))
+
+    @staticmethod
+    def _new_tools(today, customers, techs):
+        """پکیج آماده، نوبت آنلاین و یک موتور جامانده، تا در دمو دیده شوند."""
+        for name, services, parts in [
+            ("سرویس کامل", ["تعویض روغن موتور", "سرویس کاربراتور"], ["روغن", "شمع"]), ("ترمز کامل", ["لنت ترمز"], ["لنت"]),
+        ]:
+            package = ServicePackage.objects.create(name=name)
+            for word in services:
+                st = ServiceType.objects.filter(name__startswith=word, is_active=True).first()
+                if st:
+                    ServicePackageItem.objects.create(package=package, service_type=st)
+            for word in parts:
+                part = Part.objects.filter(name__startswith=word, is_active=True).first()
+                if part:
+                    ServicePackageItem.objects.create(package=package, part=part)
+        shop = ShopSettings.load()
+        shop.booking_on, shop.booking_days = True, list(range(7))
+        shop.save(update_fields=["booking_on", "booking_days"])
+        for days, hour, title, name, bike, service in [
+            (1, 11, "آقا", "سعید مرادی", "هوندا کلیک ۱۶۰", "تعویض روغن"), (2, 16, "خانم", "نرگس شریفی", "وسپا", "صدای ترمز"),
+        ]:
+            Appointment.objects.create(date=today + datetime.timedelta(days=days), time=datetime.time(hour), title=title,
+                                       name=name, phone=f"0912000{hour:02d}{days:02d}", bike=bike, service=service,
+                                       status=Appointment.STATUS_PENDING, token=secrets.token_hex(16))
+        bike = customers[0].motorcycles.first() if customers else None
+        if bike:
+            visit = Visit.objects.create(motorcycle=bike, date=today - datetime.timedelta(days=7), technician=techs[0],
+                                         complaint="سرویس کامل")
+            for st in ServiceType.objects.filter(is_active=True, default_price__gt=0)[:2]:
+                JobLine.objects.create(visit=visit, kind="labor", service_type=st, description=st.name,
+                                       unit_price=st.default_price)
+            visit.recalc()
+            visit.set_status(Visit.STATUS_READY)
+            log = visit.status_log
+            log[-1]["at"] = (timezone.now() - datetime.timedelta(days=5)).isoformat()
+            Visit.objects.filter(pk=visit.pk).update(status_log=log)
 
     @staticmethod
     def _lines(visit, chosen, rnd, parts):

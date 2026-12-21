@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import random
+import secrets
 import uuid
 from decimal import Decimal
 
@@ -24,6 +25,11 @@ DEFAULT_INTAKE_CHECKS = "\n".join([
     "قفل و سوئیچ",
 ])
 DEFAULT_INTAKE_ITEMS = "\n".join(["سوئیچ", "ریموت", "کلاه کاسکت", "مدارک موتور", "قفل", "باکس / خورجین"])
+
+
+def default_booking_days():
+    """روزهای کاری نوبت آنلاین: شنبه (۰) تا پنج‌شنبه (۵)؛ جمعه (۶) تعطیل."""
+    return [0, 1, 2, 3, 4, 5]
 
 
 class ShopSettings(models.Model):
@@ -149,6 +155,15 @@ class ShopSettings(models.Model):
         "وسایلی که از مشتری تحویل گرفته می‌شود", blank=True, default=DEFAULT_INTAKE_ITEMS,
         help_text="هر خط یک مورد، مثل سوئیچ یا ریموت. روی رسید پذیرش چاپ می‌شود.",
     )
+    # نوبت آنلاین (crm/booking.py): صفحه عمومی /book/ که لینکش در بیوی اینستاگرام می‌آید
+    booking_on = models.BooleanField("نوبت آنلاین روشن است", default=False)
+    booking_days = models.JSONField("روزهای کاری", default=default_booking_days, blank=True)
+    booking_start = models.TimeField("از ساعت", default=datetime.time(9, 0))
+    booking_end = models.TimeField("تا ساعت", default=datetime.time(18, 0))
+    booking_slot = models.PositiveSmallIntegerField("فاصله نوبت‌ها (دقیقه)", default=60)
+    booking_capacity = models.PositiveSmallIntegerField("در هر نوبت چند موتور", default=2)
+    booking_closed = models.JSONField("روزهای تعطیل", default=list, blank=True)  # ["2026-03-21", ...]
+    booking_note = models.CharField("توضیح بالای صفحه نوبت", max_length=200, blank=True)
 
     class Meta:
         verbose_name = "تنظیمات مغازه"
@@ -311,6 +326,8 @@ class Motorcycle(models.Model):
         "میانگین کیلومتر روزانه", null=True, blank=True,
         help_text="برای پیش‌بینی زمان سرویس بعدی. پیک‌ها معمولاً خیلی بیشتر می‌رانند.",
     )
+    # کد برچسب QR روی بدنه (/b/<کد>/)؛ تصادفی و بی‌معنی، تا از روی آن چیزی درباره مشتری معلوم نشود
+    tag = models.CharField("کد برچسب QR", max_length=16, null=True, blank=True, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -326,6 +343,20 @@ class Motorcycle(models.Model):
     def title(self):
         """«Honda ADV 150»"""
         return " ".join(p for p in (self.brand, self.model) if p)
+
+    def ensure_tag(self):
+        """کد برچسب؛ فقط وقتی اولین برچسب چاپ می‌شود ساخته می‌شود و بعد ثابت می‌ماند."""
+        for _ in range(5):
+            if self.tag:
+                break
+            code = secrets.token_hex(6)
+            try:
+                with transaction.atomic():
+                    Motorcycle.objects.filter(pk=self.pk, tag__isnull=True).update(tag=code)
+            except IntegrityError:
+                continue
+            self.refresh_from_db(fields=["tag"])
+        return self.tag
 
 
 class ServiceType(models.Model):
@@ -354,6 +385,66 @@ class ServiceType(models.Model):
     @property
     def is_periodic(self):
         return bool(self.interval_km or self.interval_days)
+
+
+class ServicePackage(models.Model):
+    """پکیج آماده: چند اجرت و قطعه که همیشه با هم انجام می‌شوند («سرویس کامل ۱۲۵»).
+
+    قیمت در پکیج ذخیره نمی‌شود؛ همیشه قیمت امروز تعرفه و انبار حساب می‌شود تا با گران شدن قطعه کهنه نشود.
+    """
+
+    name = models.CharField("نام پکیج", max_length=60, unique=True)
+    order = models.PositiveIntegerField("ترتیب نمایش", default=0)
+    is_active = models.BooleanField("فعال", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "پکیج آماده"
+        verbose_name_plural = "پکیج‌های آماده"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class ServicePackageItem(models.Model):
+    """یک ردیف پکیج: یا یک خدمت از تعرفه، یا یک قطعه از انبار."""
+
+    package = models.ForeignKey(ServicePackage, on_delete=models.CASCADE, related_name="items", verbose_name="پکیج")
+    service_type = models.ForeignKey(ServiceType, on_delete=models.CASCADE, null=True, blank=True, related_name="+",
+                                     verbose_name="خدمت")
+    part = models.ForeignKey("Part", on_delete=models.CASCADE, null=True, blank=True, related_name="+",
+                             verbose_name="قطعه")
+    qty = models.DecimalField("تعداد", max_digits=10, decimal_places=2, default=1)
+
+    class Meta:
+        verbose_name = "ردیف پکیج"
+        verbose_name_plural = "ردیف‌های پکیج"
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(service_type__isnull=False, part__isnull=True)
+                       | models.Q(service_type__isnull=True, part__isnull=False)),
+            name="package_item_service_or_part",
+        )]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def name(self):
+        return self.service_type.name if self.service_type_id else self.part.name
+
+    @property
+    def usable(self):
+        return self.service_type.is_active if self.service_type_id else self.part.is_active
+
+    @property
+    def unit_price(self):
+        return self.service_type.default_price if self.service_type_id else self.part.sell_price
+
+    @property
+    def amount(self):
+        return int((self.qty * self.unit_price).quantize(Decimal(1)))
 
 
 class Technician(models.Model):
@@ -449,6 +540,7 @@ class Visit(models.Model):
         help_text="مبلغی که مشتری تأیید کرد؛ اگر جمع کار از آن بیشتر شود، تأیید دوباره لازم است.",
     )
     delivered_at = models.DateTimeField("زمان تحویل", null=True, blank=True)
+    pickup_sms_at = models.DateTimeField("آخرین یادآوری «موتورتان را ببرید»", null=True, blank=True, editable=False)
     warranty_days = models.PositiveIntegerField(
         "گارانتی (روز)", null=True, blank=True, help_text="خالی یعنی پیش‌فرض مغازه.",
     )
@@ -536,6 +628,17 @@ class Visit(models.Model):
             rows.append({"code": code, "label": labels.get(code, code), "at": at,
                          "message": self.STATUS_MESSAGES.get(code, "")})
         return rows
+
+    @property
+    def ready_since(self):
+        """روزی که کار «آماده تحویل» شد (آخرین بار)؛ برای موتورهای جامانده."""
+        for item in reversed(self.status_log or []):
+            if item.get("s") == self.STATUS_READY:
+                try:
+                    return timezone.localdate(datetime.datetime.fromisoformat(item["at"]))
+                except (KeyError, TypeError, ValueError):
+                    break
+        return self.date
 
     @staticmethod
     def next_number():
@@ -1298,6 +1401,27 @@ class JobPhoto(models.Model):
         ordering = ["created_at"]
 
 
+def job_voice_path(instance, filename):
+    return f"voices/{instance.visit_id}/{uuid.uuid4().hex}.{filename.rsplit('.', 1)[-1].lower()[:4]}"
+
+
+class JobVoice(models.Model):
+    """یادداشت صوتی تعمیرکار روی کارت کار؛ فقط داخل تعمیرگاه شنیده می‌شود (در لینک مشتری نیست)."""
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="voices", verbose_name="کار")
+    audio = models.FileField("صدا", upload_to=job_voice_path)
+    seconds = models.PositiveSmallIntegerField("مدت (ثانیه)", default=0)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                             verbose_name="کاربر")
+    username = models.CharField("نام کاربر", max_length=150, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "یادداشت صوتی"
+        verbose_name_plural = "یادداشت‌های صوتی"
+        ordering = ["created_at", "id"]
+
+
 class Recommendation(models.Model):
     """
     کاری که تعمیرکار پیشنهاد داد ولی مشتری فعلاً انجام نداد (مثلاً «لنت عقب تا ماه بعد»).
@@ -1332,12 +1456,13 @@ class Recommendation(models.Model):
 
 
 class Appointment(models.Model):
+    STATUS_PENDING = "pending"
     STATUS_BOOKED = "booked"
     STATUS_ARRIVED = "arrived"
     STATUS_NO_SHOW = "noshow"
     STATUS_CANCELLED = "cancelled"
     STATUS_CHOICES = [
-        (STATUS_BOOKED, "رزرو شده"), (STATUS_ARRIVED, "آمد"), (STATUS_NO_SHOW, "نیامد"),
+        (STATUS_PENDING, "منتظر تأیید"), (STATUS_BOOKED, "رزرو شده"), (STATUS_ARRIVED, "آمد"), (STATUS_NO_SHOW, "نیامد"),
         (STATUS_CANCELLED, "لغو شد"),
     ]
 
@@ -1347,6 +1472,7 @@ class Appointment(models.Model):
         Customer, on_delete=models.SET_NULL, null=True, blank=True, related_name="appointments",
         verbose_name="مشتری",
     )
+    title = models.CharField("عنوان", max_length=5, choices=Customer.TITLE_CHOICES, blank=True)
     name = models.CharField("نام", max_length=100, blank=True)
     phone = models.CharField("موبایل", max_length=11)
     bike = models.CharField("موتور", max_length=60, blank=True)
@@ -1356,6 +1482,8 @@ class Appointment(models.Model):
         Visit, on_delete=models.SET_NULL, null=True, blank=True, related_name="appointments",
         verbose_name="کارت کار",
     )
+    # درخواست آنلاین: کد تصادفی صفحه پیگیری خود مشتری (/book/r/<کد>/)؛ خالی = نوبتی که خود تعمیرگاه ثبت کرده
+    token = models.CharField("کد پیگیری نوبت آنلاین", max_length=32, blank=True, db_index=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1365,6 +1493,41 @@ class Appointment(models.Model):
 
     def __str__(self):
         return f"{self.name or self.phone} - {self.date}"
+
+    @property
+    def is_online(self):
+        return bool(self.token)
+
+    @property
+    def formal_name(self):
+        """نام رسمی برای پیامک: از پرونده مشتری، وگرنه همان که موقع گرفتن نوبت نوشته شده."""
+        if self.customer_id and self.customer.full_name:
+            return self.customer.formal_name
+        return Customer(title=self.title, first_name=self.name.strip()).formal_name
+
+
+class PriceChange(models.Model):
+    """گرانی یک‌جا: چه قیمت‌هایی، چند درصد، از چند به چند؛ برای «برگرداندن» اگر اشتباه شد."""
+
+    TARGET_PARTS, TARGET_SERVICES = "parts", "services"
+    TARGET_CHOICES = [(TARGET_PARTS, "قیمت فروش قطعه‌ها"), (TARGET_SERVICES, "اجرت خدمات")]
+
+    target = models.CharField("چه چیزی", max_length=8, choices=TARGET_CHOICES)
+    label = models.CharField("دسته", max_length=60, blank=True)
+    percent = models.DecimalField("درصد", max_digits=5, decimal_places=1)
+    items = models.JSONField("قیمت‌ها", default=list)  # [[شناسه، قیمت قبل، قیمت بعد], ...]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                             verbose_name="کاربر")
+    created_at = models.DateTimeField("زمان", auto_now_add=True)
+    undone_at = models.DateTimeField("برگردانده شد", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "تغییر یک‌جای قیمت"
+        verbose_name_plural = "تغییرهای یک‌جای قیمت"
+        ordering = ["-id"]
+
+    def __str__(self):
+        return f"{self.get_target_display()} {self.label} {self.percent}%"
 
 
 # ---------------------------------------------------------------------------
@@ -1452,6 +1615,12 @@ class ActivityLog(models.Model):
 def _delete_photo_file(sender, instance, **kwargs):
     if instance.image:
         instance.image.delete(save=False)
+
+
+@receiver(post_delete, sender=JobVoice)
+def _delete_voice_file(sender, instance, **kwargs):
+    if instance.audio:
+        instance.audio.delete(save=False)
 
 
 @receiver(post_delete, sender=Part)

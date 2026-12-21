@@ -1,0 +1,16 @@
+{% load crm_tags %}{% if requests %}
+<div class="card alert-card c-teal" id="requests">
+  <div class="card-head"><h2><span class="h-ico c-teal">{% icon "calendar" %}</span>درخواست نوبت آنلاین</h2>{% if back and badges.requests > requests|length %}<a class="more" href="{% url 'crm:appointments' %}#requests">همه ({{ badges.requests|fa }}){% icon "chev-left" "sm" %}</a>{% else %}<span class="pill c-teal">{{ requests|length|fa }} منتظر تأیید</span>{% endif %}</div>
+  <ul class="list">
+    {% for a in requests %}
+    <li><div class="row">
+      <div class="grow"><div class="strong">{{ a.formal_name }} <a class="muted" dir="ltr" href="tel:{{ a.phone }}">{{ a.phone|fa }}</a></div>
+        <div class="muted"><b>{{ a.date|jday }}{% if a.time %}، ساعت {{ a.time|time:"H:i"|fa }}{% endif %}</b>{% if a.bike %} · {{ a.bike }}{% endif %}{% if a.service %} · {{ a.service }}{% endif %}</div></div>
+      <form method="post" action="{% url 'crm:appointment_status' a.pk %}" class="acts">{% csrf_token %}{% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
+        <button class="btn ok sm" name="status" value="booked">{% icon "check" "sm" %}تأیید</button>
+        <button class="btn ghost sm" name="status" value="cancelled" onclick="return confirm('این درخواست رد شود؟')">رد</button>
+      </form>
+    </div></li>
+    {% endfor %}
+  </ul>
+</div>{% endif %}

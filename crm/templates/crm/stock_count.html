@@ -1,0 +1,63 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}شمارش انبار{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumb"><a href="{% url 'crm:parts_list' %}">انبار</a></div>
+  <h1><span class="h-ico c-blue">{% icon "list" %}</span>شمارش انبار</h1>
+  <div class="sub">بارکد قطعه را اسکن کنید و تعداد واقعی را بنویسید. فقط ردیف‌هایی که عدد دارند ثبت می‌شوند.</div></div></div>
+{% if parts %}
+<form method="post" id="count-form">{% csrf_token %}
+  <div class="count-tools"><div class="scan-field">
+    <div class="searchbar">{% icon "search" %}<input type="search" id="count-q" placeholder="نام یا بارکد قطعه" aria-label="پیدا کردن قطعه" autocomplete="off"></div>
+    <button type="button" class="btn primary" id="count-scan">{% icon "scan" "sm" %}اسکن</button></div></div>
+  <div class="card">
+    {% regroup parts by category as groups %}{% for g in groups %}
+    <div class="count-cat">{{ g.grouper|default:"بدون دسته" }}</div>
+    {% for p in g.list %}
+    <div class="count-row" data-code="{{ p.code }}" data-now="{{ p.stock|floatformat:'-2u' }}" data-name="{{ p.name }} {{ p.fits }} {{ p.brand }}">
+      <label for="c{{ p.pk }}"><span class="strong">{{ p.name }}</span><span class="muted small" style="display:block">{{ p.fits }}{% if p.location %} · قفسه {{ p.location|fa }}{% endif %}</span></label>
+      <span class="pill now">{{ p.stock|qty }} {{ p.unit }}</span>
+      <input type="text" name="c{{ p.pk }}" id="c{{ p.pk }}" inputmode="decimal" autocomplete="off" placeholder="تعداد">
+    </div>
+    {% endfor %}{% endfor %}
+  </div>
+  <div class="sticky-submit"><button class="btn primary lg block" type="submit">{% icon "check" %}<span id="count-save">ثبت شمارش</span></button></div>
+</form>
+{% else %}<div class="card empty">{% icon "box" %}هنوز قطعه‌ای در انبار نیست.</div>{% endif %}
+{% endblock %}
+{% block scripts %}{% if parts %}<script>
+(function () {
+  var form = document.getElementById("count-form"), rows = Array.prototype.slice.call(form.querySelectorAll(".count-row"));
+  var q = document.getElementById("count-q"), save = document.getElementById("count-save"), dirty = false;
+  var en = window.pistonCode ? window.pistonCode.en : function (s) { return String(s || "").replace(/[۰-۹]/g, function (c) { return "۰۱۲۳۴۵۶۷۸۹".indexOf(c); }).replace(/[٠-٩]/g, function (c) { return "٠١٢٣٤٥٦٧٨٩".indexOf(c); }); };
+  var num = function (s) { return Number(en(s).replace("٫", ".").replace("/", ".")); };
+  function paint(r) {
+    var v = r.querySelector("input").value.trim();
+    r.classList.toggle("same", !!v && num(v) === Number(r.dataset.now));
+    r.classList.toggle("diff", !!v && num(v) !== Number(r.dataset.now));
+    var n = rows.filter(function (x) { return x.querySelector("input").value.trim(); }).length;
+    save.textContent = n ? "ثبت شمارش " + n.toLocaleString("fa-IR") + " قطعه" : "ثبت شمارش";
+    dirty = n > 0;
+  }
+  rows.forEach(function (r) { r.querySelector("input").addEventListener("input", function () { paint(r); }); });
+  function filter() {
+    var t = en(q.value).trim().toLowerCase();
+    rows.forEach(function (r) { r.hidden = !!t && (en(r.dataset.name) + " " + r.dataset.code).toLowerCase().indexOf(t) < 0; });
+    form.querySelectorAll(".count-cat").forEach(function (c) { c.hidden = !!t; });
+  }
+  q.addEventListener("input", filter);
+  q.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); hit(q.value); } });
+  function hit(code) {
+    var r = window.pistonCode.find(rows, code, function (x) { return x.dataset.code; });
+    if (!r) return { ok: false, text: "قطعه‌ای با این بارکد نیست" };
+    q.value = ""; filter();
+    rows.forEach(function (x) { x.classList.remove("hit"); });
+    r.classList.add("hit"); r.scrollIntoView({ block: "center" });
+    setTimeout(function () { r.querySelector("input").focus({ preventScroll: true }); }, 60);
+    return { text: r.dataset.name };
+  }
+  document.getElementById("count-scan").addEventListener("click", function () { window.pistonScan({ title: "بارکد قطعه", onCode: hit }); });
+  window.addEventListener("beforeunload", function (e) { if (dirty && !form.dataset.sent) e.preventDefault(); });
+})();
+</script>{% endif %}{% endblock %}

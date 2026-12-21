@@ -512,14 +512,214 @@ def recommendation_message(reco, shop=None):
                                                  reco.motorcycle.title or "موتور شما", sms_signature(shop)])
 
 
-def appointment_message(appt, shop=None):
+def appointment_sms_args(appt, shop=None):
+    """متغیرهای الگوی «نوبت»: نام رسمی، تعمیرگاه، تاریخ، ساعت، امضا."""
     from .utils import jalali_str, to_fa_digits
 
     shop = shop or ShopSettings.load()
-    name = appt.customer.formal_name if appt.customer_id else (appt.name or "مشتری گرامی")
-    return sms.render_pattern("appointment", [
-        name, shop.name or "تعمیرگاه", jalali_str(appt.date),
-        to_fa_digits(appt.time.strftime("%H:%M")) if appt.time else "-", sms_signature(shop)])
+    return [appt.formal_name, shop.name or "تعمیرگاه", jalali_str(appt.date),
+            to_fa_digits(appt.time.strftime("%H:%M")) if appt.time else "-", sms_signature(shop)]
+
+
+def appointment_message(appt, shop=None):
+    return sms.render_pattern("appointment", appointment_sms_args(appt, shop))
+
+
+# ---------------------------------------------------------------------------
+# پذیرش سریع: پکیج آماده، «مثل دفعه قبل»، پیدا کردن موتور با پلاک
+
+
+def active_packages():
+    from .models import ServicePackage
+
+    return [p for p in ServicePackage.objects.filter(is_active=True)
+            .prefetch_related("items__service_type", "items__part") if any(i.usable for i in p.items.all())]
+
+
+def package_info(package, prices=True):
+    """برای دکمه پکیج: نام ردیف‌ها و جمع امروز (بدون «مبلغ‌ها»: None)."""
+    items = [i for i in package.items.all() if i.usable]
+    return {"id": package.pk, "name": package.name,
+            "items": [{"name": i.name, "qty": float(i.qty), "kind": "labor" if i.service_type_id else "part"}
+                      for i in items],
+            "text": "، ".join(i.name for i in items),
+            "price": sum(i.amount for i in items) if prices else None}
+
+
+def _existing_keys(visit):
+    return {(line.service_type_id, line.part_id) for line in visit.lines.all()
+            if line.service_type_id or line.part_id}
+
+
+def add_package_lines(visit, package, skip_existing=False):
+    """ردیف‌های پکیج با قیمت امروز روی کار. خروجی: (ردیف‌های تازه، نام‌های رد شده)"""
+    from .models import JobLine
+
+    have = _existing_keys(visit) if skip_existing else set()
+    added, skipped = [], []
+    for item in package.items.select_related("service_type", "part"):
+        if not item.usable:
+            skipped.append(item.name)
+            continue
+        if (item.service_type_id, item.part_id) in have:
+            continue
+        added.append(JobLine.objects.create(
+            visit=visit, kind=JobLine.KIND_LABOR if item.service_type_id else JobLine.KIND_PART,
+            service_type=item.service_type, part=item.part, description=item.name[:150], qty=item.qty,
+            unit_price=item.unit_price, unit_cost=item.part.buy_price if item.part_id else 0,
+        ))
+    return added, skipped
+
+
+def last_job(bike, exclude=None):
+    """آخرین کار تحویل‌شده همین موتور که ردیف دارد (نه بدهی قبلی و نه کار گارانتی)."""
+    from .models import JobLine
+
+    qs = Visit.objects.filter(
+        motorcycle=bike, status=Visit.STATUS_DELIVERED, opening=False, warranty_covered=False,
+        pk__in=JobLine.objects.filter(visit__motorcycle=bike).values("visit_id"),
+    )
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    return qs.prefetch_related("lines__service_type", "lines__part").order_by("-date", "-id").first()
+
+
+def last_job_info(bike, exclude=None):
+    source = last_job(bike, exclude)
+    if source is None:
+        return None
+    return {"id": source.pk, "no": source.no, "date": source.date,
+            "text": "، ".join(dict.fromkeys(line.description for line in source.lines.all()))}
+
+
+def repeat_last_lines(visit, source, skip_existing=False):
+    """ردیف‌های کار قبلی با قیمت امروز. خروجی: (ردیف‌های تازه، نام‌های رد شده)
+
+    خدمت یا قطعه‌ای که دیگر فعال نیست اضافه نمی‌شود؛ ردیف دستی (بدون تعرفه و انبار) همان قیمت قبلی را دارد.
+    """
+    from .models import JobLine
+
+    have = _existing_keys(visit) if skip_existing else set()
+    added, skipped = [], []
+    for line in source.lines.all():
+        ref = line.service_type or line.part
+        if ref is not None and not ref.is_active:
+            skipped.append(line.description)
+            continue
+        if ref is not None and (line.service_type_id, line.part_id) in have:
+            continue
+        price = line.unit_price
+        if line.part_id:
+            price = line.part.sell_price or price
+        elif line.service_type_id:
+            price = line.service_type.default_price or price
+        added.append(JobLine.objects.create(
+            visit=visit, kind=line.kind, service_type=line.service_type, part=line.part,
+            description=line.description, qty=line.qty, unit_price=price,
+            unit_cost=line.part.buy_price if line.part_id else 0,
+        ))
+    return added, skipped
+
+
+def stock_warnings(lines):
+    """هشدار برای قطعه‌هایی که با این ردیف‌ها موجودی‌شان منفی شد."""
+    ids = {line.part_id for line in lines if line.part_id}
+    return [f"موجودی «{p.name}» در انبار منفی شد. خرید آن را در انبار ثبت کنید."
+            for p in parts_with_stock().filter(pk__in=ids) if p.stock < 0]
+
+
+def plate_key(text):
+    """«۱۳۵ - ۵۰۵۷۳» و «135-50573» یکی‌اند: فقط حرف و رقم، بدون فاصله و خط."""
+    import re
+
+    from .utils import to_en_digits
+
+    return re.sub(r"[\W_]+", "", to_en_digits(text)).lower()
+
+
+def bikes_by_plate(text, limit=6, exact=False):
+    """موتورهایی که پلاکشان این است یا شامل این است (حداقل ۳ حرف/رقم)."""
+    from .models import Motorcycle
+
+    key = plate_key(text)
+    if len(key) < 3:
+        return []
+    exact_ids, partial = [], []
+    for pk, plate in Motorcycle.objects.exclude(plate="").order_by("-pk").values_list("pk", "plate"):
+        k = plate_key(plate)
+        if k == key:
+            exact_ids.append(pk)
+        elif not exact and key in k:
+            partial.append(pk)
+    ids = (exact_ids + partial)[:limit]
+    found = Motorcycle.objects.select_related("customer").in_bulk(ids)
+    return [found[pk] for pk in ids if pk in found]
+
+
+# ---------------------------------------------------------------------------
+# موتورهای جامانده و خلاصه شب
+
+LEFT_BEHIND_DAYS = 3   # چند روز «آماده تحویل» مانده و نیامده‌اند ببرند
+PICKUP_SMS_GAP = 2     # بعد از پیامک، تا چند روز دوباره پیشنهاد پیامک نمی‌شود
+
+
+def left_behind(today=None):
+    """کارهای آماده‌ای که ۳ روز یا بیشتر است مشتری نبرده؛ قدیمی‌ترین اول."""
+    today = today or timezone.localdate()
+    rows = []
+    for v in (Visit.objects.filter(status=Visit.STATUS_READY)
+              .select_related("motorcycle__customer", "technician").prefetch_related("lines", "payments")):
+        days = (today - v.ready_since).days
+        if days >= LEFT_BEHIND_DAYS:
+            rows.append({"job": v, "days": days, "sms_ok": pickup_sms_ok(v)})
+    rows.sort(key=lambda r: -r["days"])
+    return rows
+
+
+def pickup_sms_ok(visit, now=None):
+    """پیامک «آماده تحویل» دوباره؟ نه اگر همین یکی دو روز پیش فرستاده‌ایم (مشتری آزار نبیند)."""
+    last = visit.pickup_sms_at
+    return last is None or (now or timezone.now()) - last >= datetime.timedelta(days=PICKUP_SMS_GAP)
+
+
+def evening_summary(day=None):
+    """خلاصه یک روز برای صاحب تعمیرگاه: چند موتور، چقدر دریافت، چه کسی بدهکار ماند، صندوق بسته شد یا نه."""
+    from . import accounting
+    from .models import Appointment, CashClosing
+
+    day = day or timezone.localdate()
+    received = accounting.daily_income(1, day)[-1][1]
+    delivered = list(
+        Visit.objects.filter(status=Visit.STATUS_DELIVERED, opening=False, delivered_at__date=day)
+        .select_related("motorcycle__customer").prefetch_related("lines", "payments"))
+    unpaid = [{"job": v, "balance": v.balance} for v in delivered if v.balance > 0]
+    unpaid.sort(key=lambda r: -r["balance"])
+    all_debt = debtors()
+    return {
+        "day": day,
+        "intakes": Visit.objects.filter(date=day, opening=False).exclude(status=Visit.STATUS_CANCELLED).count(),
+        "delivered": len(delivered), "received": received, "money": accounting.day_summary(day),
+        "unpaid": unpaid, "unpaid_total": sum(r["balance"] for r in unpaid),
+        "debtors": len(all_debt), "debt_total": sum(b for _, b in all_debt),
+        "cash_closed": CashClosing.objects.filter(date=day).exists(),
+        "inside": Visit.objects.filter(status__in=Visit.OPEN_STATUSES).count(),
+        "left_behind": len(left_behind(day)),
+        "tomorrow": Appointment.objects.filter(
+            date=day + datetime.timedelta(days=1), status=Appointment.STATUS_BOOKED).count(),
+        "requests": Appointment.objects.filter(status=Appointment.STATUS_PENDING, date__gte=day).count(),
+    }
+
+
+def evening_text(s):
+    """متن کوتاه اعلان ساعت ۹ شب."""
+    from .utils import to_fa_digits
+
+    bits = [f"{s['intakes']} موتور آمد" if s["intakes"] else "امروز پذیرشی نبود",
+            f"{_money(s['received'])} تومان دریافت شد"]
+    if s["unpaid"]:
+        bits.append(f"{len(s['unpaid'])} نفر امروز بدهکار ماندند ({_money(s['unpaid_total'])} تومان)")
+    bits.append("صندوق بسته شد" if s["cash_closed"] else "صندوق هنوز بسته نشده")
+    return to_fa_digits(" · ".join(bits))
 
 
 def status_counts():

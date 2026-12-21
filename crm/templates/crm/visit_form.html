@@ -27,6 +27,15 @@
         {{ form.phone }}
         <div class="lookup-status" id="lookup-status"></div>
         {% for e in form.phone.errors %}<div class="errors">{{ e }}</div>{% endfor %}
+        <div class="find-links">
+          <button type="button" class="btn secondary sm" id="plate-open" aria-expanded="false" aria-controls="plate-find">{% icon "search" "sm" %}با پلاک پیدا کن</button>
+          <button type="button" class="btn secondary sm" id="tag-scan">{% icon "scan" "sm" %}اسکن برچسب موتور</button>
+        </div>
+        <div class="plate-find" id="plate-find" hidden>
+          <label for="plate-q">پلاک موتور</label>
+          <input type="text" id="plate-q" inputmode="numeric" autocomplete="off" placeholder="{% if acl.customers %}چند رقم از پلاک کافی است{% else %}پلاک کامل{% endif %}">
+          <ul class="plate-hits" id="plate-hits" aria-live="polite"></ul>
+        </div>
       </div>
       <div class="field">
         <div class="title-pick" id="title-pick" role="radiogroup" aria-label="عنوان مشتری">{% for r in form.title %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
@@ -42,6 +51,7 @@
     <div class="section-title"><span class="step">۲</span>موتور</div>
     <div class="field" id="bike-pick-wrap" hidden>
       <div class="bike-pick" id="bike-pick"></div>
+      <label class="pack last" id="repeat-box" style="margin-top:.6rem" hidden><input type="checkbox" name="repeat_last" value="1" {% if form.repeat_last.value %}checked{% endif %}><span class="h-ico c-teal">{% icon "repeat" %}</span><span class="grow"><b>همان کارهای دفعه قبل</b><small id="repeat-text"></small></span></label>
     </div>
     <input type="hidden" name="motorcycle" id="id_motorcycle" value="{{ form.motorcycle.value|default:'' }}">
     <div class="field bike-search" id="bike-search" style="margin-top:.6rem">
@@ -84,6 +94,8 @@
     <div class="field"><label for="id_complaint">{{ form.complaint.label }}</label>
       {% if faults %}<div class="chips fault-chips">{% for f in faults %}<button type="button" class="chip" data-fault="{{ f }}">{% icon "plus" "sm" %}{{ f }}</button>{% endfor %}</div>{% endif %}
       {{ form.complaint }}</div>
+    {% if packages %}<div class="muted small" style="margin:.9rem 0 .45rem">پکیج آماده (اگر معلوم است چه کاری لازم دارد):</div>
+    <div class="packs">{% for p in packages %}<label class="pack"><input type="checkbox" name="packages" value="{{ p.id }}" {% if p.on %}checked{% endif %}><span class="h-ico c-brand">{% icon "layers" %}</span><span class="grow"><b>{{ p.name }}</b><small>{{ p.text|truncatechars:70 }}</small></span></label>{% endfor %}</div>{% endif %}
   </div>
   <details class="more-fields" data-tour="more" {% if form.services.errors or form.date.errors or form.promised_date.errors or form.estimate.errors or form.deposit.errors %}open{% endif %}>
     <summary>{% icon "plus" "sm" %}<span><b>جزئیات بیشتر</b><small>اختیاری: خدمات، تعمیرکار، چک‌لیست تحویل، موعد، هزینه تقریبی و بیعانه</small></span>{% icon "chev-left" "sm" %}</summary>
@@ -116,27 +128,27 @@
     </div>
   </div>
   <div class="card">
-    <div class="section-title"><span class="step">۵</span>تحویل، هزینه و بیعانه</div>
+    <div class="section-title"><span class="step">۵</span>{% if acl.prices %}تحویل، هزینه و بیعانه{% else %}تحویل{% endif %}</div>
     <div class="form-grid two">
       <div class="field {% if form.promised_date.errors %}has-error{% endif %}">
         <label for="id_promised_date">{{ form.promised_date.label }}</label>{{ form.promised_date }}
         <div class="help">خالی بماند اگر معلوم نیست. کار دیرشده در لیست قرمز می‌شود.</div>
         {% for e in form.promised_date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
-      <div class="field {% if form.estimate.errors %}has-error{% endif %}">
+      {% if acl.prices %}<div class="field {% if form.estimate.errors %}has-error{% endif %}">
         <label for="id_estimate">{{ form.estimate.label }}</label>{{ form.estimate }}
         {% for e in form.estimate.errors %}<div class="errors">{{ e }}</div>{% endfor %}
-      </div>
+      </div>{% endif %}
       <div class="field span-all"><label for="id_customer_note">{{ form.customer_note.label }}</label>{{ form.customer_note }}</div>
       <label class="check span-all">{{ form.urgent }} {{ form.urgent.label }}</label>
-      <div class="field {% if form.deposit.errors %}has-error{% endif %}">
+      {% if acl.prices %}<div class="field {% if form.deposit.errors %}has-error{% endif %}">
         <label for="id_deposit">{{ form.deposit.label }}</label>{{ form.deposit }}
         <div class="help">اگر پیش‌پرداخت گرفتید، همین‌جا ثبت می‌شود و در صندوق می‌آید.</div>
         {% for e in form.deposit.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
       <div class="field"><label>{{ form.deposit_method.label }}</label>
         <div class="segmented">{% for v, label in form.fields.deposit_method.choices %}<label><input type="radio" name="deposit_method" value="{{ v }}" {% if form.deposit_method.value == v or not form.deposit_method.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
-      </div>
+      </div>{% endif %}
     </div>
   </div>
     </div>
@@ -144,24 +156,25 @@
   {% else %}
   <div class="card">
     <div class="section-title"><span class="step">۳</span>چه کاری انجام شد؟</div>
+    {% if packages %}<div class="packs" id="pack-grid" style="margin-bottom:.8rem">{% for p in packages %}<label class="pack"><input type="checkbox" name="packages" value="{{ p.id }}" {% if p.on %}checked{% endif %}><span class="h-ico c-brand">{% icon "layers" %}</span><span class="grow"><b>{{ p.name }}</b><small>{{ p.text|truncatechars:70 }}</small></span></label>{% endfor %}</div>{% endif %}
     <div class="service-grid" id="service-grid">
       {% for cb in form.services %}<label>{{ cb.tag }} {{ cb.choice_label }}</label>{% endfor %}
     </div>
-    {% for e in form.services.errors %}<div class="errors" style="margin-top:.4rem">حداقل یک خدمت را انتخاب کنید.</div>{% endfor %}
+    {% for e in form.services.errors %}<div class="errors" style="margin-top:.4rem">{{ e }}</div>{% endfor %}
     <div class="form-grid two" style="margin-top:1rem">
-      <div class="field {% if form.total_price.errors %}has-error{% endif %}">
+      {% if acl.prices %}<div class="field {% if form.total_price.errors %}has-error{% endif %}">
         <label for="id_total_price">{{ form.total_price.label }}</label>{{ form.total_price }}
         <div class="help" id="price-help">{{ form.total_price.help_text }}</div>
         {% for e in form.total_price.errors %}<div class="errors">{{ e }}</div>{% endfor %}
-      </div>
+      </div>{% endif %}
       <div class="field {% if form.date.errors %}has-error{% endif %}">
         <label for="id_date">{{ form.date.label }}</label>{{ form.date }}
         {% for e in form.date.errors %}<div class="errors">{{ e }}</div>{% endfor %}
       </div>
-      <label class="check">{{ form.paid }} {{ form.paid.label }}</label>
+      {% if acl.prices %}<label class="check">{{ form.paid }} {{ form.paid.label }}</label>
       <div class="field"><label>{{ form.pay_method.label }}</label>
         <div class="segmented">{% for v, label in form.fields.pay_method.choices %}<label><input type="radio" name="pay_method" value="{{ v }}" {% if form.pay_method.value == v or not form.pay_method.value and forloop.first %}checked{% endif %}>{{ label }}</label>{% endfor %}</div>
-      </div>
+      </div>{% endif %}
     </div>
     <div class="field" style="margin-top:.9rem"><label for="id_notes">{{ form.notes.label }}</label>{{ form.notes }}</div>
   </div>
@@ -371,7 +384,7 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
   sync();
 })();
 </script>
-{{ prices|json_script:"service-prices" }}
+{{ prices|json_script:"service-prices" }}{{ packages|json_script:"pack-data" }}
 <script>
 (function () {
   const grid = document.getElementById("service-grid");
@@ -379,10 +392,20 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
   if (!grid || !help) return;
   const prices = JSON.parse(document.getElementById("service-prices").textContent);
   const fa = (n) => n.toLocaleString("fa-IR");
+  const packs = JSON.parse(document.getElementById("pack-data").textContent), packGrid = document.getElementById("pack-grid");
+  if (packGrid) packGrid.addEventListener("change", () => update());
   function update() {
     let sum = 0, missing = false;
+    const counted = new Set();
     grid.querySelectorAll("input:checked").forEach((i) => {
       const p = prices[i.value] || 0; sum += p; if (!p) missing = true;
+      counted.add(Number(i.value));
+    });
+    /* خدمتی که هم تیک خورده و هم در پکیج است، یک بار حساب می‌شود (سرور هم همین کار را می‌کند) */
+    packs.forEach((p) => {
+      if (!packGrid || !packGrid.querySelector('input[value="' + p.id + '"]:checked')) return;
+      sum += p.price || 0;
+      p.service_ids.forEach((id) => { if (counted.has(id)) sum -= prices[id] || 0; counted.add(id); });
     });
     help.textContent = sum ? "طبق تعرفه: " + fa(sum) + " تومان" + (missing ? " (بعضی خدمات قیمت ندارند)" : "") : "اگر خالی بماند، از تعرفه خدمات حساب می‌شود.";
     document.getElementById("id_total_price").placeholder = sum ? fa(sum) : "";
@@ -411,10 +434,16 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
   let timer = null;
   let lastPhone = "";
   let revision = 0;
+  let wanted = null;  // موتوری که با پلاک یا برچسب پیدا شده
+  const repeatBox = document.getElementById("repeat-box");
 
   function selectBike(id) {
     bikeInput.value = id;
     const bike = bikes.find((b) => String(b.id) === String(id));
+    const last = bike && bike.last;
+    repeatBox.hidden = !last;
+    if (last) document.getElementById("repeat-text").textContent = last.date + " · " + last.text;
+    else repeatBox.querySelector("input").checked = false;
     if (bike) {
       model.value = bike.model || "";
       brand.value = bike.brand || "";
@@ -467,7 +496,8 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
         if (!last.value) last.value = data.last_name || "";
         if (!keepSelection) consent.checked = data.sms_consent;
         bikes = data.motorcycles;
-        renderBikes(keepSelection ? form.dataset.selectedBike : null);
+        renderBikes(wanted || (keepSelection ? form.dataset.selectedBike : null));
+        wanted = null;
       } else {
         status.textContent = "مشتری جدید";
         status.className = "lookup-status new";
@@ -492,6 +522,51 @@ document.querySelectorAll("[data-fault]").forEach((chip) => {
     timer = setTimeout(() => lookup(false), 350);
   });
   phone.addEventListener("blur", () => lookup(false));
+
+  /* پیدا کردن با پلاک یا برچسب QR: موبایل و موتور خودش پر می‌شود */
+  function useBike(p, bikeId) {
+    if (lastPhone === p && bikes.length) { renderBikes(bikeId); find.hidden = true; return; }
+    wanted = bikeId;
+    phone.value = p;
+    phone.dispatchEvent(new Event("input", { bubbles: true }));
+    clearTimeout(timer);
+    lookup(false);
+    find.hidden = true; openBtn.setAttribute("aria-expanded", "false");
+    status.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  const openBtn = document.getElementById("plate-open"), find = document.getElementById("plate-find");
+  const plateQ = document.getElementById("plate-q"), hits = document.getElementById("plate-hits");
+  let plateTimer = null, plateRun = 0;
+  openBtn.addEventListener("click", () => {
+    find.hidden = !find.hidden;
+    openBtn.setAttribute("aria-expanded", String(!find.hidden));
+    if (!find.hidden) plateQ.focus();
+  });
+  async function searchPlate() {
+    const run = ++plateRun, text = plateQ.value.replace(/[\s\-_/]/g, "");
+    if (text.length < 3) { hits.replaceChildren(); return; }
+    try {
+      const res = await fetch("{% url 'crm:customer_lookup' %}?plate=" + encodeURIComponent(text));
+      const found = (await res.json()).bikes || [];
+      if (run !== plateRun) return;
+      hits.replaceChildren(...found.map((b) => {
+        const li = document.createElement("li"), btn = document.createElement("button"), sub = document.createElement("small");
+        btn.type = "button"; btn.textContent = fa(b.label);
+        sub.textContent = (b.name || "بدون نام") + " · " + fa(b.phone);
+        btn.appendChild(sub); btn.addEventListener("click", () => useBike(b.phone, b.id)); li.appendChild(btn);
+        return li;
+      }));
+      if (!found.length) { const li = document.createElement("li"); li.className = "muted small"; li.textContent = "موتوری با این پلاک نیست؛ موبایل مشتری را بنویسید."; hits.appendChild(li); }
+    } catch (e) { /* اینترنت نبود: موبایل را بنویسند */ }
+  }
+  plateQ.addEventListener("input", () => { clearTimeout(plateTimer); plateTimer = setTimeout(searchPlate, 300); });
+  plateQ.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); searchPlate(); } });
+  document.getElementById("tag-scan").addEventListener("click", () => window.pistonScan({ title: "برچسب QR موتور", onCode: (text) => {
+    fetch("{% url 'crm:scan' %}?c=" + encodeURIComponent(text), { headers: { "X-Requested-With": "fetch" } }).then((r) => r.json()).then((d) => {
+      if (d.type === "bike" && d.phone) useBike(d.phone, d.id);
+      else { status.textContent = d.type === "none" ? d.message : "این کد برچسب موتور نیست."; status.className = "lookup-status new"; }
+    }).catch(() => { status.textContent = "اینترنت قطع است؛ موبایل را بنویسید."; });
+  } }));
   if (phone.value) lookup(true); else phone.focus();
 })();
 </script>

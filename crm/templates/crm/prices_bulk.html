@@ -1,0 +1,63 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}گرانی یک‌جا{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1><span class="h-ico c-rose">{% icon "percent" %}</span>گرانی یک‌جا</h1>
+  <div class="sub">روغن ۱۰ درصد گران شد؟ یک عدد بزنید تا قیمت همه عوض شود. اول پیش‌نمایش می‌بینید و بعداً هم می‌توانید برگردانید.</div></div></div>
+{% if rows is None %}
+<form method="post" class="card" novalidate>{% csrf_token %}
+  <div class="form-grid">
+    <div class="field"><span class="strong small">{{ form.target.label }}</span>
+      <div class="segmented">{% for r in form.target %}<label>{{ r.tag }}{{ r.choice_label }}</label>{% endfor %}</div></div>
+    <div class="form-grid two tight">
+      <div class="field span-all" id="cat-field"><label for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>{{ form.category }}</div>
+      <div class="field"><span class="strong small">{{ form.direction.label }}</span><div class="segmented">{% for r in form.direction %}<label>{{ r.tag }}{{ r.choice_label }}</label>{% endfor %}</div></div>
+      <div class="field {% if form.percent.errors %}has-error{% endif %}"><label for="{{ form.percent.id_for_label }}">{{ form.percent.label }}</label>{{ form.percent }}{% for e in form.percent.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
+      <div class="field span-all"><label for="{{ form.step.id_for_label }}">{{ form.step.label }}</label>{{ form.step }}</div>
+    </div>
+    <button class="btn primary lg" type="submit" name="action" value="preview">{% icon "eye" %}پیش‌نمایش</button>
+  </div>
+</form>
+<script>
+(function () {
+  var cat = document.getElementById("cat-field"), all = document.querySelectorAll("input[name=target]");
+  function show() { cat.hidden = document.querySelector("input[name=target]:checked").value !== "parts"; }
+  all.forEach(function (r) { r.addEventListener("change", show); }); show();
+})();
+</script>
+{% else %}
+<form method="post" class="card" id="apply-form">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+  <div class="card-head"><h2>پیش‌نمایش</h2><span class="muted"><b id="n-on">{{ changed|fa }}</b> قیمت عوض می‌شود</span></div>
+  {% if changed %}
+  <p class="muted">هنوز چیزی ثبت نشده. هر کدام را نمی‌خواهید، تیکش را بردارید.</p>
+  <div class="table-wrap"><table class="data stack" style="--sc:2">
+    <thead><tr><th>نام</th><th class="num">قیمت الان</th><th class="num">قیمت تازه</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% if r.old != r.new %}<tr>
+      <td class="full"><label class="check"><input type="checkbox" name="row" value="{{ r.id }}" checked> <span><span class="strong">{{ r.name }}</span>{% if r.sub %}<span class="muted small" style="display:block">{{ r.sub }}</span>{% endif %}</span></label>{% if r.buy and r.new < r.buy %}<span class="pill c-rose">{% icon "alert" %}کمتر از قیمت خرید</span>{% endif %}</td>
+      <td class="num" data-l="الان"><span class="price-old">{{ r.old|money }}</span></td>
+      <td class="num strong" data-l="تازه">{{ r.new|money }}</td></tr>{% endif %}{% endfor %}
+    </tbody></table></div>
+  <div class="actions" style="margin-top:1rem">
+    <button class="btn primary lg" type="submit" name="action" value="apply" onclick="return confirm('قیمت‌ها عوض شود؟')">{% icon "check" %}ثبت قیمت‌های تازه</button>
+    <a class="btn secondary lg" href="{% url 'crm:prices_bulk' %}">انصراف</a>
+  </div>
+  {% else %}<div class="empty">{% icon "percent" %}چیزی برای عوض شدن نیست (قیمت‌ها صفرند یا با گرد کردن همان می‌مانند).</div>
+  <a class="btn secondary" href="{% url 'crm:prices_bulk' %}">برگشت</a>{% endif %}
+</form>
+<script>
+(function () {
+  var f = document.getElementById("apply-form"), n = document.getElementById("n-on");
+  f.addEventListener("change", function () { n.textContent = f.querySelectorAll("input[name=row]:checked").length.toLocaleString("fa-IR"); });
+})();
+</script>
+{% endif %}
+{% if recent %}
+<div class="card"><div class="card-head"><h2><span class="h-ico c-slate">{% icon "history" %}</span>آخرین تغییرها</h2></div>
+  <ul class="list">{% for c in recent %}<li class="row">
+    <div class="grow"><div class="strong">{{ c.get_target_display }}{% if c.label %} · {{ c.label }}{% endif %} <span class="pill {% if c.percent > 0 %}c-rose{% else %}c-green{% endif %}"><span dir="ltr">{{ c.percent|qty }}٪</span></span></div>
+      <div class="muted">{{ c.items|length|fa }} مورد · {{ c.created_at|jdate }} {{ c.created_at|time:"H:i"|fa }}{% if c.user %} · {{ c.user }}{% endif %}</div></div>
+    {% if c.undone_at %}<span class="pill c-gray">برگردانده شد</span>{% else %}<form method="post" action="{% url 'crm:prices_undo' c.pk %}">{% csrf_token %}<button class="btn secondary sm" onclick="return confirm('قیمت‌ها به قبل برگردد؟')">{% icon "undo" "sm" %}برگرداندن</button></form>{% endif %}
+  </li>{% endfor %}</ul></div>
+{% endif %}
+{% endblock %}

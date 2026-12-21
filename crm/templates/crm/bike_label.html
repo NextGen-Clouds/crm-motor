@@ -1,0 +1,34 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>برچسب {{ bike.title|default:"موتور" }}</title>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+  <style>
+    .labels { display: flex; flex-wrap: wrap; gap: 4mm; justify-content: center; padding: 6mm; }
+    .label { width: 50mm; height: 30mm; background: #fff; color: #000; border: 1px dashed #94a3b8; border-radius: 2mm; display: grid; grid-template-columns: 25mm 1fr; align-items: center; overflow: hidden; break-inside: avoid; }
+    .label svg { width: 25mm; height: 25mm; display: block; }
+    .label div { padding: 1mm 0 1mm 1.5mm; font-size: 7.5pt; line-height: 1.45; min-width: 0; }
+    .label b { display: block; font-size: 9pt; line-height: 1.35; max-height: 2.7em; overflow: hidden; }
+    @media print { @page { margin: {% if n == 1 %}0{% else %}8mm{% endif %}; {% if n == 1 %}size: 50mm 30mm;{% endif %} } .labels { padding: 0; {% if n == 1 %}gap: 0;{% endif %} } .label { border-color: {% if n == 1 %}transparent{% else %}#cbd5e1{% endif %}; } }
+  </style>
+</head>
+<body style="padding:0">
+<h1 class="sr-only">برچسب QR {{ bike.title|default:"موتور" }}</h1>
+<div class="no-print print-pick">
+  <div class="print-pick-row">
+    <a {% if n == 1 %}class="on"{% endif %} href="?n=1"><b>{% icon "qr" "sm" %} یک برچسب</b><small>چاپگر برچسب ۵ × ۳ سانتی‌متر</small></a>
+    <a {% if n != 1 %}class="on"{% endif %} href="?n=12"><b>{% icon "grid" "sm" %} ۱۲ تا روی A4</b><small>چاپ روی کاغذ پشت‌چسب‌دار و برش</small></a>
+  </div>
+  <div class="actions" style="justify-content:center;margin-top:.8rem">
+    <button class="btn primary" onclick="window.print()">{% icon "printer" "sm" %}چاپ برچسب</button>
+    <a class="btn secondary" href="{% url 'crm:bike_detail' bike.pk %}">بازگشت</a>
+  </div>
+  <p class="muted small" style="text-align:center;margin:.7rem auto 0;max-width:480px">برچسب را زیر زین یا جایی که آب و روغن نمی‌خورد بچسبانید. دفعه بعد با اسکن آن پرونده {{ bike.title|default:"موتور" }} باز می‌شود. روی برچسب اسم و شماره مشتری نیست.</p>
+</div>
+<main class="labels">
+  {% for i in copies %}<div class="label">{{ qr }}<div><b>{{ shop.name }}</b>{% if shop.phone %}<span dir="ltr">{{ shop.phone|fa }}</span><br>{% endif %}سرویس بعدی: اسکن کنید</div></div>{% endfor %}
+</main>
+</body>
+</html>

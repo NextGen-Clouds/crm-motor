@@ -1,6 +1,6 @@
 from django.urls import include, path
 
-from . import views, views_account, views_extra, views_money, views_settings
+from . import views, views_account, views_extra, views_money, views_settings, views_tools
 
 app_name = "crm"
 
@@ -25,6 +25,11 @@ urlpatterns = [
     path("jobs/<int:pk>/payments/<int:payment_id>/delete/", views.job_payment_delete, name="job_payment_delete"),
     path("jobs/<int:pk>/photos/add/", views_extra.job_photo_add, name="job_photo_add"),
     path("jobs/<int:pk>/photos/<int:photo_id>/delete/", views_extra.job_photo_delete, name="job_photo_delete"),
+    path("jobs/<int:pk>/package/", views_tools.job_package, name="job_package"),
+    path("jobs/<int:pk>/repeat/", views_tools.job_repeat, name="job_repeat"),
+    path("jobs/<int:pk>/voices/add/", views_tools.job_voice_add, name="job_voice_add"),
+    path("jobs/<int:pk>/voices/<int:voice_id>/delete/", views_tools.job_voice_delete, name="job_voice_delete"),
+    path("jobs/<int:pk>/pickup-sms/", views_tools.job_pickup_sms, name="job_pickup_sms"),
     path("jobs/<int:pk>/recos/add/", views_extra.reco_add, name="reco_add"),
     path("jobs/<int:pk>/comeback/", views.job_comeback, name="job_comeback"),
     path("jobs/<int:pk>/warranty/", views.job_warranty, name="job_warranty"),
@@ -48,12 +53,21 @@ urlpatterns = [
     path("api/customer/", views.customer_lookup, name="customer_lookup"),
     path("appointments/", views_extra.appointments, name="appointments"),
     path("appointments/<int:pk>/status/", views_extra.appointment_status, name="appointment_status"),
+    # نوبت آنلاین (عمومی، بدون ورود) و برچسب QR موتور
+    path("book/", views_tools.book, name="book"),
+    path("book/r/<str:token>/", views_tools.book_status, name="book_status"),
+    path("book/r/<str:token>/cancel/", views_tools.book_cancel, name="book_cancel"),
+    path("b/<str:tag>/", views_tools.bike_tag, name="bike_tag"),
+    path("bikes/<int:pk>/", views_tools.bike_detail, name="bike_detail"),
+    path("bikes/<int:pk>/label/", views_tools.bike_label, name="bike_label"),
+    path("scan/", views_tools.scan_page, name="scan"),
     # انبار
     path("parts/", views.parts_list, name="parts_list"),
     path("parts/new/", views.part_edit, name="part_new"),
     path("parts/<int:pk>/", views.part_detail, name="part_detail"),
     path("parts/<int:pk>/edit/", views.part_edit, name="part_edit"),
     path("parts/<int:pk>/delete/", views_money.part_delete, name="part_delete"),
+    path("parts/count/", views_tools.stock_count, name="stock_count"),
     path("parts/shopping/", views_money.shopping, name="shopping"),
     path("sales/", views_money.sales, name="sales"),
     path("sales/new/", views_money.sale_new, name="sale_new"),
@@ -70,6 +84,9 @@ urlpatterns = [
     path("money/moves/<int:pk>/delete/", views_money.cashmove_delete, name="cashmove_delete"),
     path("money/close/", views_money.cash_close, name="cash_close"),
     path("activity/", views_money.activity_log, name="activity"),
+    path("evening/", views_tools.evening, name="evening"),
+    path("prices/", views_tools.prices_bulk, name="prices_bulk"),
+    path("prices/<int:pk>/undo/", views_tools.prices_undo, name="prices_undo"),
     path("photo/<str:kind>/<int:pk>/", views_extra.record_photo, name="record_photo"),
     path("expenses/", views_money.expenses, name="expenses"),
     path("expenses/<int:pk>/delete/", views_money.expense_delete, name="expense_delete"),
@@ -87,6 +104,11 @@ urlpatterns = [
     path("settings/shop/", views_settings.settings_shop, name="settings_shop"),
     path("settings/sms/", views_settings.settings_sms, name="settings_sms"),
     path("settings/services/", views_settings.settings_services, name="settings_services"),
+    path("settings/packages/", views_tools.settings_packages, name="settings_packages"),
+    path("settings/packages/new/", views_tools.settings_package, name="settings_package_new"),
+    path("settings/packages/<int:pk>/", views_tools.settings_package, name="settings_package"),
+    path("settings/booking/", views_tools.settings_booking, name="settings_booking"),
+    path("settings/booking/poster/", views_tools.booking_poster, name="booking_poster"),
     path("settings/technicians/", views_settings.settings_technicians, name="settings_technicians"),
     path("settings/expense-categories/", views_settings.settings_expense_categories, name="settings_expense_categories"),
     path("settings/bikes/", views_settings.settings_bikes, name="settings_bikes"),

@@ -3,12 +3,15 @@
 هر تابع خود کار را انجام می‌دهد و در «چه کسی چه کرد» ثبت می‌کند؛ پیام نمایش به کاربر با صدا زننده است
 (وب: messages، اپ: JSON). این‌طوری رفتار وب و اپ یکی می‌ماند.
 """
-from django.db.models import Max
+import datetime
+
+from django.db.models import Max, Q
 from django.urls import reverse
+from django.utils import timezone
 
 from . import activity, services, sms
 from .models import CashClosing, Payment, Reminder, ShopSettings, Visit
-from .permissions import is_owner
+from .permissions import can, is_owner
 
 
 def _url(visit):
@@ -42,6 +45,19 @@ def send_job_sms(request, visit, kind, shop=None):
     args = services.job_sms_args(visit, kind, code, shop) if code else None
     ok, error = sms.send(customer.phone, text, kind, args)
     return {"label": sms.PATTERNS[kind][0], "ok": ok, "error": error}
+
+
+MONEY_FIELDS = ("estimate", "deposit", "total_price", "paid")
+
+
+def intake_data(user, data):
+    """داده فرم پذیرش. کاربری که «مبلغ‌ها و دریافت پول» برایش باز نیست، مبلغ و پرداختی ثبت نمی‌کند (قیمت از تعرفه)."""
+    if can(user, "prices"):
+        return data
+    data = data.copy()
+    for key in MONEY_FIELDS:
+        data.pop(key, None)
+    return data
 
 
 def record_intake(request, visit, deposit=None, offline_note=""):
@@ -150,6 +166,94 @@ def add_line(request, visit, form):
         if stock < 0:
             warning = f"موجودی «{line.part.name}» در انبار منفی شد. خرید آن را در انبار ثبت کنید."
     return line, warning
+
+
+def _record_group(request, visit, what, lines):
+    total = sum(int(line.amount) for line in lines)
+    activity.record(request, activity.JOB, f"{what} به کار #{visit.no} اضافه شد ({len(lines)} ردیف)",
+                    amount=total, url=_url(visit), visit=visit)
+
+
+def _skipped_text(skipped):
+    return [f"«{'، '.join(skipped)}» دیگر فعال نیست و اضافه نشد."] if skipped else []
+
+
+def add_package(request, visit, package):
+    """همه ردیف‌های یک پکیج، یک‌جا و با قیمت امروز. خروجی: (ردیف‌ها، هشدارها)"""
+    lines, skipped = services.add_package_lines(visit, package)
+    visit.recalc()
+    if lines:
+        _record_group(request, visit, f"پکیج «{package.name}»", lines)
+    return lines, _skipped_text(skipped) + services.stock_warnings(lines)
+
+
+def repeat_last(request, visit):
+    """«مثل دفعه قبل»: ردیف‌های آخرین کار همین موتور با قیمت امروز. خروجی: (کار قبلی یا None، ردیف‌ها، هشدارها)"""
+    source = services.last_job(visit.motorcycle, exclude=visit)
+    if source is None:
+        return None, [], []
+    lines, skipped = services.repeat_last_lines(visit, source)
+    visit.recalc()
+    if lines:
+        _record_group(request, visit, f"کارهای دفعه قبل (کار #{source.no})", lines)
+    return source, lines, _skipped_text(skipped) + services.stock_warnings(lines)
+
+
+def pickup_sms(request, visit):
+    """یادآوری به مشتریِ موتور جامانده؛ همان پیامک تأییدشده «آماده تحویل».
+
+    خروجی: {"sent", "error", "text", "phone"}؛ sent=False و error خالی یعنی از گوشی فرستاده شود.
+    """
+    link = public_link(request, visit)
+    text = services.job_message(visit, "ready", link)
+    out = {"sent": False, "error": "", "text": text, "phone": visit.customer.phone}
+    if visit.status != Visit.STATUS_READY:
+        return {**out, "error": "این کار دیگر «آماده تحویل» نیست."}
+    # رزرو اتمی: دو ضربه پشت سر هم (یا دو نفر هم‌زمان) دو پیامک نمی‌فرستد
+    now = timezone.now()
+    gap = now - datetime.timedelta(days=services.PICKUP_SMS_GAP)
+    previous = visit.pickup_sms_at
+    claimed = Visit.objects.filter(pk=visit.pk).filter(
+        Q(pickup_sms_at__isnull=True) | Q(pickup_sms_at__lte=gap)).update(pickup_sms_at=now)
+    if not claimed:
+        return {**out, "error": "همین یکی دو روز پیش برای این مشتری پیامک رفته است."}
+    if sms.can_send("ready") and visit.customer.sms_consent:
+        result = send_job_sms(request, visit, "ready")
+        if not result["ok"]:
+            Visit.objects.filter(pk=visit.pk).update(pickup_sms_at=previous)
+            return {**out, "error": result["error"] or "پیامک نرفت."}
+        out["sent"] = True
+    activity.record(request, activity.JOB, f"یادآوری تحویل موتور به مشتری کار #{visit.no}", url=_url(visit), visit=visit)
+    return out
+
+
+def add_voice(request, visit, upload, seconds):
+    """یادداشت صوتی. خروجی: JobVoice یا None اگر فایل صدا نبود/بزرگ بود."""
+    from .models import JobVoice
+    from .photos import read_audio
+
+    content, ext = read_audio(upload)
+    if content is None:
+        return None
+    try:
+        seconds = min(max(int(float(seconds)), 1), 600)
+    except (TypeError, ValueError, OverflowError):
+        seconds = 0
+    voice = JobVoice(visit=visit, seconds=seconds, user=request.user,
+                     username=(request.user.get_full_name() or request.user.get_username())[:150])
+    voice.audio.save(f"voice.{ext}", content, save=True)
+    activity.record(request, activity.JOB, f"یادداشت صوتی روی کار #{visit.no}", url=_url(visit), visit=visit)
+    return voice
+
+
+def delete_voice(request, voice):
+    visit = voice.visit
+    voice.delete()
+    activity.record(request, activity.JOB, f"یک یادداشت صوتی از کار #{visit.no} حذف شد", url=_url(visit), visit=visit,
+                    sensitive=True)
+
+
+MAX_VOICES = 20
 
 
 def delete_line(request, line):

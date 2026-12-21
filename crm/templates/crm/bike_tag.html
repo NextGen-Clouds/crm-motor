@@ -1,0 +1,29 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0f172a">
+  <title>{{ shop.name }}</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body style="padding-bottom:1rem">
+<main class="public">
+  <div class="public-head">
+    <div class="mark">{% icon "bike" "lg" %}</div>
+    <h1 style="margin:.5rem 0 0">{{ shop.name }}</h1>
+    {% if shop.address %}<div class="muted">{{ shop.address }}</div>{% endif %}
+  </div>
+  <div class="card book-state">
+    <p>این موتور در {{ shop.name }} سرویس می‌شود.</p>
+    <div class="actions" style="justify-content:center">
+      {% if book %}<a class="btn primary" href="{% url 'crm:book' %}">{% icon "calendar" "sm" %}نوبت بگیرید</a>{% endif %}
+      {% if shop.phone %}<a class="btn secondary" href="tel:{{ shop.phone }}">{% icon "phone" "sm" %}تماس با تعمیرگاه</a>{% endif %}
+    </div>
+  </div>
+  <p style="text-align:center"><a class="muted small" href="{% url 'login' %}?next={{ request.path|urlencode }}">ورود کارکنان تعمیرگاه</a></p>
+</main>
+</body>
+</html>

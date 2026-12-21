@@ -1,0 +1,51 @@
+{% load static crm_tags %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0f172a">
+  <title>نوبت شما در {{ shop.name }}</title>
+  <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body style="padding-bottom:1rem">
+<main class="public">
+  <div class="public-head">
+    <h1 style="margin:0">{{ shop.name }}</h1>
+    <div class="muted">{% if shop.address %}{{ shop.address }} · {% endif %}{% if shop.phone %}<a class="ltr" href="tel:{{ shop.phone }}">{{ shop.phone|fa }}</a>{% endif %}</div>
+  </div>
+  {% if appt.status == "pending" %}
+  <div class="card book-state c-amber"><span class="mark">{% icon "hourglass" %}</span>
+    <h2 style="margin:.8rem 0 .3rem">{% if past %}این درخواست تأیید نشد{% else %}درخواست شما ثبت شد{% endif %}</h2>
+    <p class="muted">{% if past %}روز این نوبت گذشته است. دوباره نوبت بگیرید یا تماس بگیرید.{% else %}منتظر تأیید تعمیرگاه است. همین صفحه را نگه دارید؛ جواب این‌جا دیده می‌شود.{% endif %}</p></div>
+  {% elif appt.status == "booked" %}
+  <div class="card book-state c-green"><span class="mark">{% icon "check" %}</span>
+    <h2 style="margin:.8rem 0 .3rem">نوبت شما تأیید شد</h2><p class="muted">منتظر شما هستیم. اگر نمی‌توانید بیایید، لطفاً نوبت را لغو کنید.</p></div>
+  {% elif appt.status == "arrived" %}
+  <div class="card book-state c-green"><span class="mark">{% icon "check" %}</span><h2 style="margin:.8rem 0 .3rem">موتور شما پذیرش شد</h2></div>
+  {% else %}
+  <div class="card book-state c-rose"><span class="mark">{% icon "x" %}</span>
+    <h2 style="margin:.8rem 0 .3rem">این نوبت برقرار نیست</h2><p class="muted">یک روز یا ساعت دیگر انتخاب کنید، یا با تعمیرگاه تماس بگیرید.</p>
+    <a class="btn primary" href="{% url 'crm:book' %}">{% icon "calendar" "sm" %}نوبت دیگر</a></div>
+  {% endif %}
+  <div class="card">
+    <dl class="kv">
+      <dt>روز</dt><dd>{{ appt.date|jlong }}</dd>
+      {% if appt.time %}<dt>ساعت</dt><dd>{{ appt.time|time:"H:i"|fa }}</dd>{% endif %}
+      <dt>نام</dt><dd>{{ appt.name }}</dd>
+      {% if appt.bike %}<dt>موتور</dt><dd>{{ appt.bike }}</dd>{% endif %}
+      {% if appt.service %}<dt>کار</dt><dd>{{ appt.service }}</dd>{% endif %}
+    </dl>
+    <div class="actions" style="margin-top:.9rem">
+      {% if shop.phone %}<a class="btn secondary sm" href="tel:{{ shop.phone }}">{% icon "phone" "sm" %}تماس با تعمیرگاه</a>{% endif %}
+      {% if can_cancel %}<form method="post" action="{% url 'crm:book_cancel' appt.token %}">{% csrf_token %}<button class="btn ghost sm" type="submit" onclick="return confirm('نوبت لغو شود؟')">لغو نوبت</button></form>{% endif %}
+    </div>
+  </div>
+</main>
+{% if appt.status == "pending" and not past %}<script>
+/* تا وقتی منتظر تأیید است، هر ۴۵ ثانیه (فقط وقتی صفحه جلوی چشم است) تازه می‌شود */
+setInterval(function () { if (!document.hidden) location.reload(); }, 45000);
+</script>{% endif %}
+</body>
+</html>
