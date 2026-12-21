@@ -1,0 +1,77 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}مشتری‌های قبلی از اکسل{% endblock %}
+{% block content %}
+{% include "crm/settings/_head.html" with icon="users" c="green" title="مشتری‌های قبلی از اکسل" sub="لیست مشتری‌هایی که در دفتر، اکسل یا گوشی دارید را یک‌جا وارد کنید تا با شماره موبایل پیدا شوند و یادآوری سرویس بگیرند." %}
+
+{% if done %}
+<div class="card" style="max-width:640px">
+  <div class="card-head"><h2><span class="h-ico c-green">{% icon "check-circle" %}</span>مشتری‌ها وارد شدند</h2></div>
+  <ul class="list">
+    <li class="row"><span class="grow">مشتری تازه</span><b>{{ done.new|fa }}</b></li>
+    <li class="row"><span class="grow">مشتری که از قبل بود (تکراری ساخته نشد)</span><b>{{ done.existing|fa }}</b></li>
+    <li class="row"><span class="grow">موتور تازه</span><b>{{ done.bikes|fa }}</b></li>
+  </ul>
+  <div class="actions" style="margin-top:1rem">
+    <a class="btn primary" href="{% url 'crm:customer_list' %}">{% icon "users" %}دیدن مشتری‌ها</a>
+    <a class="btn secondary" href="{% url 'crm:job_new' %}">{% icon "plus" %}پذیرش موتور</a>
+  </div>
+</div>
+
+{% elif preview %}
+<div class="card" style="max-width:760px">
+  <div class="card-head"><h2><span class="h-ico c-blue">{% icon "eye" %}</span>پیش‌نمایش «{{ name }}»</h2></div>
+  <ul class="list">
+    <li class="row"><span class="grow">مشتری تازه</span><b>{{ preview.new|fa }}</b></li>
+    <li class="row"><span class="grow">از قبل در پیستون هست (فقط نام خالی و موتور تازه‌اش اضافه می‌شود)</span><b>{{ preview.existing|fa }}</b></li>
+    <li class="row"><span class="grow">موتور</span><b>{{ preview.bikes|fa }}</b></li>
+    {% if problem_count %}<li class="row"><span class="grow">ردیف بدون موبایل درست (وارد نمی‌شود)</span><b>{{ problem_count|fa }}</b></li>{% endif %}
+  </ul>
+  <div class="section-title" style="margin-top:1rem">ستون‌هایی که شناختیم</div>
+  <div class="chips">{% for label, col in mapping %}<span class="chip">{{ label }} ← ستون {{ col|fa }}</span>{% endfor %}</div>
+  <div class="table-wrap" style="margin-top:.8rem"><table class="data">
+    <thead><tr><th>نام</th><th>موبایل</th><th>موتور</th></tr></thead>
+    <tbody>{% for r in sample %}<tr><td>{{ r.name|default:"—" }}</td><td dir="ltr" style="text-align:right">{{ r.phone|fa }}</td>
+      <td>{% for b in r.bikes %}{{ b.text }}{% if b.plate %} ({{ b.plate|fa }}){% endif %}{% if not forloop.last %}، {% endif %}{% empty %}—{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if problems %}<details style="margin-top:.8rem"><summary class="muted small">ردیف‌هایی که وارد نمی‌شوند</summary>
+    <ul class="bul-plain small">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></details>{% endif %}
+  <p class="muted small" style="margin-top:.8rem">هنوز چیزی ذخیره نشده. اگر ستون‌ها اشتباه شناخته شده، عنوان ستون‌های فایل را مثل نمونه کنید.</p>
+  <form method="post" class="actions" style="margin-top:1rem">{% csrf_token %}
+    <input type="hidden" name="step" value="confirm"><input type="hidden" name="token" value="{{ token }}">
+    <button class="btn primary lg" type="submit">{% icon "check" %}وارد کردن {{ preview.new|add:preview.existing|fa }} مشتری</button>
+    <a class="btn secondary" href="{% url 'crm:import_customers' %}">فایل دیگر</a>
+  </form>
+</div>
+
+{% else %}
+<div class="grid-2 even">
+  <div class="card">
+    <div class="section-title">{% icon "list" "sm" %}فایل چه شکلی باشد؟</div>
+    <p class="small">هر فایل اکسل (xlsx) یا CSV که یک ستون <b>موبایل</b> داشته باشد. بقیه ستون‌ها اختیاری است:</p>
+    <div class="chips" style="margin:.5rem 0">{% for k, label in labels.items %}<span class="chip">{{ label }}</span>{% endfor %}</div>
+    <p class="muted small">ترتیب ستون‌ها مهم نیست. مشتری‌ای که موبایلش در پیستون هست، دوباره ساخته نمی‌شود. حداکثر {{ max_rows|fa }} ردیف.</p>
+    <a class="btn secondary sm" href="{% url 'crm:import_customers_sample' %}">{% icon "arrow-down" "sm" %}دانلود فایل نمونه</a>
+  </div>
+  <div class="card">
+    <div class="section-title">{% icon "arrow-up" "sm" %}فایل را این‌جا بدهید</div>
+    {% if error %}<p class="note warn" style="margin-bottom:.6rem">{{ error }}</p>{% endif %}
+    {% if problems %}<ul class="bul-plain small">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+    <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+      <label class="upload-box">{% icon "file" %} <span class="strong">انتخاب فایل اکسل یا CSV</span>
+        <input type="file" name="file" id="cust-file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required>
+        <span class="file-name" id="cust-name"></span>
+      </label>
+      <button class="btn primary lg" type="submit">{% icon "eye" %}پیش‌نمایش</button>
+    </form>
+    <p class="muted small" style="margin-top:.8rem">خروجی کامل برنامه قبلی (کارها، قطعه‌ها، بدهی‌ها) را دارید؟ از <a href="{% url 'crm:settings_import' %}">انتقال از برنامه قبلی</a> استفاده کنید.</p>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+var cf = document.getElementById("cust-file");
+if (cf) cf.addEventListener("change", function () { document.getElementById("cust-name").textContent = cf.files[0] ? "✔ " + cf.files[0].name : ""; });
+</script>
+{% endblock %}

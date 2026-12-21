@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import accounting, activity, ratings, services, sitecfg, sms, tour
+from . import accounting, activity, ratings, rewards, services, sitecfg, sms, tenancy, tour
 from .permissions import is_owner, owner_required, safe_next
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
@@ -85,6 +85,7 @@ def dashboard(request):
             "low_count": len(services.low_stock_parts()),
             "today": today,
             "first_job": (fresh := not Visit.objects.exists()),
+            "start_bonus": rewards.start_progress(tenancy.current()) if is_owner(request.user) else None,
             "tour": tour.for_page(request, "dashboard", fresh),
         },
     )
@@ -122,6 +123,7 @@ def visit_new(request):
             if returned:
                 msg += " این مشتری با پیامک یادآوری برگشته است. ✔"
             messages.success(request, msg)
+            rewards.after_job(request)
             return redirect("crm:customer_detail", pk=customer.pk)
     else:
         form = QuickVisitForm(initial=_phone_initial(request))
@@ -390,6 +392,7 @@ def job_new(request):
                     amount=deposit.amount, url=url, visit=visit,
                 )
             messages.success(request, f"موتور پذیرش شد. شماره کار: {visit.no}" + ("؛ بیعانه ثبت شد." if deposit else ""))
+            rewards.after_job(request)
             _auto_job_sms(request, visit, "intake")
             if request.POST.get("then") == "print":
                 return redirect("crm:job_receipt", pk=visit.pk)

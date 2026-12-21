@@ -102,6 +102,40 @@ def save_followup(enabled):
     _write(data)
 
 
+REWARD_DEFAULTS = {"start_jobs": 5, "start_days": 7, "referrer_days": 30, "friend_days": 7}
+REWARD_LIMITS = {"start_jobs": 100, "start_days": 90, "referrer_days": 365, "friend_days": 90}
+
+
+def rewards():
+    """جایزه شروع (بعد از start_jobs کار، start_days روز) و معرفی به دوست (روز هدیه معرف و دوست). صفر = خاموش."""
+    saved = _load().get("rewards") or {}
+    out = {}
+    for key, default in REWARD_DEFAULTS.items():
+        try:
+            out[key] = max(0, min(int(saved.get(key, default)), REWARD_LIMITS[key]))
+        except (TypeError, ValueError):
+            out[key] = default
+    return out
+
+
+def clean_rewards(data):
+    out, errors = {}, {}
+    for key in REWARD_DEFAULTS:
+        digits = re.sub(r"\D", "", (data.get(key) or "").translate(PERSIAN_DIGITS))
+        out[key] = int(digits) if digits else 0
+        if out[key] > REWARD_LIMITS[key]:
+            errors[key] = f"حداکثر {REWARD_LIMITS[key]}."
+    if out["start_days"] and not out["start_jobs"]:
+        errors["start_jobs"] = "تعداد کار برای هدیه شروع را بنویسید."
+    return out, errors
+
+
+def save_rewards(values):
+    data = _load()
+    data["rewards"] = {k: values.get(k, REWARD_DEFAULTS[k]) for k in REWARD_DEFAULTS}
+    _write(data)
+
+
 SEO_KEYS = ("google", "bing")
 
 

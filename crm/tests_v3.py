@@ -1690,7 +1690,7 @@ class ExcelImportTests(Base):
         self.assertEqual(Customer.objects.get(phone="09190000077").balance(), 68000000)
         for url in (reverse("crm:settings_import"), reverse("crm:settings")):
             self.assertNotContains(self.client.get(url), "فینتی")
-        self.assertContains(self.client.get(reverse("crm:settings")), "انتقال از اکسل")
+        self.assertContains(self.client.get(reverse("crm:settings")), "انتقال از برنامه قبلی")
 
 
 class IntakeChecklistTests(Base):
@@ -3720,6 +3720,163 @@ class SignupFollowupTests(PlatformBase):
 
         cron = (Path(conf.BASE_DIR) / "deploy/crontab").read_text(encoding="utf-8")
         self.assertIn("manage.py signup_followups", cron)
+
+
+class CustomerImportTests(Base):
+    """مشتری‌های قبلی از هر اکسل/CSV ساده."""
+
+    def upload(self, name, data, client=None):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return (client or self.client).post(reverse("crm:import_customers"),
+                                            {"file": SimpleUploadedFile(name, data)})
+
+    def confirm(self, preview):
+        return self.client.post(reverse("crm:import_customers"), {"step": "confirm", "token": preview.context["token"]})
+
+    def test_excel_with_headers(self):
+        from .xlsx import write_rows
+
+        data = write_rows([
+            ["ردیف", "نام مشتری", "شماره تماس", "مدل موتور", "شماره پلاک", "کیلومتر"],
+            ["1", "رضا احمدی", "۰۹۱۲۷۷۷۸۸۸۹", "هوندا ۱۲۵", "۱۲۳-۴۵۶", "۱۲٬۰۰۰"],
+            ["2", "رضا احمدی", "9127778889", "Click 125", "", ""],  # همان موبایل، موتور دوم
+            ["3", "علی تکراری", "09121234567", "", "", ""],  # در پیستون هست
+            ["4", "بی‌شماره", "021555", "", "", ""],
+        ])
+        preview = self.upload("list.xlsx", data)
+        self.assertEqual(preview.context["preview"], {"new": 1, "existing": 1, "bikes": 2})
+        self.assertEqual(preview.context["problem_count"], 1)
+        self.assertEqual(Customer.objects.count(), 1)  # پیش‌نمایش چیزی ذخیره نمی‌کند
+        done = self.confirm(preview)
+        self.assertEqual(done.context["done"], {"new": 1, "existing": 1, "bikes": 2})
+        reza = Customer.objects.get(phone="09127778889")
+        self.assertEqual((reza.first_name, reza.last_name), ("رضا", "احمدی"))
+        self.assertIn(12000, {m.current_km for m in reza.motorcycles.all()})
+        self.assertEqual({m.plate for m in reza.motorcycles.all()}, {"123-456", ""})
+        self.assertEqual(Customer.objects.get(phone="09121234567").first_name, "علی")  # نام قبلی دست نخورد
+        # دوباره همان فایل: چیزی تکراری ساخته نمی‌شود
+        again = self.confirm(self.upload("list.xlsx", data))
+        self.assertEqual(again.context["done"]["new"], 0)
+        self.assertEqual(again.context["done"]["bikes"], 0)
+        self.assertEqual(Motorcycle.objects.filter(customer=reza).count(), 2)
+
+    def test_csv_without_headers_and_owner_only(self):
+        data = "حسن کریمی,9351112233\nمریم نوری,+989351112244\n".encode("utf-8")
+        preview = self.upload("contacts.csv", data)
+        self.assertEqual(preview.context["preview"]["new"], 2)
+        self.confirm(preview)
+        self.assertEqual(Customer.objects.get(phone="09351112244").full_name, "مریم نوری")
+        bad = self.upload("x.csv", "فقط,متن\nبدون,شماره\n".encode("utf-8"))
+        self.assertContains(bad, "ستون شماره موبایل پیدا نشد")
+        sample = self.client.get(reverse("crm:import_customers_sample"))
+        self.assertEqual(sample["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        worker = User.objects.create_user("shagerd2", password="pass-12345")
+        c = Client()
+        c.force_login(worker)
+        self.assertNotEqual(c.get(reverse("crm:import_customers")).status_code, 200)
+        self.assertContains(self.client.get("/"), reverse("crm:import_customers"))  # کارت شروع داشبورد
+
+
+class StartRewardTests(PlatformBase):
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+
+        sitecfg.save_rewards({"start_jobs": 2, "start_days": 7, "referrer_days": 30, "friend_days": 7})
+        self.signup()
+
+    def until(self):
+        from .models import ShopAccount
+
+        with self.platform():
+            return ShopAccount.objects.get(slug="newshop").paid_until
+
+    def test_bonus_once_after_first_jobs(self):
+        from . import subscription
+
+        shop = self.shop_client()
+        before = self.until()
+        dash = shop.get("/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(dash, "با ثبت ۲ کار اول، ۷ روز اشتراک هدیه می‌گیرید")
+        data = {"phone": "09125556677", "motorcycle": "new", "bike_brand": "sym", "bike_model": "Cruisym 300",
+                "date": jalali_str(timezone.localdate()), "sms_consent": "on"}
+        shop.post("/jobs/new/", dict(data, submission_id="a" * 32), HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertEqual(self.until(), before)
+        self.assertContains(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir"), "۱ کار دیگر ثبت کنید و ۷ روز اشتراک هدیه بگیرید")
+        second = shop.post("/jobs/new/", dict(data, phone="09125556678", submission_id="b" * 32),
+                           HTTP_HOST="newshop.pistonlabs.ir", follow=True)
+        self.assertContains(second, "روز هدیه به اشتراک پیستون شما اضافه شد")
+        self.assertEqual(self.until(), before + datetime.timedelta(days=7))
+        self.assertEqual(subscription.read_until("newshop"), before + datetime.timedelta(days=7))
+        shop.post("/jobs/new/", dict(data, phone="09125556679", submission_id="c" * 32), HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertEqual(self.until(), before + datetime.timedelta(days=7))  # یک بار
+        self.assertNotContains(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir"), "اشتراک هدیه بگیرید")
+
+
+class ReferralTests(PlatformBase):
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+
+        self.sitecfg = sitecfg
+        sitecfg.save_rewards({"start_jobs": 5, "start_days": 7, "referrer_days": 30, "friend_days": 7})
+        self.signup()  # newshop: معرف
+
+    def acc(self, slug):
+        from .models import ShopAccount
+
+        with self.platform():
+            return ShopAccount.objects.get(slug=slug)
+
+    def test_invite_link_signup_and_reward_after_first_paid_plan(self):
+        from . import subscription
+        from .models import Plan, RenewalRequest
+
+        go = self.client.get("/r/newshop/", HTTP_HOST="pistonlabs.ir")
+        self.assertRedirects(go, "/register/?ref=newshop", fetch_redirect_response=False)
+        page = self.client.get("/register/?ref=newshop", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "«رضا موتور» شما را معرفی کرده")
+        self.assertEqual(page.cookies["piston_ref"].value, "newshop")
+        bad = self.signup(slug="friend", phone="09125550000", ref="nobody")
+        self.assertContains(bad, "این کد معرف پیدا نشد")
+        trial = self.sitecfg.billing()["trial_days"]
+        self.signup(slug="friend", phone="09125550000", shop_name="دوست موتور", ref="https://newshop.pistonlabs.ir/")
+        friend = self.acc("friend")
+        self.assertEqual(friend.referred_by_id, self.acc("newshop").pk)
+        self.assertEqual(friend.paid_until, timezone.localdate() + datetime.timedelta(days=trial + 7))
+        before = self.acc("newshop").paid_until
+        with self.platform():
+            sms = RenewalRequest.objects.create(account=friend, kind=Plan.KIND_SMS, plan_name="پیامک", sms_count=50,
+                                                amount=50000, ref_code="1", paid_on=timezone.localdate())
+            subscription.apply_renewal(sms)
+        self.assertEqual(self.acc("newshop").paid_until, before)  # خرید پیامک هدیه نمی‌دهد
+        with self.platform():
+            for code in ("2", "3"):
+                req = RenewalRequest.objects.create(account=friend, kind=Plan.KIND_PLAN, plan_name="یک ماه", months=1,
+                                                    amount=300000, ref_code=code, paid_on=timezone.localdate())
+                subscription.apply_renewal(req)
+        self.assertEqual(self.acc("newshop").paid_until, before + datetime.timedelta(days=30))  # فقط یک بار
+        self.assertEqual(subscription.read_until("newshop"), before + datetime.timedelta(days=30))
+        invite = self.shop_client().get("/invite/", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertContains(invite, "/r/newshop/")
+        self.assertContains(invite, "دوست موتور")
+        self.assertContains(invite, "روز هدیه گرفتید")
+
+    def test_unlimited_account_gets_no_day_bonus_and_reward_off(self):
+        from . import rewards
+
+        self.sitecfg.save_rewards({"start_jobs": 5, "start_days": 7, "referrer_days": 0, "friend_days": 0})
+        trial = self.sitecfg.billing()["trial_days"]
+        self.signup(slug="friend", phone="09125550000", ref="newshop")
+        friend = self.acc("friend")
+        self.assertEqual(friend.paid_until, timezone.localdate() + datetime.timedelta(days=trial))
+        self.assertEqual(rewards.reward_referrer(friend), 0)
+        from .models import ShopAccount
+
+        with self.platform():
+            ShopAccount.objects.filter(slug="newshop").update(paid_until=None)
+        self.assertIsNone(rewards.add_days(self.acc("newshop").pk, 10))
 
 
 class SignupDuplicatesTests(PlatformBase):

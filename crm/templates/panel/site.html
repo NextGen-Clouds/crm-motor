@@ -47,6 +47,26 @@
     <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
 </div>
+<div class="card" style="max-width:640px;margin-top:1rem" id="rewards">
+  <div class="card-head"><h3>{% icon "star" %}هدیه‌ها</h3></div>
+  {% if saved == "rewards" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد.</li></ul>{% endif %}
+  {% if rw_errors %}<ul class="messages">{% for e in rw_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="form-grid">{% csrf_token %}
+    <input type="hidden" name="section" value="rewards">
+    <div class="section-title">جایزه شروع</div>
+    <div class="form-grid two">
+      <div class="field"><label for="start_jobs">بعد از چند کار اول</label><input type="text" id="start_jobs" name="start_jobs" value="{{ rw.start_jobs|fa }}" inputmode="numeric"></div>
+      <div class="field"><label for="start_days">چند روز هدیه</label><input type="text" id="start_days" name="start_days" value="{{ rw.start_days|fa }}" inputmode="numeric"></div>
+    </div>
+    <div class="section-title" style="margin-top:.4rem">معرفی به دوست</div>
+    <div class="form-grid two">
+      <div class="field"><label for="referrer_days">هدیه معرف (روز)</label><input type="text" id="referrer_days" name="referrer_days" value="{{ rw.referrer_days|fa }}" inputmode="numeric"></div>
+      <div class="field"><label for="friend_days">روز رایگان بیشتر برای دوست</label><input type="text" id="friend_days" name="friend_days" value="{{ rw.friend_days|fa }}" inputmode="numeric"></div>
+    </div>
+    <p class="muted small">هدیه معرف فقط وقتی داده می‌شود که دوستش اولین اشتراک پولی را بخرد (ثبت‌نام تنها کافی نیست). صفر یعنی خاموش. هر هدیه برای هر تعمیرگاه یک بار است.</p>
+    <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
+  </form>
+</div>
 <div class="card" style="max-width:640px;margin-top:1rem" id="seo">
   <div class="card-head"><h3>{% icon "search" %}گوگل و بینگ</h3></div>
   {% if saved == "seo" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد. حالا در Search Console دکمه «تأیید» را بزنید.</li></ul>{% endif %}

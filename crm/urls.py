@@ -34,6 +34,7 @@ urlpatterns = [
     path("login/code/", views_account.login_code, name="login_code"),
     path("rate/", views_account.rate, name="rate"),
     path("wallet/", views_account.sms_wallet, name="sms_wallet"),
+    path("invite/", views_account.invite, name="invite"),
     path("wallet/topup/", views_account.wallet_topup, name="wallet_topup"),
     path("welcome/<str:token>/", views_account.welcome, name="welcome"),
     path("j/<str:token>/", views.public_job, name="public_job"),
@@ -91,5 +92,7 @@ urlpatterns = [
     path("settings/password/", views_settings.settings_password, name="settings_password"),
     path("settings/backup/", views_settings.settings_backup, name="settings_backup"),
     path("settings/import/", views_settings.settings_import, name="settings_import"),
+    path("settings/import/customers/", views_settings.import_customers, name="import_customers"),
+    path("settings/import/customers/sample.xlsx", views_settings.import_customers_sample, name="import_customers_sample"),
     path("customers/<int:pk>/edit/", views_settings.customer_edit, name="customer_edit"),
 ]

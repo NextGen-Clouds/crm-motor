@@ -108,6 +108,11 @@ def apply_renewal(req):
                 break
         else:
             raise RuntimeError("subscription changed concurrently")
+        if req.amount and req.amount > 0:
+            # معرفی به دوست: اولین خرید پولی این حساب، به معرفش هدیه می‌دهد (یک بار)
+            from . import rewards
+
+            rewards.reward_referrer(ShopAccount.objects.get(pk=req.account_id))
     return ShopAccount.objects.get(pk=req.account_id)
 
 

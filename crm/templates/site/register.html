@@ -18,6 +18,7 @@
           </div>
         {% else %}
           <p class="signup-intro">{% if trial_days %}{{ trial_days|fa }} روز رایگان، بدون نیاز به کارت بانکی{% else %}برای تعمیرگاه خودتان یک حساب مدیر بسازید.{% endif %}</p>
+          {% if referrer %}<p class="ref-banner">🎁 «{{ referrer.shop_name }}» شما را معرفی کرده{% if friend_days %}؛ {{ friend_days|fa }} روز رایگان بیشتر می‌گیرید{% endif %}.</p>{% endif %}
           <form method="post" class="form-card" novalidate>
             {% csrf_token %}
             {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -43,6 +44,10 @@
                 {{ form.password.errors }}
               </div>
             </div>
+            <details class="ref-field"{% if form.ref.value or form.ref.errors %} open{% endif %}>
+              <summary>کد معرف دارید؟</summary>
+              {% include "site/_signup_field.html" with field=form.ref symbol="users" %}
+            </details>
             <div class="hp" aria-hidden="true"><label>وب‌سایت <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
             <label class="consent">{{ form.accept }}<span>اطلاعات تعمیرگاه متعلق به من است و موافقم پیستون فقط برای ارائهٔ خدمات برنامه از آن استفاده کند.</span></label>
             {{ form.accept.errors }}

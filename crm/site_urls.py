@@ -13,6 +13,7 @@ urlpatterns = [
     path("register/", views_site.register, name="site_register"),
     path("register/check/", views_site.register_check, name="site_register_check"),
     path("register/done/", views_site.register_done, name="site_register_done"),
+    path("r/<slug:code>/", views_site.referral_link, name="site_referral"),
     path("pricing/", views_site.pricing, name="site_pricing"),
     path("demo/", views_site.demo, name="site_demo"),
     path("terms/", views_site.terms, name="site_terms"),

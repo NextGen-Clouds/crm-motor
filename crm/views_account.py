@@ -337,3 +337,29 @@ def wallet_topup(request):
         return back
     activity.record(request, activity.SETTINGS, "رفتن به درگاه برای شارژ کیف پول پیامک", amount=amount)
     return redirect(url)
+
+
+@owner_required
+def invite(request):
+    """معرفی به دوست: لینک اختصاصی، راه‌های فرستادن و دوستانی که با آن آمده‌اند."""
+    from urllib.parse import quote
+
+    from . import rewards
+
+    slug = tenancy.current()
+    stats = rewards.referral_stats(slug)
+    cfg = sitecfg.rewards()
+    ctx = {"stats": stats, "cfg": cfg, "demo": slug == tenancy.DEMO}
+    if stats:
+        site = settings.SITE_HOSTS[0] if settings.SITE_HOSTS else request.get_host()
+        link = f"{request.scheme}://{site}/r/{slug}/"
+        text = ("سلام، من برای تعمیرگاهم از پیستون استفاده می‌کنم: پذیرش موتور، کارت کار، پیامک یادآوری و "
+                "حساب و کتاب، همه روی گوشی.")
+        if cfg["friend_days"]:
+            text += f" با این لینک ثبت‌نام کنی {cfg['friend_days']} روز بیشتر رایگان داری:"
+        ctx.update(link=link, share={
+            "whatsapp": f"https://wa.me/?text={quote(text + ' ' + link)}",
+            "telegram": f"https://t.me/share/url?url={quote(link)}&text={quote(text)}",
+            "sms": f"sms:?&body={quote(text + ' ' + link)}",
+        }, text=text)
+    return render(request, "crm/invite.html", ctx)

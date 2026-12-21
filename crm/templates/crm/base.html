@@ -59,6 +59,7 @@
     </div>
     <div class="nav-group">
       <a class="nav-item {% if nav == 'wallet' %}active{% endif %}" href="{% url 'crm:sms_wallet' %}">{% icon "message" %}کیف پول پیامک</a>
+      {% if user.is_staff %}<a class="nav-item {% if nav == 'invite' %}active{% endif %}" href="{% url 'crm:invite' %}">{% icon "users" %}معرفی به دوست</a>{% endif %}
       <a class="nav-item {% if nav == 'settings' %}active{% endif %}" href="{% url 'crm:settings' %}">{% icon "sliders" %}تنظیمات</a>
       <a class="nav-item" data-tour="nav-help" href="{% url 'crm:dashboard' %}?tour=1">{% icon "help" %}راهنمای برنامه</a>
     </div>

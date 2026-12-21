@@ -1058,3 +1058,26 @@ html.dark .theme-moon { display: none; }
 .fu-checks li.bad .i { color: var(--amber); }
 .fu-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .7rem .9rem; border-radius: 12px; background: var(--soft); }
 .fu-bulk .small { flex: 1; min-width: 200px; }
+
+/* معرفی به دوست و هدیه شروع */
+.invite-card { background: linear-gradient(160deg, var(--green-50), var(--card) 55%); border: 1.5px solid var(--green-100); }
+.invite-gift { font-size: 2.2rem; line-height: 1; }
+.invite-card h2 { margin: .5rem 0 .6rem; font-size: 1.2rem; }
+.invite-steps { margin: 0 0 1rem; padding-inline-start: 1.2rem; line-height: 2; list-style: persian; color: var(--ink-2); }
+.invite-link { display: flex; gap: .5rem; }
+.invite-link input { flex: 1; min-width: 0; font-weight: 700; }
+.invite-share { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.invite-share .btn { --c: var(--green); --c50: var(--green-50); --c100: var(--green-100); }
+.invite-share [hidden] { display: none; }
+.bonus-bar { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: 1.2rem; padding: .8rem 1rem;
+  border-radius: var(--radius); border: 1.5px dashed var(--brand-200); background: var(--brand-50); }
+.bonus-bar .gift { font-size: 1.5rem; }
+.bonus-bar .grow { flex: 1; min-width: 200px; }
+.bonus-bar .meter { margin-top: .35rem; }
+@media screen {
+  html.dark .invite-card { background: linear-gradient(160deg, rgba(5, 150, 105, .14), var(--card) 55%); border-color: rgba(5, 150, 105, .35); }
+  html.dark .bonus-bar { background: rgba(249, 115, 22, .1); border-color: rgba(249, 115, 22, .35); }
+}
+.start-gift { margin: .7rem 0 0; font-weight: 700; color: var(--brand-700); font-size: .92rem; }
+@media screen { html.dark .start-gift { color: #fdba74; } }
+@media (max-width: 480px) { .invite-link input { font-size: .82rem; } }

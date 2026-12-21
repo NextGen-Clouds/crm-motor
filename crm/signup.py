@@ -72,6 +72,9 @@ class SignupForm(forms.Form):
         error_messages={"required": "برای ساخت حساب، این گزینه را تأیید کنید."},
     )
     website = forms.CharField(required=False)  # مخفی؛ فقط ربات‌ها پرش می‌کنند
+    ref = forms.CharField(label="کد معرف", max_length=30, required=False,
+                          widget=forms.TextInput(attrs={"autocapitalize": "none", "spellcheck": "false", "dir": "ltr",
+                                                        "placeholder": "آدرس تعمیرگاه معرف، مثل rezamotor"}))
 
     def __init__(self, *args, ip="", **kwargs):
         self.ip = ip
@@ -97,6 +100,17 @@ class SignupForm(forms.Form):
             raise ValidationError("با این شماره قبلاً تعمیرگاه ساخته شده و حسابتان آماده است. "
                                   "از «ورود» با همین شماره موبایل وارد شوید؛ دوباره ثبت‌نام لازم نیست.")
         return phone
+
+    def clean_ref(self):
+        from . import rewards
+
+        code = re.sub(r"^[a-z]+://", "", to_en_digits(self.cleaned_data.get("ref") or "").strip().lower())
+        # لینک معرفی (/r/<کد>/ یا ?ref=<کد>) یا آدرس تعمیرگاه (rezamotor.pistonlabs.ir) هم قبول است
+        found = re.search(r"(?:/r/|[?&]ref=)([a-z0-9-]+)", code)
+        code = found.group(1) if found else code.split("/", 1)[0].split(".", 1)[0]
+        if code and rewards.referrer_for(code) is None:
+            raise ValidationError("این کد معرف پیدا نشد. خالی بگذارید یا آدرس تعمیرگاه معرف را درست بنویسید.")
+        return code
 
     def clean_slug(self):
         slug = to_en_digits(self.cleaned_data["slug"]).strip().lower()
@@ -148,11 +162,17 @@ def _create_shop(form):
         "create_tenant", d["slug"], name=d["shop_name"], password=d["password"], username=d["phone"],
         owner=d["owner_name"], phone=d["phone"], stdout=StringIO(),
     )
+    from . import rewards
+
     trial = sitecfg.billing()["trial_days"]
+    # معرفی به دوست: روز رایگان بیشتر برای دوست؛ هدیه معرف بعد از اولین خرید (rewards.reward_referrer)
+    referrer = rewards.referrer_for(d.get("ref"), d["phone"])
+    if referrer is not None:
+        trial += sitecfg.rewards()["friend_days"]
     until = timezone.localdate() + datetime.timedelta(days=trial)
     ShopAccount.objects.create(
         slug=d["slug"], shop_name=d["shop_name"], owner_name=d["owner_name"], phone=d["phone"], city=d.get("city", ""),
-        paid_until=until, source=ShopAccount.SOURCE_SIGNUP, signup_ip=form.ip[:45],
+        paid_until=until, source=ShopAccount.SOURCE_SIGNUP, signup_ip=form.ip[:45], referred_by=referrer,
     )
     subscription.write_state(d["slug"], until)
     if form.ip:

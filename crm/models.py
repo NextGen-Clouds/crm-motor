@@ -1499,6 +1499,13 @@ class ShopAccount(models.Model):
     followup_at = models.DateTimeField("آخرین تلاش پیامک پیگیری", null=True, blank=True)
     followup_queued = models.BooleanField("پیامک پیگیری در صف", default=False)
     followup_error = models.CharField("خطای آخرین پیامک پیگیری", max_length=200, blank=True)
+    # جایزه شروع (crm/rewards.py): چند روز هدیه بعد از چند کار اول، فقط یک بار
+    start_bonus_at = models.DateTimeField("هدیه شروع داده شد", null=True, blank=True)
+    # معرفی به دوست: چه کسی این تعمیرگاه را معرفی کرده و هدیه معرف کی داده شد (بعد از اولین خرید اشتراک)
+    referred_by = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="referrals", verbose_name="معرف",
+    )
+    referral_rewarded_at = models.DateTimeField("هدیه معرف داده شد", null=True, blank=True)
 
     class Meta:
         verbose_name = "حساب تعمیرگاه"

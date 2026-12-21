@@ -22,7 +22,7 @@ NAV = {
     "settings_bike_brand": "settings", "settings_users": "settings", "settings_password": "settings",
     "settings_backup": "settings", "settings_import": "settings",
     "cash_close": "money", "activity": "activity",
-    "sms_wallet": "wallet", "account": "account",
+    "sms_wallet": "wallet", "account": "account", "invite": "invite",
 }
 
 

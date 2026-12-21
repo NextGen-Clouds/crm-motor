@@ -69,8 +69,10 @@ def settings_home(request):
          "sub": f"{ExpenseCategory.objects.filter(is_active=True).count()} دسته", "warn": ""},
         {"url": "crm:settings_backup", "icon": "arrow-down", "c": "slate", "title": "پشتیبان (بکاپ)",
          "sub": "دانلود نسخه کامل اطلاعات", "warn": ""},
-        {"url": "crm:settings_import", "icon": "swap", "c": "blue", "title": "انتقال از اکسل",
-         "sub": "مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها از فایل اکسل", "warn": ""},
+        {"url": "crm:import_customers", "icon": "users", "c": "green", "title": "مشتری‌های قبلی از اکسل",
+         "sub": "هر لیست ساده‌ای با نام و موبایل (اکسل یا CSV)", "warn": ""},
+        {"url": "crm:settings_import", "icon": "swap", "c": "blue", "title": "انتقال از برنامه قبلی",
+         "sub": "مشتری‌ها، موتورها، کارها، قطعه‌ها و بدهی‌ها از خروجی اکسل برنامه قبلی", "warn": ""},
     ]
     sub = getattr(request, "subscription", None)
     if sub:
@@ -369,3 +371,70 @@ def settings_import(request):
             cache.set(_import_key(request, token), {"data": datasets, "divisor": divisor}, 3600)
             ctx.update(token=token, preview=excel_import.run_import(datasets, dry_run=True, divisor=divisor))
     return render(request, "crm/settings/import.html", ctx)
+
+
+# ---------------------------------------------------------------------------
+# مشتری‌های قبلی از هر فایل اکسل/CSV ساده (crm/customer_import.py)
+
+@owner_required
+def import_customers(request):
+    import secrets as _secrets
+
+    from django.core.cache import cache
+
+    from . import customer_import as ci
+
+    if tenancy.current() == tenancy.DEMO and request.method == "POST":
+        messages.info(request, "در نسخه دمو وارد کردن فایل بسته است.")
+        return redirect("crm:import_customers")
+    ctx = {"labels": ci.FIELD_LABELS, "max_rows": ci.MAX_ROWS}
+    if request.method == "POST" and request.POST.get("step") == "confirm":
+        token = request.POST.get("token", "")
+        saved = cache.get(_import_key(request, "c" + token)) if token.isalnum() else None
+        if not saved:
+            messages.error(request, "مهلت تأیید تمام شد. فایل را دوباره انتخاب کنید.")
+            return redirect("crm:import_customers")
+        counts = ci.run(saved)
+        cache.delete(_import_key(request, "c" + token))
+        activity.record(request, activity.SETTINGS,
+                        f"ورود مشتری از اکسل: {counts['new']} مشتری تازه، {counts['bikes']} موتور")
+        return render(request, "crm/settings/import_customers.html", dict(ctx, done=counts))
+    if request.method == "POST":
+        f = request.FILES.get("file")
+        error = None
+        if f is None:
+            error = "فایلی انتخاب نشد."
+        elif f.size > IMPORT_MAX_BYTES:
+            error = "فایل بزرگ‌تر از ۵ مگابایت است."
+        else:
+            try:
+                records, problems, mapping = ci.parse(ci.read_table(f, f.name))
+            except ci.ImportProblem as exc:
+                error = str(exc)
+        if error:
+            ctx["error"] = error
+        elif not records:
+            ctx.update(error="هیچ ردیفی با شماره موبایل درست پیدا نشد.", problems=problems[:20])
+        else:
+            token = _secrets.token_hex(12)
+            cache.set(_import_key(request, "c" + token), records, 3600)
+            ctx.update(token=token, name=f.name, preview=ci.summary(records), problems=problems[:20],
+                       problem_count=len(problems), sample=records[:6],
+                       mapping=[(ci.FIELD_LABELS[k], i + 1) for k, i in sorted(mapping.items(), key=lambda x: x[1])])
+    return render(request, "crm/settings/import_customers.html", ctx)
+
+
+@owner_required
+def import_customers_sample(request):
+    from django.http import HttpResponse
+
+    from .xlsx import write_rows
+
+    data = write_rows([
+        ["نام و نام خانوادگی", "موبایل", "موتور", "پلاک", "کیلومتر", "یادداشت"],
+        ["علی رضایی", "09121234567", "هوندا ۱۲۵", "۱۲۳ ب ۴۵۶۷۸", "۱۵۰۰۰", ""],
+        ["محمد کریمی", "09351234567", "کلیک ۱۲۵", "", "", "مشتری قدیمی"],
+    ], sheet_name="مشتری‌ها")
+    response = HttpResponse(data, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = 'attachment; filename="piston-customers.xlsx"'
+    return response

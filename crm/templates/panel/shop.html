@@ -54,6 +54,9 @@
       {% if s.account.city %}<dt>شهر</dt><dd>{{ s.account.city }}</dd>{% endif %}
       <dt>از</dt><dd>{{ s.account.created_at|jdate }} ({% if s.account.source == "signup" %}ثبت‌نام آنلاین{% else %}ساخت در پنل{% endif %})</dd>
       <dt>اعتبار تا</dt><dd class="strong">{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% else %}بدون محدودیت{% endif %}</dd>
+      {% if s.account.referred_by %}<dt>معرف</dt><dd><a href="/panel/shops/{{ s.account.referred_by.slug }}/">{{ s.account.referred_by.shop_name }}</a>{% if s.account.referral_rewarded_at %} · هدیه معرف {{ s.account.referral_rewarded_at|jdate }} داده شد{% endif %}</dd>{% endif %}
+      {% with n=s.account.referrals.count %}{% if n %}<dt>معرفی کرده</dt><dd>{{ n|fa }} تعمیرگاه</dd>{% endif %}{% endwith %}
+      {% if s.account.start_bonus_at %}<dt>جایزه شروع</dt><dd>{{ s.account.start_bonus_at|jdate }} داده شد</dd>{% endif %}
     </dl>
     <div class="form-grid two">
       <form method="post" action="/panel/shops/{{ s.key }}/subscription/" class="inline-form">{% csrf_token %}

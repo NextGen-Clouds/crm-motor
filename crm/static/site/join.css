@@ -236,3 +236,10 @@
 .contact-list dt { display: flex; align-items: center; gap: 6px; color: var(--subtle, #5d6570); }
 .contact-list dt .i { width: 18px; height: 18px; }
 .contact-list dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+/* معرفی به دوست */
+.ref-banner { margin: 10px 0 4px; padding: 10px 14px; border-radius: 14px; background: var(--brand-50, #fff7ed);
+  border: 1px solid var(--brand-100, #ffedd5); color: #9a3412; font-weight: 700; font-size: .92rem; }
+.ref-field { margin-top: 12px; }
+.ref-field > summary { cursor: pointer; color: var(--muted, #64748b); font-size: .88rem; width: fit-content; }
+.ref-field[open] > summary { margin-bottom: 8px; }

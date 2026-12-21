@@ -16,6 +16,8 @@
     <h2>اولین موتور را پذیرش کنید</h2>
     <p>کمتر از یک دقیقه؛ فقط سه چیز لازم است:</p>
     <ol class="start-steps"><li>موبایل مشتری</li><li>برند و مدل موتور</li><li>مشکل موتور</li></ol>
+    {% if start_bonus %}<p class="start-gift">🎁 با ثبت {{ start_bonus.jobs|fa }} کار اول، {{ start_bonus.days|fa }} روز اشتراک هدیه می‌گیرید.</p>{% endif %}
+    {% if user.is_staff %}<p class="small muted" style="margin-top:.6rem">لیست مشتری‌های قبلی دارید؟ <a href="{% url 'crm:import_customers' %}">از اکسل وارد کنید</a></p>{% endif %}
   </div>
   <div class="start-actions">
     <a class="btn primary" href="{% url 'crm:job_new' %}?tour=1">{% icon "plus" "sm" %}پذیرش اولین موتور</a>
@@ -29,6 +31,17 @@
     <span class="meter c-brand" style="margin-top:.4rem"><span style="width:{{ setup.pct }}%"></span></span></span>
   <span class="btn primary sm">ادامه {% icon "chev-left" "sm" %}</span>
 </a>
+{% endif %}
+
+{% if start_bonus and start_bonus.left and not first_job %}
+<div class="bonus-bar">
+  <span class="gift" aria-hidden="true">🎁</span>
+  <div class="grow">
+    <span class="strong">{{ start_bonus.left|fa }} کار دیگر ثبت کنید و {{ start_bonus.days|fa }} روز اشتراک هدیه بگیرید</span>
+    <span class="meter c-brand"><span style="width:{% widthratio start_bonus.count start_bonus.jobs 100 %}%"></span></span>
+  </div>
+  <span class="muted small">{{ start_bonus.count|fa }} از {{ start_bonus.jobs|fa }}</span>
+</div>
 {% endif %}
 
 <div class="quick-actions">

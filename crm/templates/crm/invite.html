@@ -1,0 +1,73 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}معرفی به دوست{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1><span class="h-ico c-green">{% icon "users" %}</span>معرفی به دوست</h1>
+    <div class="sub">پیستون را به همکارانتان معرفی کنید و اشتراک رایگان بگیرید.</div>
+  </div>
+</div>
+
+{% if not stats %}
+<div class="card" style="max-width:640px">
+  {% if demo %}<p>در نسخه نمایشی لینک معرفی ساخته نمی‌شود. بعد از ثبت‌نام تعمیرگاه خودتان، لینک اختصاصی‌تان این‌جاست.</p>
+  {% else %}<p>معرفی به دوست برای این حساب فعال نیست.</p>{% endif %}
+</div>
+{% else %}
+<div class="grid-2 even">
+  <div class="card invite-card">
+    <div class="invite-gift">🎁</div>
+    <h2>هر دوست = {% if cfg.referrer_days %}{{ cfg.referrer_days|fa }} روز اشتراک رایگان{% else %}یک همکار راضی{% endif %}</h2>
+    <ol class="invite-steps">
+      <li>لینک زیر را برای همکاران تعمیرکارتان بفرستید.</li>
+      <li>با لینک شما ثبت‌نام می‌کنند{% if cfg.friend_days %} و {{ cfg.friend_days|fa }} روز رایگان بیشتر می‌گیرند{% endif %}.</li>
+      {% if cfg.referrer_days %}<li>وقتی اولین اشتراکشان را خریدند، {{ cfg.referrer_days|fa }} روز به اشتراک شما اضافه می‌شود.</li>{% endif %}
+    </ol>
+    <div class="invite-link">
+      <input type="text" readonly value="{{ link }}" id="invite-link" dir="ltr" aria-label="لینک معرفی شما">
+      <button class="btn primary" type="button" data-copy="#invite-link">{% icon "copy" "sm" %}کپی</button>
+    </div>
+    <p class="muted small">یا بگویید موقع ثبت‌نام در «کد معرف» بنویسند: <b dir="ltr">{{ stats.account.slug }}</b></p>
+    <div class="invite-share">
+      <a class="btn soft" href="{{ share.whatsapp }}" target="_blank" rel="noopener">{% icon "message" "sm" %}واتساپ</a>
+      <a class="btn soft" href="{{ share.telegram }}" target="_blank" rel="noopener">{% icon "send" "sm" %}تلگرام</a>
+      <a class="btn soft" href="{{ share.sms }}">{% icon "phone" "sm" %}پیامک</a>
+      <button class="btn soft" type="button" id="invite-native" hidden>{% icon "send" "sm" %}بقیه برنامه‌ها</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2><span class="h-ico c-blue">{% icon "users" %}</span>دوستانی که آمده‌اند</h2>
+      <span class="pill c-green">{{ stats.paid|fa }} خرید · {{ stats.joined|fa }} ثبت‌نام</span></div>
+    {% if stats.friends %}
+    <ul class="list">
+      {% for f in stats.friends %}
+      <li class="row"><span class="grow"><span class="strong">{{ f.shop_name }}</span><small class="muted"> · {{ f.created_at|jdate }}</small></span>
+        {% if f.referral_rewarded_at %}<span class="pill c-green">{% if cfg.referrer_days %}{{ cfg.referrer_days|fa }} روز هدیه گرفتید{% else %}اشتراک خرید{% endif %}</span>
+        {% else %}<span class="pill c-slate">منتظر اولین خرید</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">هنوز کسی با لینک شما ثبت‌نام نکرده.</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-copy]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var input = document.querySelector(b.dataset.copy);
+    var done = function () { var t = b.innerHTML; b.textContent = "کپی شد ✔"; setTimeout(function () { b.innerHTML = t; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(done, function () { input.select(); document.execCommand("copy"); done(); });
+    else { input.select(); document.execCommand("copy"); done(); }
+  });
+});
+var nat = document.getElementById("invite-native");
+if (nat && navigator.share) {
+  nat.hidden = false;
+  nat.addEventListener("click", function () {
+    navigator.share({ title: "پیستون", text: "{{ text|escapejs }}", url: document.getElementById("invite-link").value }).catch(function () {});
+  });
+}
+</script>
+{% endblock %}

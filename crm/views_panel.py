@@ -345,7 +345,15 @@ def site_settings(request):
     values, errors, saved = sitecfg.contact(), {}, ""
     bill, bill_errors = sitecfg.billing(), {}
     seo_values, seo_errors = sitecfg.seo(), {}
-    if request.method == "POST" and request.POST.get("section") == "seo":
+    rw, rw_errors = sitecfg.rewards(), {}
+    if request.method == "POST" and request.POST.get("section") == "rewards":
+        rw, rw_errors = sitecfg.clean_rewards(request.POST)
+        if not rw_errors:
+            sitecfg.save_rewards(rw)
+            _log(request, f"هدیه‌ها: شروع {rw['start_jobs']} کار → {rw['start_days']} روز، "
+                          f"معرف {rw['referrer_days']} روز، دوست {rw['friend_days']} روز")
+            saved = "rewards"
+    elif request.method == "POST" and request.POST.get("section") == "seo":
         seo_values, seo_errors = sitecfg.clean_seo(request.POST)
         if not seo_errors:
             sitecfg.save_seo(seo_values)
@@ -368,6 +376,7 @@ def site_settings(request):
     return _render(request, "panel/site.html", {
         "v": shown, "errors": errors, "saved": saved, "nav": "site", "b": bill, "b_errors": bill_errors,
         "seo": seo_values, "s_errors": seo_errors,
+        "rw": rw, "rw_errors": rw_errors,
         "wildcard": settings.WILDCARD_HOSTS,
     })
 

@@ -255,8 +255,13 @@ def register(request):
 
     if not signup.signup_open():
         return render(request, "site/register.html", {"closed": True, "contact": _contact(), **_billing_ctx()}, status=200)
+    from . import rewards
+
     ip = signup.form_ip(request)
-    form = signup.SignupForm(request.POST or None, ip=ip)
+    # کد معرف: از لینک ?ref=... (و تا ۳۰ روز در کوکی، اگر اول سایت را گشت)
+    ref_code = (request.GET.get("ref") or request.COOKIES.get(rewards.REF_COOKIE) or "").strip().lower()[:30]
+    referrer = rewards.referrer_for(ref_code) if ref_code else None
+    form = signup.SignupForm(request.POST or None, ip=ip, initial={"ref": referrer.slug if referrer else ""})
     if request.method == "POST" and form.is_valid():
         try:
             slug, token = signup.create_shop(form)
@@ -279,9 +284,19 @@ def register(request):
                 "slug": slug, "token": token, "name": form.cleaned_data["shop_name"], "phone": form.cleaned_data["phone"],
             }
             return redirect("site_register_done")
-    return render(request, "site/register.html", {
+    response = render(request, "site/register.html", {
         "form": form, "domain": settings.TENANT_DOMAIN, "contact": _contact(), **_billing_ctx(),
+        "referrer": referrer, "friend_days": sitecfg.rewards()["friend_days"],
     })
+    if referrer and request.GET.get("ref"):
+        response.set_cookie(rewards.REF_COOKIE, referrer.slug, max_age=rewards.REF_COOKIE_DAYS * 86400,
+                            samesite="Lax", secure=request.is_secure(), httponly=True)
+    return response
+
+
+def referral_link(request, code):
+    """pistonlabs.ir/r/<آدرس تعمیرگاه>/ : لینک کوتاه معرفی برای پیام و استوری."""
+    return redirect(f"/register/?ref={code.lower()}")
 
 
 @never_cache

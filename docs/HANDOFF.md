@@ -451,6 +451,22 @@ tech company. Zero starting capital, very small team.
     - Nothing is sent until both pattern texts are approved in Farapayamak and their codes are entered in
       `/panel/sms/` (or a free-text sender line exists). The panel card shows what is missing and has an on/off switch.
 
+37. **Start reward, customer import, invite a friend (Dec 2026).** Amounts in panel ← سایت ← «هدیه‌ها»
+    (`sitecfg.rewards()`, defaults: 5 jobs → 7 days; referrer 30 days; friend +7 trial days; 0 = off).
+    `crm/rewards.py`; migration 0024 (`ShopAccount.start_bonus_at`, `referred_by`, `referral_rewarded_at`).
+    - Start reward: after each new job/quick service (`rewards.after_job`), once the shop has N visits, M days are
+      added once (`add_days`: from max(today, paid_until); unlimited accounts get nothing; state file written on
+      commit). Dashboard shows progress (inside the first-job card while there are no jobs).
+    - Invite a friend: `/invite/` (owner) shows `pistonlabs.ir/r/<slug>/` with WhatsApp/Telegram/SMS share and the
+      friends list. `/r/<slug>/` → `/register/?ref=<slug>` (30-day cookie `piston_ref`); the signup form has an
+      optional «کد معرف» (slug, shop address or the link). Friend gets extra trial days at signup; the referrer
+      gets days only when the friend's first *paid plan* is applied (`subscription.apply_renewal` →
+      `rewards.reward_referrer`, once per friend). SMS purchases do not count. Panel shop page shows referrer/referrals.
+    - Customer import: `/settings/import/customers/` (owner): any xlsx/CSV with a phone column; headers are matched
+      by name (`customer_import.EXACT/CONTAINS`), headerless files by data; preview then confirm; same phone is never
+      duplicated, bikes deduped by plate or brand+model; sample file at `…/sample.xlsx`. The Finty importer stays at
+      `/settings/import/` («انتقال از برنامه قبلی»).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
