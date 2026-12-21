@@ -439,6 +439,18 @@ tech company. Zero starting capital, very small team.
       `updated` when the text really changes.
     - FAQ answers no longer mention fixed SMS packs or card-to-card only.
 
+36. **Follow-up SMS for signups with no work yet (Dec 2026).** `crm/followups.py`, run by
+    `manage.py signup_followups` from `deploy/crontab` every 15 minutes, 9:00–20:00 Tehran (the code checks the hour too).
+    - Step 1 (pattern `welcome1` «پیگیری ثبت‌نام: شروع کار»): 1 day after signup, login address `{site}/login`.
+      Step 2 (`welcome2` «… کمک»): day 3, support phone from panel ← سایت (phone, else WhatsApp).
+    - Only shops with no `Visit`; each step once (`ShopAccount.followups`, migration 0023); a failed send retries at
+      most once a day; automatic only for signups of the last 10 days. Older ones: panel «فعال‌شدن» → per-row
+      «پیامک شروع/کمک» or «برای همه بفرست» sets `followup_queued`, sent on the next run (still 9–20 only).
+    - Sent from the shop's own DB context (a disabled shop sends nothing) as `sms.FREE_KINDS`: paid by Piston's
+      Farapayamak account, not the shop's credit, and not in the shop's SMS log.
+    - Nothing is sent until both pattern texts are approved in Farapayamak and their codes are entered in
+      `/panel/sms/` (or a free-text sender line exists). The panel card shows what is missing and has an on/off switch.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

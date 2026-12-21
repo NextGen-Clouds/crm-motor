@@ -725,6 +725,10 @@ def activation(request):
     """چند نفر از ثبت‌نامی‌ها واقعاً کار کرده‌اند و چه کسانی وسط راه مانده‌اند (برای تماس)."""
     from collections import Counter
 
+    from . import followups
+
+    if request.method == "POST":
+        return _followup_action(request)
     week_ago = timezone.localdate() - datetime.timedelta(days=7)
     accounts = [a for a in ShopAccount.objects.order_by("-created_at")
                 if a.slug != tenancy.DEMO and tenancy.exists(a.slug)]
@@ -751,7 +755,53 @@ def activation(request):
                     for c, lbl in ACTIVATION_FILTERS.items()],
         "dups": sum(1 for p, n in phones.items() if n > 1),
         "nav": "activation",
+        "fu": {
+            "enabled": sitecfg.followup()["enabled"], "ready1": followups.ready(1), "ready2": followups.ready(2),
+            "phone": followups.support_phone(), "labels": [sms.PATTERNS[k][0] for k in followups.KINDS.values()],
+            "waiting": sum(1 for r in rows if _can_queue(r) and not r["acc"].followups),
+            "queued": sum(1 for r in rows if r["acc"].followup_queued),
+            "window": followups.AUTO_WINDOW.days, "hours": followups.SEND_HOURS,
+        },
     })
+
+
+def _can_queue(row):
+    from . import followups
+
+    acc = row["acc"]
+    return (not row["jobs"] and not row["error"] and acc.followups < 2 and not acc.followup_queued
+            and followups.valid_phone(acc.phone))
+
+
+def _followup_action(request):
+    """روشن/خاموش کردن پیامک پیگیری خودکار، یا گذاشتن یک یا همه تعمیرگاه‌های بی‌کار در صف ارسال."""
+    action = request.POST.get("action")
+    back = "/panel/activation/" + (f"?f={request.POST['f']}" if request.POST.get("f") in ACTIVATION_FILTERS else "")
+    if action == "auto":
+        on = request.POST.get("enabled") == "1"
+        sitecfg.save_followup(on)
+        _log(request, f"پیامک پیگیری خودکار ثبت‌نامی‌ها {'روشن' if on else 'خاموش'} شد")
+        messages.success(request, "پیامک پیگیری خودکار " + ("روشن شد." if on else "خاموش شد."))
+        return redirect(back)
+    week_ago = timezone.localdate() - datetime.timedelta(days=7)
+    if action == "queue":
+        acc = ShopAccount.objects.filter(slug=request.POST.get("slug")).first()
+        if acc is None or acc.slug == tenancy.DEMO or not tenancy.exists(acc.slug):
+            raise Http404
+        targets = [acc]
+    elif action == "queue_all":
+        targets = [a for a in ShopAccount.objects.filter(followups=0, followup_queued=False).exclude(slug=tenancy.DEMO)
+                   if tenancy.exists(a.slug)]
+    else:
+        raise Http404
+    picked = [r["acc"].pk for r in (_activation_row(a, week_ago) for a in targets) if _can_queue(r)]
+    n = ShopAccount.objects.filter(pk__in=picked).update(followup_queued=True)
+    if n:
+        _log(request, f"پیامک پیگیری برای {n} تعمیرگاه در صف رفت")
+        messages.success(request, f"پیامک پیگیری برای {n} تعمیرگاه در صف رفت؛ بین ساعت ۹ تا ۲۰، حداکثر ۱۵ دقیقه بعد فرستاده می‌شود.")
+    else:
+        messages.info(request, "تعمیرگاهی برای پیامک پیگیری نبود (کار ثبت کرده، شماره ندارد یا هر دو پیامک را گرفته).")
+    return redirect(back)
 
 
 @panel_required

@@ -90,6 +90,18 @@ def save_contact(values):
     _write(data)
 
 
+def followup():
+    """پیامک پیگیری خودکار برای ثبت‌نامی‌هایی که هنوز کار ثبت نکرده‌اند (پیش‌فرض روشن)."""
+    saved = _load().get("followup") or {}
+    return {"enabled": bool(saved.get("enabled", True))}
+
+
+def save_followup(enabled):
+    data = _load()
+    data["followup"] = {"enabled": bool(enabled)}
+    _write(data)
+
+
 SEO_KEYS = ("google", "bing")
 
 

@@ -3600,6 +3600,128 @@ class SeoTests(PlatformBase):
         self.assertNotContains(self.client.get("/login/", HTTP_HOST="shop2.pistonlabs.ir"), "google-site-verification")
 
 
+class SignupFollowupTests(PlatformBase):
+    """پیامک پیگیری به ثبت‌نامی‌ای که هنوز کار ثبت نکرده؛ هزینه با پیستون، فقط روز، هر قدم یک بار."""
+
+    def setUp(self):
+        super().setUp()
+        from . import sitecfg
+
+        self.sitecfg = sitecfg
+        sitecfg.save_sms({"enabled": True, "username": "piston", "password": "secret-pass", "sender": "",
+                          "bodies": {"welcome1": "501", "welcome2": "502"}})
+        sitecfg.save_contact({"phone": "02112345678"})
+        self.signup()
+        self.sent = []
+        self.fail = False
+
+    def gate(self):
+        import json
+
+        def reply(req, timeout=None):
+            self.sent.append(json.loads(req.data))
+            return fara_reply("35", status=0, text="Blacklist") if self.fail else fara_reply("4512345678901234")
+
+        return mock.patch("urllib.request.urlopen", side_effect=reply)
+
+    def at(self, days, hour=10):
+        """زمانی «days» روز بعد از ثبت‌نام newshop، ساعت hour به وقت تهران."""
+        from .models import ShopAccount
+
+        with self.platform():
+            created = ShopAccount.objects.get(slug="newshop").created_at
+        local = timezone.localtime(created + datetime.timedelta(days=days))
+        return local.replace(hour=hour, minute=0)
+
+    def acc(self, slug="newshop"):
+        from .models import ShopAccount
+
+        with self.platform():
+            return ShopAccount.objects.get(slug=slug)
+
+    def run_at(self, when):
+        from . import followups
+
+        with self.gate():
+            return followups.run(now=when)
+
+    def test_two_steps_then_stop(self):
+        from .models import SmsLog
+
+        credit = self.acc().sms_credit
+        self.assertEqual(self.run_at(self.at(0, hour=23))["sent"], 0)
+        self.assertEqual(self.run_at(self.at(0))["sent"], 0)  # هنوز یک روز نشده
+        self.assertEqual(self.run_at(self.at(1, hour=7))["sent"], 0)  # صبح زود نه
+        self.assertEqual(self.run_at(self.at(1, hour=11))["sent"], 1)
+        self.assertEqual((self.sent[-1]["bodyId"], self.sent[-1]["to"]), (501, "09121112233"))
+        self.assertEqual(self.sent[-1]["text"], "رضا نوری;رضا موتور")
+        self.assertEqual(self.run_at(self.at(1, hour=12))["sent"], 0)  # هر قدم یک بار
+        self.assertEqual(self.run_at(self.at(3, hour=12))["sent"], 1)
+        self.assertEqual((self.sent[-1]["bodyId"], self.sent[-1]["text"]), (502, "رضا نوری;02112345678"))
+        self.assertEqual(self.run_at(self.at(6))["sent"], 0)
+        acc = self.acc()
+        self.assertEqual((acc.followups, acc.sms_credit), (2, credit))  # از اعتبار تعمیرگاه کم نشد
+        with self.tenancy.using("newshop"):
+            self.assertFalse(SmsLog.objects.exists())  # در کیف پول تعمیرگاه هم نیامد
+
+    def test_no_message_once_the_shop_has_work_or_sms_is_not_ready(self):
+        with self.tenancy.using("newshop"):
+            c = Customer.objects.create(phone="09124443322")
+            Visit.objects.create(motorcycle=Motorcycle.objects.create(customer=c, model="کلیک"), date=timezone.localdate())
+        self.assertEqual(self.run_at(self.at(1))["sent"], 0)
+        self.assertEqual(self.sent, [])
+        with self.tenancy.using("newshop"):
+            Visit.objects.all().delete()
+        self.sitecfg.save_sms({"enabled": True, "username": "piston", "password": "secret-pass", "sender": "",
+                               "bodies": {"otp": "777"}})
+        self.assertEqual(self.run_at(self.at(1))["skipped"], 1)  # الگو کد ندارد: نه ارسال، نه علامت
+        self.assertEqual(self.acc().followups, 0)
+
+    def test_failed_send_waits_a_day(self):
+        self.fail = True
+        out = self.run_at(self.at(1))
+        self.assertEqual(out["failed"], 1)
+        acc = self.acc()
+        self.assertEqual(acc.followups, 0)
+        self.assertTrue(acc.followup_error)
+        self.assertEqual(self.run_at(self.at(1, hour=15))["failed"], 0)  # همان روز دوباره نه
+        self.fail = False
+        self.assertEqual(self.run_at(self.at(2, hour=15))["sent"], 1)
+
+    def test_old_signups_only_from_the_panel_queue(self):
+        from .models import ShopAccount
+
+        with self.platform():
+            ShopAccount.objects.filter(slug="newshop").update(
+                created_at=timezone.now() - datetime.timedelta(days=30))
+        now = timezone.localtime().replace(hour=10)
+        self.assertEqual(self.run_at(now)["sent"], 0)
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        page = panel.get("/panel/activation/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "پیامک پیگیری خودکار")
+        self.assertEqual(page.context["fu"]["waiting"], 1)  # فقط newshop (shop2 حساب با موبایل ندارد)
+        self.assertTrue(page.context["fu"]["ready1"] and page.context["fu"]["ready2"])
+        panel.post("/panel/activation/", {"action": "queue", "slug": "newshop"}, HTTP_HOST="pistonlabs.ir")
+        self.assertTrue(self.acc().followup_queued)
+        self.sitecfg.save_followup(False)  # خودکار خاموش؛ صف دستی همچنان می‌رود
+        self.assertEqual(self.run_at(now)["sent"], 1)
+        acc = self.acc()
+        self.assertEqual((acc.followups, acc.followup_queued), (1, False))
+        # خاموش/روشن از پنل
+        panel.post("/panel/activation/", {"action": "auto", "enabled": "1"}, HTTP_HOST="pistonlabs.ir")
+        self.assertTrue(self.sitecfg.followup()["enabled"])
+        self.assertEqual(Client().post("/panel/activation/", {"action": "queue_all"}, HTTP_HOST="pistonlabs.ir").status_code, 302)
+
+    def test_cron_runs_the_command(self):
+        from pathlib import Path
+
+        from django.conf import settings as conf
+
+        cron = (Path(conf.BASE_DIR) / "deploy/crontab").read_text(encoding="utf-8")
+        self.assertIn("manage.py signup_followups", cron)
+
+
 class SignupDuplicatesTests(PlatformBase):
     def panel(self):
         c = Client()

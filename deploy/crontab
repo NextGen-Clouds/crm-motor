@@ -3,6 +3,8 @@
 30 9 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py reminders >> /srv/motor-crm/reminders.log 2>&1
 # همان، برای تعمیرگاه‌های دیگر
 35 9 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py tenants reminders >> /srv/motor-crm/reminders.log 2>&1
+# هر ۱۵ دقیقه، ۹ صبح تا ۸ شب: پیامک پیگیری برای ثبت‌نامی‌هایی که هنوز کاری ثبت نکرده‌اند (فقط وقتی چیزی برای فرستادن باشد خروجی دارد)
+*/15 9-19 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py signup_followups >> /srv/motor-crm/followups.log 2>&1
 # هر شب ساعت ۴: نسخه دمو با داده نمونه از نو ساخته می‌شود (اگر دمو باشد)
 0 4 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py reset_demo >> /srv/motor-crm/demo.log 2>&1
 # هر شب ساعت ۳: بکاپ دیتابیس

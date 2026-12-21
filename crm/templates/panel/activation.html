@@ -21,13 +21,39 @@
   </div>
 </div>
 
+<div class="card" style="margin-top:1rem" id="followup">
+  <div class="card-head" style="flex-wrap:wrap;gap:.6rem"><h3>{% icon "message" %}پیامک پیگیری خودکار</h3>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="auto">
+      {% if fu.enabled %}<span class="pill c-green">روشن</span> <button class="btn sm" name="enabled" value="0">خاموش کن</button>
+      {% else %}<span class="pill c-slate">خاموش</span> <button class="btn sm primary" name="enabled" value="1">روشن کن</button>{% endif %}
+    </form>
+  </div>
+  <p class="small">به ثبت‌نامی‌ای که هنوز هیچ کاری ثبت نکرده: <b>یک روز بعد</b> پیامک «شروع کار» (آدرس ورود) و
+    <b>روز سوم</b> پیامک «کمک» (شماره پشتیبانی). خودکار فقط برای ثبت‌نام‌های {{ fu.window|fa }} روز اخیر، ساعت
+    {{ fu.hours.0|fa }} تا {{ fu.hours.1|fa }}. هزینه از حساب فراپیامک پیستون است، نه اعتبار تعمیرگاه.</p>
+  <ul class="fu-checks small">
+    <li class="{% if fu.ready1 %}ok{% else %}bad{% endif %}">{% if fu.ready1 %}{% icon "check" "sm" %}{% else %}{% icon "alert" "sm" %}{% endif %}
+      الگوی «{{ fu.labels.0 }}» {% if fu.ready1 %}آماده است{% else %}هنوز کد ندارد؛ متنش را در فراپیامک ثبت کنید و کدش را در <a href="/panel/sms/">پنل پیامک</a> بگذارید{% endif %}.</li>
+    <li class="{% if fu.ready2 %}ok{% else %}bad{% endif %}">{% if fu.ready2 %}{% icon "check" "sm" %}{% else %}{% icon "alert" "sm" %}{% endif %}
+      الگوی «{{ fu.labels.1 }}» {% if fu.ready2 %}آماده است (پشتیبانی: <span dir="ltr">{{ fu.phone|fa }}</span>){% elif not fu.phone %}شماره پشتیبانی ندارد؛ تلفن یا واتساپ را در <a href="/panel/site/">پنل ← سایت</a> بنویسید{% else %}هنوز کد ندارد؛ در <a href="/panel/sms/">پنل پیامک</a> بگذارید{% endif %}.</li>
+  </ul>
+  {% if fu.waiting %}
+  <form method="post" class="fu-bulk" onsubmit="return confirm('پیامک «شروع کار» برای {{ fu.waiting|fa }} تعمیرگاه فرستاده شود؟')">{% csrf_token %}
+    <input type="hidden" name="action" value="queue_all"><input type="hidden" name="f" value="{% for f in filters %}{% if f.on %}{{ f.code }}{% endif %}{% endfor %}">
+    <span class="small">{{ fu.waiting|fa }} تعمیرگاه بدون کار هنوز هیچ پیامک پیگیری نگرفته‌اند (قدیمی‌ترها خودکار نمی‌گیرند).</span>
+    <button class="btn sm primary">برای همه بفرست</button>
+  </form>
+  {% endif %}
+  {% if fu.queued %}<p class="small muted">{{ fu.queued|fa }} پیامک در صف ارسال است.</p>{% endif %}
+</div>
+
 <div class="card" style="margin-top:1rem">
   <div class="card-head" style="flex-wrap:wrap;gap:.6rem"><h3>{% icon "phone" %}برای پیگیری</h3>
     <nav class="seg-links">{% for f in filters %}<a href="?f={{ f.code }}" class="{% if f.on %}on{% endif %}">{{ f.label }} <b>{{ f.count|fa }}</b></a>{% endfor %}</nav>
   </div>
   {% if rows %}
   <div class="table-wrap"><table class="data act-table">
-    <thead><tr><th>تعمیرگاه</th><th>صاحب</th><th>کجای راه</th><th>کار / مشتری / ورود</th><th>تماس</th></tr></thead>
+    <thead><tr><th>تعمیرگاه</th><th>صاحب</th><th>کجای راه</th><th>کار / مشتری / ورود</th><th>پیامک پیگیری</th><th>تماس</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr>
         <td><a href="/panel/shops/{{ r.acc.slug }}/">{{ r.acc.shop_name }}</a>
@@ -36,6 +62,16 @@
           {% if r.dup %}<span class="pill c-slate">ثبت‌نام تکراری</span>{% endif %}</td>
         <td><span class="pill c-{{ r.tone }}">{{ r.stage }}</span>{% if r.last_job %}<div class="muted small">آخرین کار {{ r.last_job|jdate }}</div>{% endif %}</td>
         <td class="small">{{ r.jobs|fa }} کار · {{ r.customers|fa }} مشتری · {{ r.logins|fa }} ورود</td>
+        <td class="small">{% with a=r.acc %}
+          {% if a.followup_queued %}<span class="pill c-blue">در صف</span>
+          {% elif a.followups %}{{ a.followups|fa }} از ۲{% if a.followup_at %}<div class="muted">{{ a.followup_at|jdate }}</div>{% endif %}
+          {% else %}—{% endif %}
+          {% if a.followup_error %}<div class="muted" title="{{ a.followup_error }}">آخری نرفت</div>{% endif %}
+          {% if not r.jobs and not r.error and a.followups < 2 and not a.followup_queued and r.tel %}
+          <form method="post" style="margin-top:.3rem">{% csrf_token %}<input type="hidden" name="action" value="queue">
+            <input type="hidden" name="slug" value="{{ a.slug }}"><input type="hidden" name="f" value="{% for f in filters %}{% if f.on %}{{ f.code }}{% endif %}{% endfor %}">
+            <button class="btn sm">{% if a.followups %}پیامک کمک{% else %}پیامک شروع{% endif %}</button></form>
+          {% endif %}{% endwith %}</td>
         <td class="nowrap">{% if r.tel %}<a class="btn sm" href="tel:{{ r.tel }}">{% icon "phone" "sm" %}تماس</a>
           <a class="btn sm" href="{{ r.wa }}" target="_blank" rel="noopener">واتساپ</a>{% else %}<span class="muted small">—</span>{% endif %}</td>
       </tr>{% endfor %}</tbody>

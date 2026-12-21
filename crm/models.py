@@ -1494,6 +1494,11 @@ class ShopAccount(models.Model):
     source = models.CharField("از کجا", max_length=10, default=SOURCE_SIGNUP)
     signup_ip = models.CharField("آی‌پی ثبت‌نام", max_length=45, blank=True)
     created_at = models.DateTimeField("ثبت", auto_now_add=True)
+    # پیامک پیگیری برای ثبت‌نامی که هنوز کار ثبت نکرده (crm/followups.py)
+    followups = models.PositiveSmallIntegerField("پیامک پیگیری فرستاده‌شده", default=0)
+    followup_at = models.DateTimeField("آخرین تلاش پیامک پیگیری", null=True, blank=True)
+    followup_queued = models.BooleanField("پیامک پیگیری در صف", default=False)
+    followup_error = models.CharField("خطای آخرین پیامک پیگیری", max_length=200, blank=True)
 
     class Meta:
         verbose_name = "حساب تعمیرگاه"
