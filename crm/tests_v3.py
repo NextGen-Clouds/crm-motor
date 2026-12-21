@@ -3612,6 +3612,12 @@ class SignupFollowupTests(PlatformBase):
                           "bodies": {"welcome1": "501", "welcome2": "502"}})
         sitecfg.save_contact({"phone": "02112345678"})
         self.signup()
+        # زمان ثبت‌نام ثابت (صبح)، تا نتیجه به ساعت اجرای تست بستگی نداشته باشد
+        from .models import ShopAccount
+
+        with self.platform():
+            ShopAccount.objects.filter(slug="newshop").update(
+                created_at=timezone.make_aware(datetime.datetime(2026, 1, 10, 8, 0)))
         self.sent = []
         self.fail = False
 
@@ -4015,6 +4021,9 @@ class AndroidApiTests(PlatformBase):
         self.assertEqual((first.status_code, first["Location"]), (302, "/money/"))
         self.assertEqual(web.get("/money/", HTTP_HOST=self.HOST).status_code, 200)
         self.assertEqual(Client().get(path, HTTP_HOST=self.HOST)["Location"], "/login/")  # یک بار
+
+    def test_demo_login_only_on_demo(self):
+        self.assertEqual(self.req("POST", "/api/v1/auth/demo/", {}).status_code, 404)
 
     def test_expired_subscription_answers_json(self):
         token = self.login()

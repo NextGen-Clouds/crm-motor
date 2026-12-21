@@ -4,6 +4,7 @@
 هر کار در «چه کسی چه کرد» ثبت می‌شود.
 """
 import secrets
+from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth import login as auth_login, user_logged_in
@@ -102,6 +103,21 @@ def login_code(request):
     return ok({"sent": True, "message": "اگر این شماره در این تعمیرگاه حساب داشته باشد، کد ۵ رقمی پیامک می‌شود."})
 
 
+@api(methods=("POST",), auth=False)
+def login_demo(request):
+    """نسخه نمایشی بدون رمز (فقط demo.pistonlabs.ir)، مثل /try/ در وب."""
+    from django.contrib.auth.models import User
+
+    from ..management.commands.create_tenant import DEMO_USER
+
+    if tenancy.current() != tenancy.DEMO:
+        raise ApiError(404, "not_found", "پیدا نشد.")
+    user = User.objects.filter(username=DEMO_USER, is_active=True).first()
+    if user is None:
+        raise ApiError(404, "not_found", "نسخه نمایشی آماده نیست.")
+    return _signed_in(request, user, "demo")
+
+
 @api(methods=("POST",))
 def logout(request):
     request.api_token.delete()
@@ -116,7 +132,7 @@ def web_session(request):
     if not nxt.startswith("/") or nxt.startswith("//"):
         nxt = "/"
     cache.set(_web_key(request, code), (request.user.pk, request.user.get_session_auth_hash()), 60)
-    return ok({"url": request.build_absolute_uri(f"/api/v1/auth/web/{code}/?next={nxt}")})
+    return ok({"url": request.build_absolute_uri(f"/api/v1/auth/web/{code}/?next={quote(nxt, safe='/')}")})
 
 
 def _web_key(request, code):

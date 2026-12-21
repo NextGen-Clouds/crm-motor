@@ -14,6 +14,7 @@
 | GET | `pistonlabs.ir/api/v1/app/` | آخرین نسخه اپ (`version_code`, `url`, `notes`) |
 | POST | `auth/login/` | `{username, password, device}` → `{token, user, shop, subscription, sms}` |
 | POST | `auth/code/` | ورود با کد پیامکی: `{action: send|verify, phone, code}` |
+| POST | `auth/demo/` | فقط demo.pistonlabs.ir: توکن کاربر نمونه بدون رمز |
 | POST | `auth/logout/` | حذف همین توکن |
 | POST | `auth/web/` | `{next}` → لینک یک‌بارمصرف (۶۰ ثانیه) برای باز کردن وب در WebView با نشست |
 | GET | `me/`, `dashboard/`, `catalog/` | کاربر و تعمیرگاه؛ داشبورد (پول فقط برای مدیر)؛ داده فرم‌ها |
