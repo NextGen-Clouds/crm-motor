@@ -1,0 +1,86 @@
+/* راهنمای تعمیرگاه: مقاله‌ها و فهرست آن‌ها */
+.guide-page { padding-bottom: 3rem; }
+.crumbs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding-top: 28px; font-size: .88rem; color: var(--muted); }
+.join .crumbs a { color: var(--muted); font-weight: 400; }
+.join .crumbs a:hover { color: var(--brand-700); }
+.legal.guide { padding-top: 14px; }
+.guide-head { border-bottom: 1px solid var(--line); padding-bottom: 1rem; margin-bottom: 1.2rem; }
+.legal.guide h1 { font-size: clamp(1.55rem, 3.6vw, 2.15rem); line-height: 1.55; letter-spacing: 0; }
+.guide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: var(--muted); font-size: .88rem; }
+.guide-meta .i { width: 16px; height: 16px; }
+.guide-lead { font-size: 1.08rem; line-height: 2.05; color: var(--ink) !important; }
+.legal.guide p { line-height: 2; margin: .6rem 0; }
+.legal.guide h2 { font-size: 1.25rem; margin: 2.1rem 0 .6rem; color: var(--ink); }
+.legal.guide ol, .legal.guide ul { padding-inline-start: 1.3rem; line-height: 2; }
+.legal.guide li { margin: .45rem 0; }
+.guide-note { background: var(--brand-50); border-inline-start: 4px solid var(--brand); border-radius: 12px; padding: .8rem 1rem; }
+.guide-formula { background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; font-weight: 700; text-align: center; }
+.table-wrap { overflow-x: auto; }
+.guide-table { width: 100%; border-collapse: collapse; margin: .8rem 0; font-size: .95rem; }
+.guide-table th, .guide-table td { text-align: right; padding: .65rem .8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.guide-table th { background: var(--soft); font-weight: 700; }
+.guide-table td:first-child { font-weight: 700; color: var(--ink); white-space: nowrap; }
+.muted { color: var(--muted); }
+.small { font-size: .88rem; }
+
+/* نمونه پیامک‌ها */
+.sms-samples { display: grid; gap: .8rem; margin: 1rem 0; }
+@media (min-width: 640px) { .sms-samples { grid-template-columns: 1fr 1fr; } }
+.sms { margin: 0; background: var(--soft); border: 1px solid var(--line); border-radius: 18px 18px 18px 6px; padding: .8rem 1rem; }
+.sms figcaption { font-size: .8rem; font-weight: 700; color: var(--brand-700); margin-bottom: .3rem; }
+.legal.guide .sms p { margin: 0; line-height: 1.9; color: var(--ink); }
+
+/* دعوت به امتحان پیستون، آخر مقاله */
+.guide-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 2.4rem; padding: 1.2rem;
+  border-radius: var(--radius); border: 1.5px solid var(--brand-100); background: linear-gradient(135deg, var(--brand-50), #fff 70%); }
+.guide-cta img { width: 44px; height: 44px; border-radius: 12px; }
+.guide-cta .grow { flex: 1; min-width: 220px; }
+.guide-cta strong { font-size: 1.05rem; }
+.legal.guide .guide-cta p { margin: .2rem 0 0; line-height: 1.8; }
+.guide-cta-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 560px) { .guide-cta-actions, .guide-cta-actions .btn { width: 100%; } }
+
+/* کارت مقاله‌ها */
+.guide-hub-head { padding: 44px 0 26px; max-width: 760px; }
+.guide-hub-head h1 { margin: .4rem 0 .2rem; }
+.guide-cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+a.guide-card, .join a.guide-card { display: flex; flex-direction: column; gap: .5rem; padding: 1.2rem; border-radius: var(--radius); border: 1px solid var(--line);
+  background: #fff; box-shadow: var(--shadow); color: var(--ink); font-weight: 400; transition: transform .15s, box-shadow .15s, border-color .15s; }
+a.guide-card:hover, .join a.guide-card:hover { transform: translateY(-2px); border-color: var(--brand-100); text-decoration: none; }
+.guide-card strong { font-size: 1.02rem; line-height: 1.75; }
+.guide-card .muted { font-size: .9rem; line-height: 1.8; }
+.guide-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-50); color: var(--brand-600); }
+.guide-more { margin-top: auto; display: flex; align-items: center; gap: .3rem; color: var(--brand-700); font-weight: 700; font-size: .88rem; }
+.guide-more .i { width: 16px; height: 16px; }
+.guide-related { margin-top: 2.6rem; }
+.guide-related h2 { margin-bottom: 1rem; }
+
+/* فرم پذیرش چاپی */
+.print-form { border: 1.5px solid var(--ink-2); border-radius: 10px; padding: 14px; margin: 1rem 0; font-size: .9rem; color: var(--ink); background: #fff; }
+.pf-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; border-bottom: 1.5px solid var(--ink-2); padding-bottom: 8px; margin-bottom: 10px; }
+.pf-head strong { font-size: 1.1rem; }
+.pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pf-box { border: 1px solid #94a3b8; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.pf-box b { display: block; margin-bottom: 4px; }
+.legal.guide .pf-box p { margin: .3rem 0; line-height: 2; }
+.pf-lines { overflow: hidden; white-space: nowrap; }
+.legal.guide .pf-checks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 12px; line-height: 1.9; }
+.legal.guide .pf-checks li { margin: 0; }
+.pf-checks li::before { content: "☐ "; font-size: 1.05em; }
+.pf-note { color: var(--muted); font-size: .82rem; }
+@media (max-width: 560px) {
+  .pf-grid { grid-template-columns: 1fr; gap: 0; }
+  .legal.guide .pf-checks { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body > *:not(main), .crumbs, .guide-related, .legal.guide > *:not(.print-form) { display: none !important; }
+  main, .wrap, .legal.guide { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .print-form { margin: 0; border-radius: 0; font-size: 12pt; }
+  .pf-grid { grid-template-columns: 1fr 1fr !important; }
+  .legal.guide .pf-checks { grid-template-columns: repeat(3, 1fr) !important; }
+}
+.guide-all { text-align: center; margin-top: 1.4rem; }
+.btn.outline { background: #fff; color: var(--ink); border-color: #d3d5d9; }
+.btn.outline:hover { border-color: #8d929c; }
+.legal.guide ol { list-style: persian; }

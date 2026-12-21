@@ -47,4 +47,18 @@
     <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
 </div>
+<div class="card" style="max-width:640px;margin-top:1rem" id="seo">
+  <div class="card-head"><h3>{% icon "search" %}گوگل و بینگ</h3></div>
+  {% if saved == "seo" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد. حالا در Search Console دکمه «تأیید» را بزنید.</li></ul>{% endif %}
+  {% if s_errors %}<ul class="messages">{% for e in s_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <p class="muted small">در Google Search Console سایت <b dir="ltr">https://pistonlabs.ir</b> را اضافه کنید و روش «HTML tag» را بزنید.
+    تگ یا فقط کدی که می‌دهد را این‌جا بچسبانید. (روش DNS در آروان هم کار می‌کند و این‌جا لازم نیست.)
+    بعد از تأیید، نقشه سایت را ثبت کنید: <b dir="ltr">https://pistonlabs.ir/sitemap.xml</b></p>
+  <form method="post" class="form-grid">{% csrf_token %}
+    <input type="hidden" name="section" value="seo">
+    <div class="field"><label for="google">کد تأیید گوگل (google-site-verification)</label><input type="text" id="google" name="google" value="{{ seo.google }}" class="ltr" autocapitalize="none" spellcheck="false"></div>
+    <div class="field"><label for="bing">کد تأیید بینگ (msvalidate.01)</label><input type="text" id="bing" name="bing" value="{{ seo.bing }}" class="ltr" autocapitalize="none" spellcheck="false"></div>
+    <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
+  </form>
+</div>
 {% endblock %}

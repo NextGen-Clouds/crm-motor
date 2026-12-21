@@ -90,6 +90,34 @@ def save_contact(values):
     _write(data)
 
 
+SEO_KEYS = ("google", "bing")
+
+
+def seo():
+    """کدهای تأیید مالکیت سایت در Google Search Console و Bing Webmaster (عمومی‌اند، رمز نیستند)."""
+    saved = _load().get("seo") or {}
+    return {k: str(saved.get(k, "") or "") for k in SEO_KEYS}
+
+
+def clean_seo(data):
+    """هم خود کد را می‌پذیرد، هم کل تگ <meta ...> را که گوگل می‌دهد. خروجی: (مقادیر، خطاها)."""
+    out, errors = {}, {}
+    for key in SEO_KEYS:
+        raw = (data.get(key) or "").strip()
+        found = re.search(r"""content\s*=\s*["']([^"']*)["']""", raw)
+        value = (found.group(1) if found else raw).strip()
+        if value and not re.fullmatch(r"[A-Za-z0-9_\-]{10,100}", value):
+            errors[key] = "این کد درست نیست. فقط مقدار content یا کل تگ meta را بچسبانید."
+        out[key] = value
+    return out, errors
+
+
+def save_seo(values):
+    data = _load()
+    data["seo"] = {k: values.get(k, "") for k in SEO_KEYS}
+    _write(data)
+
+
 def _write(data):
     path = Path(settings.SITE_CONFIG_FILE)
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -6,11 +6,23 @@
   <title>{% block title %}پیستون | نرم‌افزار تعمیرگاه موتورسیکلت{% endblock %}</title>
   <meta name="description" content="{% block description %}پیستون، نرم‌افزار ساده تعمیرگاه موتور روی گوشی: پذیرش و کارت کار، پیامک یادآوری سرویس، انبار، صندوق و سود ماهانه.{% endblock %}">
   <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="{% block robots %}index, follow, max-image-preview:large{% endblock %}">
   {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="پیستون | نرم‌افزار تعمیرگاه موتورسیکلت">
-  <meta property="og:description" content="پذیرش، کارت کار، پیامک یادآوری، انبار و صندوق؛ همه روی گوشی. ساخت Piston Labs">
-  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'crm/icon-512.png' %}">
+  {% if verify.google %}<meta name="google-site-verification" content="{{ verify.google }}">{% endif %}
+  {% if verify.bing %}<meta name="msvalidate.01" content="{{ verify.bing }}">{% endif %}
+  <meta property="og:site_name" content="پیستون">
+  <meta property="og:locale" content="fa_IR">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}پیستون | نرم‌افزار تعمیرگاه موتورسیکلت{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}پذیرش، کارت کار، پیامک یادآوری، انبار و صندوق؛ همه روی گوشی. ساخت Piston Labs{% endblock %}">
+  {% if canonical %}<meta property="og:url" content="{{ canonical }}">{% endif %}
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'site/img/og.jpg' %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="پیستون، نرم‌افزار تعمیرگاه موتورسیکلت">
+  <meta name="twitter:card" content="summary_large_image">
+  {% for block in ld %}<script type="application/ld+json">{{ block }}</script>
+  {% endfor %}{% block head_extra %}{% endblock %}
   <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
   <link rel="preload" href="{% static 'crm/fonts/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
@@ -29,7 +41,7 @@
     <nav class="links" id="site-links" aria-label="بخش‌ها">
       <a href="/#features">امکانات</a>
       <a href="/#how">نحوهٔ کار</a>
-      <a href="/#learn">آموزش</a>
+      <a href="/guide/"{% if request.resolver_match.url_name == "site_guides" or request.resolver_match.url_name == "site_guide" %} aria-current="page"{% endif %}>راهنما</a>
       <a href="/pricing/"{% if request.resolver_match.url_name == "site_pricing" %} aria-current="page"{% endif %}>تعرفه‌ها</a>
       <a href="/#faq">سؤالات متداول</a>
     </nav>
@@ -59,7 +71,11 @@
     </div>
     <nav class="foot-col" aria-label="پیستون">
       <h4>پیستون</h4>
-      <a href="/#features">امکانات</a><a href="/#sms">پیامک خودکار</a><a href="/#how">چطور کار می‌کنه</a><a href="/#learn">آموزش</a><a href="/#faq">سؤال‌ها</a>
+      <a href="/#features">امکانات</a><a href="/#sms">پیامک خودکار</a><a href="/#how">چطور کار می‌کنه</a><a href="/#learn">ویدیوهای آموزشی</a><a href="/#faq">سؤال‌ها</a>
+    </nav>
+    <nav class="foot-col" aria-label="راهنمای تعمیرگاه">
+      <h4><a href="/guide/">راهنمای تعمیرگاه</a></h4>
+      {% for g in footer_guides %}<a href="/guide/{{ g.slug }}/">{{ g.label }}</a>{% endfor %}
     </nav>
     <nav class="foot-col" aria-label="شروع">
       <h4>شروع</h4>

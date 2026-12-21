@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 
-from . import ratings, sitecfg, subscription, tenancy
+from . import guides, ratings, seo, sitecfg, subscription, tenancy
 from .auth import SHOP_COOKIE
 from .utils import normalize_phone, to_en_digits
 
@@ -34,7 +34,7 @@ TOUR = [
     ]),
     ("due", "یادآوری", "نوبت سرویس کدام موتور رسیده؟", [
         "فهرست سرویس‌های سررسیدشده را ببینید.",
-        "از گوشی خودتان یا با بستهٔ پیامک، سرویس را یادآوری کنید.",
+        "از گوشی خودتان یا با اعتبار پیامک، سرویس را یادآوری کنید.",
         "ببینید چند مشتری بعد از دریافت پیامک برگشته‌اند.",
     ]),
     ("close", "صندوق", "صندوق را آخر شب ببندید", [
@@ -55,15 +55,15 @@ LESSONS = [
 ]
 
 PRICING_FAQ = [
-    ("چطور اشتراکم را تمدید کنم؟", "در بخش «اشتراک» برنامه، مدت را انتخاب کنید. مبلغ را کارت‌به‌کارت کنید و کد پیگیری را ثبت کنید. بعد از تأیید واریز، اشتراک تمدید می‌شود."),
+    ("چطور اشتراکم را تمدید کنم؟", "در بخش «اشتراک» برنامه، مدت را انتخاب کنید و آنلاین پرداخت کنید؛ اشتراک همان لحظه تمدید می‌شود. کارت‌به‌کارت هم ممکن است: کد پیگیری را ثبت کنید و بعد از تأیید واریز، اشتراک تمدید می‌شود."),
     ("اگر تمدید نکنم، اطلاعاتم پاک می‌شود؟", "خیر. بعد از پایان مهلت تمدید، دسترسی به برنامه تا زمان تمدید محدود می‌شود و اطلاعات تعمیرگاه باقی می‌ماند."),
-    ("برای پیامک حتماً باید بسته بخرم؟", "بسته برای ارسال خودکار پیامک است. بدون بسته هم می‌توانید پیامک‌های آماده را از گوشی خودتان بفرستید."),
+    ("برای پیامک حتماً باید اعتبار بخرم؟", "اعتبار برای ارسال خودکار پیامک است و با هر مبلغی از داخل برنامه شارژ می‌شود. بدون اعتبار هم می‌توانید پیامک‌های آماده را از گوشی خودتان بفرستید."),
     ("چطور از اطلاعاتم نسخهٔ پشتیبان بگیرم؟", "مدیر تعمیرگاه می‌تواند از قسمت «پشتیبان» در تنظیمات، نسخهٔ پایگاه داده را دانلود کند."),
 ]
 FAQ = [
     ("باید چیزی نصب کنم؟", "خیر. پیستون در مرورگر گوشی و کامپیوتر باز می‌شود. می‌توانید میان‌برش را به صفحهٔ اصلی گوشی اضافه کنید."),
     ("شاگرد به حساب‌های مالی دسترسی دارد؟", "خیر. شاگرد می‌تواند موتور پذیرش کند، کارت کار بنویسد و قطعه بفروشد. صندوق، سود، قیمت خرید و هزینه‌ها فقط برای مدیر باز است."),
-    ("برای پیامک باید بسته بخرم؟", "برای ارسال خودکار، بستهٔ پیامک را از داخل برنامه تهیه کنید. بدون بسته هم می‌توانید پیامک را از گوشی خودتان بفرستید."),
+    ("پیامک چطور حساب می‌شود؟", "برای ارسال خودکار، کیف پول پیامک را از داخل برنامه با هر مبلغی که خواستید آنلاین شارژ کنید. بدون اعتبار هم می‌توانید پیامک‌های آماده را از گوشی خودتان بفرستید."),
     ("می‌توانم از اطلاعاتم نسخهٔ پشتیبان بگیرم؟", "بله. هر تعمیرگاه پایگاه دادهٔ جداگانه دارد. مدیر می‌تواند از بخش پشتیبان در تنظیمات، نسخهٔ پایگاه داده را دانلود کند."),
 ]
 
@@ -88,15 +88,25 @@ def _billing_ctx():
     return {"trial_days": billing["trial_days"], "signup_open": signup.signup_open()}
 
 
+def _plans():
+    from .models import Plan
+
+    if tenancy.current() != tenancy.PLATFORM:
+        return []
+    return subscription.plan_options(list(Plan.objects.filter(is_active=True)))
+
+
 def home(request):
     contact = _contact()
+    proof = ratings.site_summary()
     return render(request, "site/index.html", {
         **_billing_ctx(),
         "features": FEATURES, "lessons": LESSONS, "faq": FAQ, "contact": contact, "steps": STEPS, "tour": TOUR,
         "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email", "telegram")),
-        "app_url": settings.APP_URL, "demo_url": _demo_url(request), "proof": ratings.site_summary(),
-        "compare": COMPARE,
-        "canonical": request.build_absolute_uri("/"),
+        "app_url": settings.APP_URL, "demo_url": _demo_url(request), "proof": proof,
+        "compare": COMPARE, "guides": guides.GUIDES[:3],
+        "ld": seo.ld(seo.organization(request, contact), seo.website(request),
+                     seo.software(request, _plans(), proof), seo.faq(FAQ)),
     })
 
 
@@ -114,7 +124,36 @@ def demo(request):
 
 
 def robots(request):
-    return HttpResponse("User-agent: *\nDisallow: /panel/\nDisallow: /j/\nDisallow: /pay/\nAllow: /\n", content_type="text/plain")
+    return seo.robots(request)
+
+
+def sitemap(request):
+    return seo.sitemap(request)
+
+
+def guide_index(request):
+    """pistonlabs.ir/guide/ : همه مقاله‌های راهنمای تعمیرگاه."""
+    return render(request, "site/guide_index.html", {
+        **_billing_ctx(), "contact": _contact(), "guides": guides.GUIDES,
+        "ld": seo.ld(seo.breadcrumbs(request, ("پیستون", "/"), ("راهنمای تعمیرگاه", "/guide/")), {
+            "@context": "https://schema.org", "@type": "CollectionPage", "name": "راهنمای تعمیرگاه موتور",
+            "url": seo.absolute(request, "/guide/"), "inLanguage": "fa-IR",
+            "hasPart": [{"@type": "Article", "headline": g["title"], "url": seo.absolute(request, f"/guide/{g['slug']}/")}
+                        for g in guides.GUIDES],
+        }),
+    })
+
+
+def guide_detail(request, slug):
+    guide = guides.get(slug)
+    if guide is None:
+        raise Http404
+    return render(request, f"site/guides/{slug}.html", {
+        **_billing_ctx(), "contact": _contact(), "guide": guide, "related": guides.related(slug),
+        "demo_url": _demo_url(request),
+        "ld": seo.ld(seo.article(request, guide), seo.breadcrumbs(
+            request, ("پیستون", "/"), ("راهنمای تعمیرگاه", "/guide/"), (guide["title"], f"/guide/{slug}/"))),
+    })
 
 
 def _shop_target(request, raw):
@@ -192,10 +231,7 @@ def shop_login(request):
 
 
 def pricing(request):
-    from .models import Plan
-
-    offers = list(Plan.objects.filter(is_active=True)) if tenancy.current() == tenancy.PLATFORM else []
-    plans = subscription.plan_options(offers)
+    plans = _plans()
     # Compare exact monthly rates independently of display order and rounding.
     rates = {p.pk: Fraction(p.price, p.months) for p in plans if p.months}
     best = None
@@ -207,7 +243,7 @@ def pricing(request):
     return render(request, "site/pricing.html", {
         **_billing_ctx(), "plans": plans, "best_plan_id": best,
         "sms_unit": sitecfg.sms_price()["unit"], "contact": _contact(), "faq": PRICING_FAQ,
-        "canonical": request.build_absolute_uri("/pricing/"),
+        "ld": seo.ld(seo.faq(PRICING_FAQ), seo.breadcrumbs(request, ("پیستون", "/"), ("تعرفه‌ها", "/pricing/"))),
     })
 
 
@@ -305,7 +341,7 @@ def to_app(request):
             match = None
         if match is not None and match.func is not to_app:
             query = request.META.get("QUERY_STRING", "")
-            return redirect(request.path + "/" + (f"?{query}" if query else ""))
+            return redirect(request.path + "/" + (f"?{query}" if query else ""), permanent=True)
     if not settings.APP_URL:
         raise Http404
     return redirect(settings.APP_URL + request.get_full_path())

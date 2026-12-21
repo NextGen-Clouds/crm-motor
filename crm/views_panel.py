@@ -344,7 +344,14 @@ def shop_new(request):
 def site_settings(request):
     values, errors, saved = sitecfg.contact(), {}, ""
     bill, bill_errors = sitecfg.billing(), {}
-    if request.method == "POST" and request.POST.get("section") == "billing":
+    seo_values, seo_errors = sitecfg.seo(), {}
+    if request.method == "POST" and request.POST.get("section") == "seo":
+        seo_values, seo_errors = sitecfg.clean_seo(request.POST)
+        if not seo_errors:
+            sitecfg.save_seo(seo_values)
+            _log(request, "کدهای تأیید گوگل و بینگ عوض شد")
+            saved = "seo"
+    elif request.method == "POST" and request.POST.get("section") == "billing":
         bill, bill_errors = sitecfg.clean_billing(request.POST)
         if not bill_errors:
             sitecfg.save_billing(bill)
@@ -360,6 +367,7 @@ def site_settings(request):
     shown = dict(values, whatsapp="0" + wa[2:] if len(wa) == 12 and wa.startswith("98") else wa)
     return _render(request, "panel/site.html", {
         "v": shown, "errors": errors, "saved": saved, "nav": "site", "b": bill, "b_errors": bill_errors,
+        "seo": seo_values, "s_errors": seo_errors,
         "wildcard": settings.WILDCARD_HOSTS,
     })
 

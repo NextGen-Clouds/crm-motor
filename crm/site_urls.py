@@ -5,6 +5,9 @@ from . import views_panel, views_site
 urlpatterns = [
     path("", views_site.home, name="site_home"),
     path("robots.txt", views_site.robots),
+    path("sitemap.xml", views_site.sitemap),
+    path("guide/", views_site.guide_index, name="site_guides"),
+    path("guide/<slug:slug>/", views_site.guide_detail, name="site_guide"),
     # ورود مرکزی: «آدرس تعمیرگاه» را می‌پرسد و به همان تعمیرگاه می‌برد
     path("login/", views_site.shop_login, name="site_login"),
     path("register/", views_site.register, name="site_register"),

@@ -1,5 +1,7 @@
 {% extends "site/base.html" %}
 {% load static crm_tags %}
+{% block title %}نرم‌افزار تعمیرگاه موتورسیکلت روی گوشی | پیستون{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/guide.css' %}">{% endblock %}
 {% block content %}
 <main>
 <section class="hero" id="top" aria-labelledby="headline">
@@ -132,12 +134,12 @@
     <div class="sms-text">
       <span class="kicker light">پیامک خودکار</span>
       <h2>پیگیری تعمیر با یک پیامک</h2>
-      <p class="lead">با فعال کردن بستهٔ پیامک، پیستون خبرهای هر تعمیر را با نام تعمیرگاه شما برای مشتری می‌فرستد.</p>
+      <p class="lead">با شارژ کیف پول پیامک، پیستون خبرهای هر تعمیر را با نام تعمیرگاه شما برای مشتری می‌فرستد.</p>
       <ul class="bul">
         <li>{% icon "check" %}پیامک پذیرش با شماره کار و لینک پیگیری</li>
         <li>{% icon "check" %}«آماده تحویل» با مبلغ و فاکتور آنلاین</li>
         <li>{% icon "check" %}یادآوری سرویس بعدی بر اساس کیلومتر و تاریخ</li>
-        <li>{% icon "check" %}امکان ارسال از گوشی خودتان، بدون خرید بسته</li>
+        <li>{% icon "check" %}امکان ارسال از گوشی خودتان، بدون خرید اعتبار</li>
       </ul>
     </div>
     <div class="sms-phone" aria-label="نمونه پیامک‌هایی که مشتری می‌گیرد">
@@ -181,6 +183,22 @@
     </div>
   </div>
 </section>
+
+{% if guides %}
+<section class="section" id="guides">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">راهنمای تعمیرگاه</span>
+      <h2>مطالب کاربردی برای صاحبان تعمیرگاه</h2>
+      <p class="lead">فرم پذیرش چاپی، نمونه پیامک یادآوری، و روش ساده حساب و کتاب مغازه.</p>
+    </div>
+    <div class="guide-cards">
+      {% for g in guides %}{% include "site/_guide_card.html" %}{% endfor %}
+    </div>
+    <p class="guide-all"><a class="btn outline" href="/guide/">همه مطالب راهنما {% icon "chev-left" %}</a></p>
+  </div>
+</section>
+{% endif %}
 
 {% if proof.avg or proof.featured %}
 <section class="section soft" id="reviews">

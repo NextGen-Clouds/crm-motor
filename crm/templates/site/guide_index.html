@@ -1,0 +1,20 @@
+{% extends "site/base.html" %}
+{% load static crm_tags %}
+{% block title %}راهنمای تعمیرگاه موتور | پیستون{% endblock %}
+{% block description %}مطالب کاربردی برای صاحبان تعمیرگاه موتورسیکلت: فرم پذیرش چاپی، کارت کار، پیامک یادآوری سرویس، حساب و کتاب مغازه و انتخاب نرم‌افزار تعمیرگاه.{% endblock %}
+{% block og_title %}راهنمای تعمیرگاه موتور | پیستون{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'site/join.css' %}"><link rel="stylesheet" href="{% static 'site/guide.css' %}">{% endblock %}
+{% block content %}
+<main class="join guide-page">
+  <div class="wrap">
+    <header class="guide-hub-head">
+      <span class="overline">راهنمای تعمیرگاه</span>
+      <h1>کار تعمیرگاه موتور را <span>ساده‌تر</span> کنید</h1>
+      <p class="lead">مطالب کوتاه و کاربردی برای صاحبان تعمیرگاه موتورسیکلت؛ از تحویل گرفتن موتور تا بستن صندوق آخر شب.</p>
+    </header>
+    <div class="guide-cards">
+      {% for g in guides %}{% include "site/_guide_card.html" %}{% endfor %}
+    </div>
+  </div>
+</main>
+{% endblock %}

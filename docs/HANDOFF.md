@@ -422,6 +422,23 @@ tech company. Zero starting capital, very small team.
       job → 5 jobs → a job in the last 7 days, read from each shop's own DB; list of stuck/quiet/all shops with tel
       and WhatsApp (`wa.me/98…` with a ready message) links and duplicate-phone marks.
 
+35. **SEO for pistonlabs.ir (Dec 2026).** `crm/seo.py`:
+    - `SeoMiddleware` (before `TenantMiddleware`): `www.pistonlabs.ir` → 301 to `SITE_HOSTS[0]`; every host that
+      is not the site (shops, demo, main shop) answers `/robots.txt` with `Disallow: /`; every non-site response and
+      site paths in `PRIVATE_SITE_PATHS` (`/panel/`, `/pay/`, `/register/done/`, …) get `X-Robots-Tag: noindex`.
+    - Site `robots.txt` lists the sitemap; `/sitemap.xml` is built from `seo.sitemap_entries()`.
+    - Every site page gets canonical (`seo.absolute`, no www, no query), OG/Twitter tags with the 1200×630
+      `static/site/img/og.jpg`, and JSON-LD via the `ld` context list: Organization, WebSite, SoftwareApplication
+      (offers from real plans in IRR; `aggregateRating` only when the site itself shows the average), FAQPage
+      (home, pricing), BreadcrumbList, Article.
+    - Google/Bing verification codes are set in panel ← سایت ← «گوگل و بینگ» (`sitecfg.seo()`, stored in site.json;
+      the whole `<meta>` tag can be pasted).
+    - Guides: `crm/guides.py` (metadata) + `crm/templates/site/guides/<slug>.html` (text) at `/guide/` and
+      `/guide/<slug>/`; linked from the nav («راهنما»), footer and a home section. The intake-form guide has a
+      printable A4 form (print CSS prints only the form). New article = one `GUIDES` row + one template; bump
+      `updated` when the text really changes.
+    - FAQ answers no longer mention fixed SMS packs or card-to-card only.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.

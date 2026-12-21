@@ -161,6 +161,7 @@ html:not(.js) .panel + .panel { margin-top: 3rem; }
 .socials a:hover { background: var(--brand-600); border-color: var(--brand-600); color: #fff; }
 .socials .i { width: 18px; height: 18px; }
 .foot h4 { color: #fff; font-size: .95rem; margin: 0 0 .8rem; }
+.foot h4 a { color: inherit; }
 .foot-col { display: flex; flex-direction: column; gap: .55rem; align-items: flex-start; }
 .foot a:hover { color: #fff; }
 .foot-trust { grid-column: 1 / -1; }
@@ -168,7 +169,7 @@ html:not(.js) .panel + .panel { margin-top: 3rem; }
   box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
 .seal img { width: 96px; height: auto; }
 @media (min-width: 760px) {
-  .foot-grid { grid-template-columns: 1.6fr 1fr 1fr auto; gap: 2rem; }
+  .foot-grid { grid-template-columns: 1.4fr 1.3fr 1fr 1fr auto; gap: 2rem; }
   .foot-brand, .foot-trust { grid-column: auto; }
 }
 .copy-line { margin-top: 2.2rem; padding-top: 1.2rem; border-top: 1px solid rgba(255, 255, 255, .07); font-size: .82rem; color: #64748b;

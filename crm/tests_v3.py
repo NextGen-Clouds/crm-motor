@@ -909,7 +909,8 @@ class LandingSiteTests(TestCase):
         self.assertIn('referrerpolicy="origin"', html)
         self.assertIn('id="sms"', html)
         self.assertContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "trustseal.enamad.ir")
-        self.assertEqual(self.client.get("/", HTTP_HOST="www.pistonlabs.ir").status_code, 200)
+        www = self.client.get("/", HTTP_HOST="www.pistonlabs.ir")  # یک آدرس برای گوگل: بدون www
+        self.assertEqual((www.status_code, www["Location"]), (301, "http://pistonlabs.ir/"))
         robots = self.client.get("/robots.txt", HTTP_HOST="pistonlabs.ir")
         self.assertContains(robots, "Allow: /")
         self.assertContains(robots, "Disallow: /panel/")
@@ -2828,8 +2829,9 @@ class GatewayReadinessPagesTests(PlatformBase):
         self.assertContains(self.client.get("/terms/", HTTP_HOST="pistonlabs.ir"), "بازگشت وجه")
         # بدون / آخر هم صفحه خود سایت است، نه تعمیرگاه اصلی
         for path in ("/terms", "/contact", "/pricing", "/register", "/panel"):
-            self.assertRedirects(self.client.get(path, HTTP_HOST="pistonlabs.ir"), path + "/", fetch_redirect_response=False)
-        self.assertRedirects(self.client.get("/pricing", {"a": "1"}, HTTP_HOST="pistonlabs.ir"), "/pricing/?a=1",
+            self.assertRedirects(self.client.get(path, HTTP_HOST="pistonlabs.ir"), path + "/", status_code=301,
+                                 fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/pricing", {"a": "1"}, HTTP_HOST="pistonlabs.ir"), "/pricing/?a=1", status_code=301,
                              fetch_redirect_response=False)
         old_link = self.client.get("/j/" + "a" * 32, HTTP_HOST="pistonlabs.ir")  # لینک پیامک قدیمی: همچنان تعمیرگاه اصلی
         self.assertEqual(old_link["Location"], "https://kavir.pistonlabs.ir/j/" + "a" * 32)
@@ -3512,6 +3514,90 @@ class ActivationFunnelTests(PlatformBase):
         # دیتابیس یک تعمیرگاه به دیگری نشت نمی‌کند
         with self.tenancy.using("other"):
             self.assertFalse(Visit.objects.exists())
+
+
+class SeoTests(PlatformBase):
+    """فقط سایت معرفی در گوگل؛ تعمیرگاه‌ها و پنل هیچ‌وقت."""
+
+    def ld_types(self, resp):
+        import json
+        import re
+
+        return {json.loads(b)["@type"]: json.loads(b) for b in
+                re.findall(r'<script type="application/ld\+json">(.*?)</script>', resp.content.decode(), re.S)}
+
+    def test_robots_sitemap_and_www(self):
+        from . import guides
+
+        robots = self.client.get("/robots.txt", HTTP_HOST="pistonlabs.ir").content.decode()
+        self.assertIn("Sitemap: http://pistonlabs.ir/sitemap.xml", robots)
+        self.assertIn("Disallow: /panel/", robots)
+        sitemap = self.client.get("/sitemap.xml", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual(sitemap["Content-Type"], "application/xml")
+        body = sitemap.content.decode()
+        for path in ["/", "/pricing/", "/guide/"] + [f"/guide/{g['slug']}/" for g in guides.GUIDES]:
+            self.assertIn(f"<loc>http://pistonlabs.ir{path}</loc>", body)
+        self.assertNotIn("/panel/", body)
+        self.assertNotIn("www.pistonlabs", body)
+        www = self.client.get("/pricing/?a=1", HTTP_HOST="www.pistonlabs.ir")
+        self.assertEqual((www.status_code, www["Location"]), (301, "http://pistonlabs.ir/pricing/?a=1"))
+        slash = self.client.get("/guide", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual((slash.status_code, slash["Location"]), (301, "/guide/"))
+
+    def test_shops_and_panel_are_never_indexed(self):
+        shop_robots = self.client.get("/robots.txt", HTTP_HOST="shop2.pistonlabs.ir")
+        self.assertEqual(shop_robots.content.decode(), "User-agent: *\nDisallow: /\n")
+        self.assertEqual(self.client.get("/login/", HTTP_HOST="shop2.pistonlabs.ir")["X-Robots-Tag"], "noindex, nofollow")
+        self.assertEqual(self.client.get("/panel/login/", HTTP_HOST="pistonlabs.ir")["X-Robots-Tag"], "noindex, nofollow")
+        home = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        self.assertFalse(home.has_header("X-Robots-Tag"))
+        self.assertContains(home, '<link rel="canonical" href="http://pistonlabs.ir/">')
+
+    def test_home_structured_data_is_real(self):
+        home = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        types = self.ld_types(home)
+        self.assertTrue({"Organization", "WebSite", "SoftwareApplication", "FAQPage"} <= set(types))
+        self.assertNotIn("aggregateRating", types["SoftwareApplication"])  # بدون رأی کافی، امتیازی اعلام نمی‌شود
+        self.assertContains(home, "site/img/og")
+        self.assertContains(home, 'href="/guide/')
+        self.assertContains(home, 'property="og:url" content="http://pistonlabs.ir/"')
+        from .seo import _dump
+
+        self.assertNotIn("</", _dump({"x": "</script><b>"}))
+
+    def test_guides(self):
+        from pathlib import Path
+
+        from django.conf import settings as conf
+
+        from . import guides
+
+        hub = self.client.get("/guide/", HTTP_HOST="pistonlabs.ir")
+        for g in guides.GUIDES:
+            self.assertTrue((Path(conf.BASE_DIR) / f"crm/templates/site/guides/{g['slug']}.html").exists())
+            self.assertContains(hub, f"/guide/{g['slug']}/")
+            page = self.client.get(f"/guide/{g['slug']}/", HTTP_HOST="pistonlabs.ir")
+            self.assertContains(page, f"<h1>{g['title']}</h1>", html=False)
+            self.assertContains(page, f'<link rel="canonical" href="http://pistonlabs.ir/guide/{g["slug"]}/">')
+            self.assertEqual(self.ld_types(page)["Article"]["headline"], g["title"])
+            self.assertLessEqual(len(g["description"]), 170)
+        self.assertEqual(self.client.get("/guide/nope/", HTTP_HOST="pistonlabs.ir").status_code, 404)
+        self.assertContains(self.client.get("/guide/motorcycle-intake-form/", HTTP_HOST="pistonlabs.ir"), 'class="print-form"')
+
+    def test_search_console_verification_from_panel(self):
+        panel = Client()
+        panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        bad = panel.post("/panel/site/", {"section": "seo", "google": "<script>alert(1)</script>", "bing": ""},
+                         HTTP_HOST="pistonlabs.ir")
+        self.assertContains(bad, "این کد درست نیست")
+        self.assertNotContains(self.client.get("/", HTTP_HOST="pistonlabs.ir"), "google-site-verification")
+        panel.post("/panel/site/", {"section": "seo", "bing": "",
+                                    "google": '<meta name="google-site-verification" content="Ab12_cd-34EF5678gh" />'},
+                   HTTP_HOST="pistonlabs.ir")
+        self.assertContains(self.client.get("/", HTTP_HOST="pistonlabs.ir"),
+                            '<meta name="google-site-verification" content="Ab12_cd-34EF5678gh">')
+        # تعمیرگاه‌ها کد سایت را نمی‌گیرند
+        self.assertNotContains(self.client.get("/login/", HTTP_HOST="shop2.pistonlabs.ir"), "google-site-verification")
 
 
 class SignupDuplicatesTests(PlatformBase):

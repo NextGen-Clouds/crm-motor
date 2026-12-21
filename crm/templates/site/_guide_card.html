@@ -1,0 +1,6 @@
+{% load crm_tags %}<a class="guide-card" href="/guide/{{ g.slug }}/">
+  <span class="guide-ico">{% icon g.icon %}</span>
+  <strong>{{ g.title }}</strong>
+  <span class="muted">{{ g.short }}</span>
+  <span class="guide-more">{{ g.minutes|fa }} دقیقه مطالعه {% icon "chev-left" %}</span>
+</a>

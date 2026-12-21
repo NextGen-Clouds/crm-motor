@@ -66,6 +66,15 @@ def shop(request):
             "company": settings.BRAND_COMPANY,
         }
     }
+    if getattr(request, "urlconf", None) == "crm.site_urls":
+        from . import seo, sitecfg
+
+        # آدرس اصلی همین صفحه (بدون www و پارامترها) و کدهای تأیید Search Console
+        ctx["canonical"] = seo.absolute(request, request.path)
+        ctx["verify"] = sitecfg.seo()
+        from .guides import GUIDES
+
+        ctx["footer_guides"] = GUIDES
     if not getattr(request, "user", None) or not request.user.is_authenticated:
         return ctx
     match = getattr(request, "resolver_match", None)
