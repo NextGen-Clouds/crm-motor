@@ -20,7 +20,7 @@
 <div class="tiles">
   <div class="tile {% if part.stock <= 0 %}c-rose hl{% elif part.min_stock and part.stock <= part.min_stock %}c-amber hl{% else %}c-green{% endif %}"><span class="label">موجودی</span><span class="value">{{ part.stock|qty }} <small>{{ part.unit }}</small></span></div>
   {% if user.is_staff %}<div class="tile c-slate"><span class="label">قیمت خرید</span><span class="value money">{{ part.buy_price|money }}</span></div>{% endif %}
-  <div class="tile c-brand"><span class="label">قیمت فروش</span><span class="value money">{{ part.sell_price|money }}</span></div>
+  {% if acl.prices %}<div class="tile c-brand"><span class="label">قیمت فروش</span><span class="value money">{{ part.sell_price|money }}</span></div>{% endif %}
   <div class="tile c-blue"><span class="label">حداقل موجودی</span><span class="value">{{ part.min_stock|qty }}</span></div>
 </div>
 

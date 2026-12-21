@@ -14,7 +14,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import accounting, activity, job_actions, ratings, rewards, services, sitecfg, sms, tenancy, tour
-from .permissions import is_owner, owner_required, safe_next
+from .permissions import (
+    can, is_owner, job_access, my_technician, owner_required, safe_next, section_required, visible_jobs,
+)
 from .forms import (
     JobEditForm, JobIntakeForm, JobLineForm, PartForm, PaymentForm, QuickVisitForm,
     RecommendationForm, StockAdjustForm, StockInForm,
@@ -72,8 +74,10 @@ def dashboard(request):
             "stats": services.dashboard_stats(today),
             "pending": (pending := services.pending_groups())[:5],
             "pending_total": len(pending),
-            "open_jobs": Visit.objects.filter(status__in=Visit.OPEN_STATUSES)
+            "open_jobs": visible_jobs(request.user, Visit.objects.filter(status__in=Visit.OPEN_STATUSES))
             .select_related("motorcycle__customer", "technician").order_by("date", "id")[:8],
+            "my_share": _my_share_month(request.user, today),
+            "my_open_count": visible_jobs(request.user, Visit.objects.filter(status__in=Visit.OPEN_STATUSES)).count(),
             "auto_send": sms.auto_send_enabled(),
             "sms_low": None,  # فقط صاحب تعمیرگاه (پایین) مقدار می‌گیرد؛ نبودنش در قالب «نه None» حساب می‌شود
             "rating_ask": is_owner(request.user) and ratings.should_ask(request),
@@ -92,6 +96,19 @@ def dashboard(request):
     )
 
 
+def _my_share_month(user, today):
+    """برای تعمیرکار وصل‌شده (نه مدیر): سهم این ماه شمسی و مانده طلب."""
+    if is_owner(user):
+        return None
+    tech = my_technician(user)
+    if tech is None:
+        return None
+    from . import accounting
+
+    start, end, _jmonth = services.month_bounds(today)
+    return next((r for r in accounting.technician_accounts(start, end) if r["tech"].pk == tech.pk), None)
+
+
 @transaction.atomic
 def _save_intake(form, appointment=None):
     key = form.cleaned_data.get("submission_id")
@@ -106,7 +123,7 @@ def _save_intake(form, appointment=None):
     return visit, True
 
 
-@login_required
+@section_required("intake")
 def visit_new(request):
     if request.method == "POST":
         form = QuickVisitForm(request.POST)
@@ -141,7 +158,7 @@ def _form_context(form, quick):
     }
 
 
-@login_required
+@section_required("intake", "customers")
 def customer_lookup(request):
     """برای فرم ثبت سریع: با وارد کردن موبایل، اطلاعات مشتری قبلی پر می‌شود."""
     phone = normalize_phone(request.GET.get("phone", ""))
@@ -173,7 +190,7 @@ def customer_lookup(request):
     )
 
 
-@login_required
+@section_required("customers")
 def customer_list(request):
     q = to_en_digits(request.GET.get("q", "")).strip()
     customers = Customer.objects.annotate(last_visit=Max("motorcycles__visits__date"))
@@ -196,7 +213,7 @@ def customer_list(request):
     return render(request, "crm/customer_list.html", {"page": page, "q": q})
 
 
-@login_required
+@section_required("customers")
 def customer_detail(request, pk):
     customer = get_object_or_404(Customer, pk=pk)
     bikes = customer.motorcycles.all()
@@ -233,7 +250,7 @@ def customer_detail(request, pk):
     )
 
 
-@login_required
+@section_required("reminders")
 def due_list(request):
     services.prepare_reminders()
     today = timezone.localdate()
@@ -276,7 +293,7 @@ def _cards(items):
     return sorted(cards.values(), key=lambda c: c["due_date"])
 
 
-@login_required
+@section_required("reminders")
 @require_POST
 def reminder_mark_sent(request, pk):
     """وقتی پیامک از گوشی خود مغازه فرستاده می‌شود."""
@@ -288,7 +305,7 @@ def reminder_mark_sent(request, pk):
     return redirect(safe_next(request, reverse("crm:due_list")))
 
 
-@login_required
+@section_required("reminders")
 @require_POST
 def reminders_send_all(request):
     if not sms.auto_send_enabled():
@@ -348,21 +365,22 @@ def _job_qs():
 def jobs_board(request):
     # فوری‌ها اول، بعد هر کدام موعدش نزدیک‌تر، بعد قدیمی‌ترها
     open_jobs = sorted(
-        _job_qs().filter(status__in=Visit.OPEN_STATUSES),
+        visible_jobs(request.user, _job_qs().filter(status__in=Visit.OPEN_STATUSES)),
         key=lambda j: (not j.urgent, j.promised_date or datetime.date.max, j.date, j.id),
     )
     columns = []
     for code, label in Visit.STATUS_CHOICES:
         if code in Visit.OPEN_STATUSES:
             columns.append({"code": code, "label": label, "jobs": [j for j in open_jobs if j.status == code]})
-    delivered = _job_qs().filter(status=Visit.STATUS_DELIVERED, opening=False).prefetch_related("lines", "payments")[:15]
+    delivered = visible_jobs(request.user, _job_qs().filter(status=Visit.STATUS_DELIVERED, opening=False)) \
+        .prefetch_related("lines", "payments")[:15]
     return render(
         request, "crm/jobs_board.html",
         {"columns": columns, "delivered": delivered, "open_count": len(open_jobs)},
     )
 
 
-@login_required
+@section_required("intake")
 def job_new(request):
     appt = None
     appt_id = request.POST.get("appointment") or request.GET.get("appointment")
@@ -403,7 +421,7 @@ def _public_link(request, visit):
     return job_actions.public_link(request, visit)
 
 
-@login_required
+@job_access
 def job_detail(request, pk):
     visit = get_object_or_404(
         _job_qs().select_related("warranty_of").prefetch_related(
@@ -412,6 +430,7 @@ def job_detail(request, pk):
     )
     shop = ShopSettings.load()
     owner = is_owner(request.user)
+    prices = can(request.user, "prices")
     link = _public_link(request, visit)
     customer = visit.customer
     parts = services.parts_with_stock().filter(is_active=True)
@@ -426,11 +445,12 @@ def job_detail(request, pk):
             "edit_form": JobEditForm(instance=visit),
             "statuses": Visit.STATUS_CHOICES,
             "public_link": link,
-            "estimate_sms": services.job_message(visit, "estimate", link, shop),
-            "ready_sms": services.job_message(visit, "ready", link, shop),
-            "service_prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)},
-            "part_prices": {p.pk: {"price": p.sell_price, "stock": float(p.stock)} for p in parts},
-            "customer_balance": customer.balance(),
+            "estimate_sms": services.job_message(visit, "estimate", link, shop) if prices else "",
+            "ready_sms": services.job_message(visit, "ready", link, shop) if prices else "",
+            "service_prices": {st.pk: st.default_price for st in ServiceType.objects.filter(is_active=True)}
+            if prices else {},
+            "part_prices": {p.pk: {"price": p.sell_price if prices else 0, "stock": float(p.stock)} for p in parts},
+            "customer_balance": customer.balance() if prices else 0,
             "photos": visit.photos.all(),
             "photo_stages": JobPhoto.STAGE_CHOICES,
             "recos": visit.recommendations.all(),
@@ -447,7 +467,7 @@ def job_detail(request, pk):
     )
 
 
-@login_required
+@job_access
 @require_POST
 def job_status(request, pk):
     status = request.POST.get("status")
@@ -498,14 +518,20 @@ def _locked_job(request, visit, *, allow_payment=False):
     return False
 
 
-@login_required
+@job_access
 @require_POST
 @transaction.atomic
 def job_update(request, pk):
     visit = get_object_or_404(Visit, pk=pk)
     if _locked_job(request, visit):
         return redirect("crm:job_detail", pk=pk)
-    form = JobEditForm(request.POST, instance=visit)
+    data = request.POST
+    if not can(request.user, "prices"):
+        data = request.POST.copy()
+        data["discount"] = str(visit.discount or 0)
+        data["estimate"] = str(visit.estimate or "")
+        data["warranty_days"] = "" if visit.warranty_days is None else str(visit.warranty_days)
+    form = JobEditForm(data, instance=visit)
     if form.is_valid():
         job_actions.edit_job(request, visit, form)
         messages.success(request, "ذخیره شد.")
@@ -514,14 +540,18 @@ def job_update(request, pk):
     return redirect("crm:job_detail", pk=pk)
 
 
-@login_required
+@job_access
 @require_POST
 @transaction.atomic
 def job_line_add(request, pk):
     visit = get_object_or_404(Visit, pk=pk)
     if _locked_job(request, visit):
         return redirect("crm:job_detail", pk=pk)
-    form = JobLineForm(request.POST)
+    data = request.POST
+    if not can(request.user, "prices"):  # بدون دیدن مبلغ: همان قیمت تعرفه/انبار
+        data = request.POST.copy()
+        data["unit_price"] = ""
+    form = JobLineForm(data)
     if form.is_valid():
         _line, warning = job_actions.add_line(request, visit, form)
         if warning:
@@ -531,7 +561,7 @@ def job_line_add(request, pk):
     return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
 
 
-@login_required
+@job_access
 @require_POST
 @transaction.atomic
 def job_line_delete(request, pk, line_id):
@@ -543,7 +573,8 @@ def job_line_delete(request, pk, line_id):
     return redirect(reverse("crm:job_detail", args=[pk]) + "#lines")
 
 
-@login_required
+@job_access
+@section_required("prices")
 @require_POST
 @transaction.atomic
 def job_payment_add(request, pk):
@@ -560,7 +591,8 @@ def job_payment_add(request, pk):
     return redirect(reverse("crm:job_detail", args=[pk]) + "#payments")
 
 
-@login_required
+@job_access
+@section_required("prices")
 @require_POST
 @transaction.atomic
 def job_payment_delete(request, pk, payment_id):
@@ -582,7 +614,7 @@ def job_payment_delete(request, pk, payment_id):
 # گارانتی و برگشتی
 
 
-@login_required
+@job_access
 @require_POST
 def job_comeback(request, pk):
     """موتور برای ایراد همان تعمیر برگشته: کار جدید ساخته و به کار اصلی وصل می‌شود."""
@@ -617,7 +649,7 @@ def job_comeback(request, pk):
     return redirect("crm:job_detail", pk=visit.pk)
 
 
-@login_required
+@job_access
 @require_POST
 @transaction.atomic
 def job_warranty(request, pk):
@@ -721,7 +753,7 @@ def public_job_approve(request, token):
 # انبار
 
 
-@login_required
+@section_required("parts")
 def parts_list(request):
     q = to_en_digits(request.GET.get("q", "")).strip()
     parts = services.parts_with_stock().order_by("-is_active", "category", "name")
@@ -746,7 +778,7 @@ def parts_list(request):
     )
 
 
-@login_required
+@section_required("parts")
 def part_edit(request, pk=None):
     part = get_object_or_404(Part, pk=pk) if pk else None
     if request.method == "POST":
@@ -778,7 +810,7 @@ def part_edit(request, pk=None):
     return render(request, "crm/part_form.html", {"form": form, "part": part, "categories": services.part_categories()})
 
 
-@login_required
+@section_required("parts")
 def part_detail(request, pk):
     part = get_object_or_404(services.parts_with_stock(), pk=pk)
     in_form = StockInForm(prefix="in")

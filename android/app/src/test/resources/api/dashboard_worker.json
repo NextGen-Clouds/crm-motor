@@ -1,0 +1,95 @@
+{
+ "today": {
+  "iso": "2026-12-21",
+  "fa": "۱۴۰۵/۰۹/۳۰"
+ },
+ "stats": null,
+ "statuses": [
+  {
+   "code": "received",
+   "label": "پذیرش شد",
+   "count": 0
+  },
+  {
+   "code": "approval",
+   "label": "منتظر تأیید مشتری",
+   "count": 1
+  },
+  {
+   "code": "progress",
+   "label": "در حال تعمیر",
+   "count": 0
+  },
+  {
+   "code": "parts",
+   "label": "منتظر قطعه",
+   "count": 0
+  },
+  {
+   "code": "ready",
+   "label": "آماده تحویل",
+   "count": 1
+  }
+ ],
+ "open_jobs": [
+  {
+   "id": 42,
+   "no": 42,
+   "status": "approval",
+   "status_label": "منتظر تأیید مشتری",
+   "date": {
+    "iso": "2026-12-11",
+    "fa": "۱۴۰۵/۰۹/۲۰"
+   },
+   "promised": null,
+   "late": false,
+   "urgent": false,
+   "customer": {
+    "id": 20,
+    "name": "آرش نجفی",
+    "phone": "",
+    "sms_consent": true
+   },
+   "bike": {
+    "id": 20,
+    "title": "Honda ADV 150",
+    "plate": "135-50573"
+   },
+   "technician": "امیر (سرپرست)",
+   "complaint": "ترمز جلو ضعیف است",
+   "total": null
+  },
+  {
+   "id": 45,
+   "no": 45,
+   "status": "ready",
+   "status_label": "آماده تحویل",
+   "date": {
+    "iso": "2026-12-11",
+    "fa": "۱۴۰۵/۰۹/۲۰"
+   },
+   "promised": null,
+   "late": false,
+   "urgent": false,
+   "customer": {
+    "id": 4,
+    "name": "مهدی موسوی",
+    "phone": "",
+    "sms_consent": true
+   },
+   "bike": {
+    "id": 4,
+    "title": "Yamaha NMAX 155",
+    "plate": "501-62175"
+   },
+   "technician": "رضا (شاگرد)",
+   "complaint": "سرویس کامل",
+   "total": null
+  }
+ ],
+ "appointments": [],
+ "recos_due": 0,
+ "first_job": false,
+ "start_bonus": null,
+ "money": null
+}

@@ -73,6 +73,7 @@ urlpatterns = [
     path("expenses/", views_money.expenses, name="expenses"),
     path("expenses/<int:pk>/delete/", views_money.expense_delete, name="expense_delete"),
     path("technicians/", views_money.technicians, name="technicians"),
+    path("my-share/", views_money.my_share, name="my_share"),
     path("debtors/", views.debtors, name="debtors"),
     # یادآوری و گزارش
     path("due/", views.due_list, name="due_list"),

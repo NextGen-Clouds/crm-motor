@@ -30,7 +30,7 @@
   {% if parts %}
   <div class="table-wrap">
   <table class="data">
-    <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th>{% if user.is_staff %}<th class="num">قیمت خرید</th>{% endif %}<th class="num">قیمت فروش</th></tr></thead>
+    <thead><tr><th>قطعه</th><th>دسته</th><th class="num">موجودی</th>{% if user.is_staff %}<th class="num">قیمت خرید</th>{% endif %}{% if acl.prices %}<th class="num">قیمت فروش</th>{% endif %}</tr></thead>
     <tbody>
       {% for p in parts %}
       <tr {% if not p.is_active %}style="opacity:.5"{% endif %}>
@@ -42,7 +42,7 @@
           <span class="pill {% if p.stock <= 0 %}c-rose{% elif p.min_stock and p.stock <= p.min_stock %}c-amber{% else %}c-green{% endif %}">{{ p.stock|qty }} {{ p.unit }}</span>
         </td>
         {% if user.is_staff %}<td class="num">{{ p.buy_price|money }}</td>{% endif %}
-        <td class="num strong">{{ p.sell_price|money }}</td>
+        {% if acl.prices %}<td class="num strong">{{ p.sell_price|money }}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>

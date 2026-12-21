@@ -519,6 +519,29 @@ tech company. Zero starting capital, very small team.
       «اصلاح فرم» goes back with the data (no password). Without the otp pattern in panel ← پیامک nobody can sign up;
       the panel site page warns about it. In DEBUG without a panel the code is only logged.
 
+41. **Formal SMS, fixed texts, official invoice (Dec 2026).**
+    - `Customer.title` آقا/خانم (chips at intake, default «آقا»; customer edit; app sends `title`). `Customer.formal_name`
+      = «آقای علی جعفری» / «خانم …» / full name / «مشتری گرامی» is the name value in every SMS. The pattern texts
+      themselves did not change, so no Farapayamak re-approval was needed.
+    - Shops can no longer edit SMS texts (they are approved patterns): `settings/sms/` shows read-only samples
+      and only the on/off switches and day counts. All messages come from `sms.render_pattern`.
+    - Print at intake/job: «رسید» (the nice receipt) or «فاکتور رسمی» (`jobs/<id>/invoice/`, A4 «صورتحساب فروش کالا و
+      خدمات»: buyer and seller codes, optional VAT on the invoice only, amount in words `utils.num_to_words`).
+      Buyer details are saved on the customer, seller details on `ShopSettings` (owner only). Migration 0027.
+42. **Roles and per-role access (Dec 2026).**
+    - Three roles: مدیر (`is_staff`, everything), پذیرش, تعمیرکار/شاگرد (`StaffProfile.role` + linked `Technician`).
+      A non-owner without a profile counts as پذیرش (same access the old «شاگرد» had), so nothing changed on deploy.
+    - The owner ticks what each role sees in settings ← کاربران (`ShopSettings.role_access`, sections in
+      `permissions.SECTIONS`: intake, all_jobs, prices, customers, stats, parts, sales, appointments, reminders).
+      Defaults: پذیرش all on; تعمیرکار only parts. Money pages, purchase prices and settings stay owner-only.
+    - Checks: `section_required(...)`, `job_access` (only own jobs without all_jobs), `can()`, `visible_jobs()`;
+      templates use `acl.<key>`. Without «prices»: no amounts, payments, receipt/invoice, price inputs (tariff/stock
+      price is used), discount/estimate. Without «customers»: no customer pages or phone numbers.
+    - «سهم من» (`/my-share/`): a technician-user's delivered jobs this month, commission, payouts and balance only.
+    - A new تعمیرکار user without a chosen technician gets one with the same name (`permissions.set_role`).
+    - API: `me.user.role/perms/technician`; same limits (`api(need=...)`, `_mine`, money fields null). App 1.2.0 hides
+      tabs/sections by `perms` and `job.can.prices`; old 1.1 apps still parse (nulls coerce to 0).
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).

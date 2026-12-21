@@ -21,6 +21,7 @@ import ir.pistonlabs.app.MainActivity
 import ir.pistonlabs.app.PistonApp
 import ir.pistonlabs.app.R
 import ir.pistonlabs.app.data.Dashboard
+import ir.pistonlabs.app.data.counts
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.util.Fa
 import ir.pistonlabs.app.widget.JobsWidget
@@ -68,8 +69,8 @@ object Work {
     /** متن اعلان صبح؛ اگر چیزی برای گفتن نیست null */
     fun morningText(d: Dashboard): String? {
         val parts = buildList {
-            if (d.stats.pending > 0) add("${Fa.digits(d.stats.pending)} یادآوری سرویس")
-            if (d.stats.readyJobs > 0) add("${Fa.digits(d.stats.readyJobs)} موتور آماده تحویل")
+            if (d.counts.pending > 0) add("${Fa.digits(d.counts.pending)} یادآوری سرویس")
+            if (d.counts.readyJobs > 0) add("${Fa.digits(d.counts.readyJobs)} موتور آماده تحویل")
             if (d.appointments.isNotEmpty()) add("${Fa.digits(d.appointments.size)} نوبت")
             val late = d.openJobs.count { it.late }
             if (late > 0) add("${Fa.digits(late)} کار دیرشده")
@@ -99,7 +100,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             open.take(25).forEach { runCatching { c.api.job(it.id) } }
         }
         runCatching { c.catalog(refresh = true) }
-        if (d.stats.pending > 0) runCatching { c.api.due() }
+        if (d.counts.pending > 0) runCatching { c.api.due() }
         return Result.success()
     }
 }
@@ -144,7 +145,7 @@ class MorningWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val text = Work.morningText(d) ?: return Result.success()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(applicationContext,
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
-        val link = if (d.stats.pending > 0) "piston://due" else "piston://jobs/ready"
+        val link = if (d.counts.pending > 0) "piston://due" else "piston://jobs/ready"
         val open = PendingIntent.getActivity(
             applicationContext, 9,
             Intent(applicationContext, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(link)),

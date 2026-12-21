@@ -21,7 +21,7 @@
 | GET | `me/`, `dashboard/`, `catalog/` | کاربر و تعمیرگاه؛ داشبورد (پول فقط برای مدیر)؛ داده فرم‌ها |
 | GET/POST | `jobs/` | فهرست (`bucket=open|progress|ready|delivered|all`, `q`, `page`) / پذیرش تازه (فیلدهای JobIntakeForm) |
 | POST | `quick/` | سرویس سریع (QuickVisitForm) |
-| GET | `jobs/<id>/` | کارت کار کامل با `can` (edit, pay, status[], money) |
+| GET | `jobs/<id>/` | کارت کار کامل با `can` (edit, pay, status[], money, prices) |
 | POST | `jobs/<id>/edit/` | ویرایش کارت (فیلدهای JobEditForm؛ فیلد نفرستاده = بدون تغییر) |
 | POST | `jobs/<id>/status/` | `{status}`؛ لغو با قطعه/پرداخت: 409 و بعد `{status, parts: {line_id: used|return}, paid}` |
 | POST/DELETE | `jobs/<id>/lines/`, `jobs/<id>/lines/<lid>/` | ردیف اجرت/قطعه (JobLineForm) |
@@ -36,3 +36,13 @@
 
 **ثبت بدون اینترنت:** پذیرشی که اپ بدون اینترنت ساخته، با `offline_at` (ISO) و همان `submission_id` فرستاده می‌شود؛
 در «چه کسی چه کرد» با «ثبت بدون اینترنت» علامت می‌خورد. بیعانه و سرویس سریع بدون اینترنت قبول نمی‌شود (400 `offline_money`).
+
+**نقش‌ها و دسترسی (از اپ ۱.۲):** `me.user` شامل `role` (owner|reception|worker)، `role_label`، `technician`
+(`{id, name}` یا null) و `perms` (`owner`, `intake`, `all_jobs`, `prices`, `customers`, `stats`, `parts`, `sales`,
+`appointments`, `reminders`) است؛ مدیر تعمیرگاه این‌ها را در وب ← تنظیمات ← کاربران تیک می‌زند.
+- بدون `all_jobs`: فهرست کارها، داشبورد و `events` فقط کارهای تعمیرکار خودش؛ کار دیگران 403 `not_yours`.
+- بدون `prices`: `total`, `grand_total`, `paid`, `balance`, `estimate`, `discount`, مبلغ ردیف‌ها و قیمت خدمت/قطعه `null`،
+  `payments` خالی، `public_link` خالی، `can.prices=false`؛ پرداخت و پیامک مبلغ‌دار 403 `no_access`؛ قیمت ردیف همان تعرفه.
+- بدون `customers`: `customers/` 403 و موبایل مشتری در کارها خالی (مگر `intake`). بدون `stats`: `dashboard.stats=null`.
+- `intake`: `POST jobs/`, `quick/`، `reminders`: `due/*`، `customers` یا `intake`: `lookup/`.
+- پذیرش: فیلد `title` (`آقا` یا `خانم`) برای پیامک رسمی «آقای علی جعفری»؛ `customer_brief` و `lookup` هم `title` دارند.

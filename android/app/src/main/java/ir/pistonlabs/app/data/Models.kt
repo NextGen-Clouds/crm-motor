@@ -8,8 +8,25 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class DateFa(val iso: String = "", val fa: String = "", val time: String? = null)
 
+/** دسترسی‌های کاربر (crm/permissions.py). سرور قدیمی که نمی‌فرستد = همه باز (مثل نسخه ۱.۱). */
 @Serializable
-data class UserInfo(val id: Int, val username: String, val name: String = "", val owner: Boolean = false)
+data class Perms(
+    val owner: Boolean = false,
+    val intake: Boolean = true,
+    @SerialName("all_jobs") val allJobs: Boolean = true,
+    val prices: Boolean = true,
+    val customers: Boolean = true,
+    val stats: Boolean = true,
+    val parts: Boolean = true,
+    val sales: Boolean = true,
+    val appointments: Boolean = true,
+    val reminders: Boolean = true,
+)
+
+@Serializable
+data class UserInfo(val id: Int, val username: String, val name: String = "", val owner: Boolean = false,
+                    val role: String = "", @SerialName("role_label") val roleLabel: String = "",
+                    val technician: Named? = null, val perms: Perms = Perms())
 
 @Serializable
 data class ShopInfo(val name: String = "", val slug: String? = null, val phone: String = "", val host: String = "",
@@ -39,9 +56,9 @@ data class ShopRef(val slug: String, val host: String, val name: String = "")
 data class FindShop(val shops: List<ShopRef> = emptyList())
 
 @Serializable
-data class CustomerBrief(val id: Int, val name: String = "", val phone: String = "",
+data class CustomerBrief(val id: Int, val name: String = "", val title: String = "", val phone: String = "",
                          @SerialName("sms_consent") val smsConsent: Boolean = true) {
-    val display get() = name.ifBlank { phone }
+    val display get() = name.ifBlank { phone.ifBlank { "مشتری" } }
 }
 
 @Serializable
@@ -61,7 +78,7 @@ data class JobBrief(
     val bike: BikeRef,
     val technician: String = "",
     val complaint: String = "",
-    val total: Long = 0,
+    val total: Long? = null,
 )
 
 @Serializable
@@ -70,7 +87,7 @@ data class Stats(
     @SerialName("open_jobs") val openJobs: Int = 0,
     @SerialName("ready_jobs") val readyJobs: Int = 0,
     @SerialName("month_visits") val monthVisits: Int = 0,
-    @SerialName("month_revenue") val monthRevenue: Long = 0,
+    @SerialName("month_revenue") val monthRevenue: Long? = null,
     val customers: Int = 0,
     @SerialName("returned_30") val returned30: Int = 0,
     val pending: Int = 0,
@@ -92,7 +109,7 @@ data class Money(@SerialName("in") val income: Long = 0, val out: Long = 0, val 
 @Serializable
 data class Dashboard(
     val today: DateFa? = null,
-    val stats: Stats = Stats(),
+    val stats: Stats? = null,
     val statuses: List<StatusCount> = emptyList(),
     @SerialName("open_jobs") val openJobs: List<JobBrief> = emptyList(),
     val appointments: List<Appointment> = emptyList(),
@@ -156,7 +173,8 @@ data class CheckRow(val label: String, val ok: Boolean)
 data class TimelineRow(val code: String? = null, val label: String = "", val at: DateFa? = null)
 
 @Serializable
-data class Can(val edit: Boolean = false, val pay: Boolean = false, val status: List<String> = emptyList(), val money: Boolean = false)
+data class Can(val edit: Boolean = false, val pay: Boolean = false, val status: List<String> = emptyList(), val money: Boolean = false,
+               val prices: Boolean = true)
 
 @Serializable
 data class Job(
@@ -172,7 +190,7 @@ data class Job(
     val bike: BikeRef,
     val technician: String = "",
     val complaint: String = "",
-    val total: Long = 0,
+    val total: Long? = null,
     val km: Long? = null,
     val notes: String = "",
     @SerialName("customer_note") val customerNote: String = "",
@@ -252,7 +270,7 @@ data class CustomerDetail(
 }
 
 @Serializable
-data class LookupCustomer(val id: Int, val name: String = "", val phone: String = "",
+data class LookupCustomer(val id: Int, val name: String = "", val title: String = "", val phone: String = "",
                           @SerialName("first_name") val firstName: String = "", @SerialName("last_name") val lastName: String = "")
 
 @Serializable
@@ -260,7 +278,7 @@ data class Lookup(val found: Boolean = false, val valid: Boolean = false, val cu
                   val bikes: List<Bike> = emptyList())
 
 @Serializable
-data class Part(val id: Int, val name: String, val code: String = "", val price: Long = 0, val stock: Double = 0.0,
+data class Part(val id: Int, val name: String, val code: String = "", val price: Long? = null, val stock: Double = 0.0,
                 val unit: String = "")
 
 @Serializable
@@ -308,7 +326,7 @@ data class Approval(
     val no: Int,
     val customer: CustomerBrief,
     val bike: BikeRef,
-    val total: Long = 0,
+    val total: Long? = null,
     val at: DateFa? = null,
 )
 
@@ -326,3 +344,8 @@ data class Devices(val devices: List<DeviceRow> = emptyList())
 fun Job.brief() = JobBrief(id = id, no = no, status = status, statusLabel = statusLabel, date = date, promised = promised,
     late = late, urgent = urgent, customer = customer, bike = bike, technician = technician, complaint = complaint.take(140),
     total = total)
+
+/** آمار داشبورد؛ کسی که «آمار» را نمی‌بیند (تعمیرکار) از شمارش کارهای خودش */
+val Dashboard.counts: Stats
+    get() = stats ?: Stats(openJobs = statuses.sumOf { it.count },
+        readyJobs = statuses.firstOrNull { it.code == "ready" }?.count ?: 0)

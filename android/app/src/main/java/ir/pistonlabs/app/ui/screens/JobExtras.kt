@@ -143,7 +143,9 @@ fun EditJobSheet(job: Job, catalog: Catalog?, onDismiss: () -> Unit, onSave: (Js
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(km, { km = it }, "کیلومتر", KeyboardType.Number, modifier = Modifier.weight(1f))
-                Field(estimate, { estimate = it }, "هزینه تقریبی", KeyboardType.Number, money = true, modifier = Modifier.weight(1f))
+                if (job.can.prices) {
+                    Field(estimate, { estimate = it }, "هزینه تقریبی", KeyboardType.Number, money = true, modifier = Modifier.weight(1f))
+                }
             }
             // تخفیف و گارانتی پول و تعهد تعمیرگاه است؛ در اپ فقط برای مدیر
             if (job.can.money) {
@@ -166,7 +168,7 @@ fun EditJobSheet(job: Job, catalog: Catalog?, onDismiss: () -> Unit, onSave: (Js
                     put("technician", technician?.toString() ?: "")
                     promised?.let { put("promised_date", it) }
                     put("km", Fa.en(km).filter { it.isDigit() })
-                    put("estimate", Fa.en(estimate))
+                    if (job.can.prices) put("estimate", Fa.en(estimate))
                     put("urgent", urgent)
                     if (job.can.money) {
                         put("discount", Fa.en(discount))

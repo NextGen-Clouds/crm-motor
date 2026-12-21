@@ -3,6 +3,8 @@ package ir.pistonlabs.app
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -15,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import ir.pistonlabs.app.data.Account
 import ir.pistonlabs.app.data.Me
+import ir.pistonlabs.app.data.Perms
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.ui.screens.CustomerScreen
 import ir.pistonlabs.app.ui.screens.DueScreen
@@ -133,6 +136,39 @@ class ScreensTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("فاکتور تعمیر")).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/17-invoice.png")
+    }
+
+    // ---------- تعمیرکار: فقط کارهای خودش، بدون مبلغ و مشتری‌ها ----------
+
+    private val worker = Account("demo.pistonlabs.ir", "تعمیرگاه نمونه", "pst_test", "علی", owner = false,
+        perms = Perms(intake = false, allJobs = false, prices = false, customers = false, stats = false, parts = true,
+            sales = false, appointments = false, reminders = false),
+        roleLabel = "تعمیرکار / شاگرد", technician = "علی")
+
+    @Test
+    fun workerDashboard() {
+        server.dispatcher = Fixtures.worker
+        shot("18-worker-dashboard", "کارهای من") { HomeScreen(c, worker, nav) }
+        rule.onAllNodes(hasText("مشتریان")).assertCountEquals(0)
+        rule.onAllNodes(hasText("پذیرش موتور")).assertCountEquals(0)
+        rule.onAllNodes(hasText("سهم من")).assertCountEquals(1)
+    }
+
+    @Test
+    fun workerJob() {
+        server.dispatcher = Fixtures.worker
+        shot("19-worker-job", "اجرت و قطعه") { JobDetailScreen(c, worker, 45, nav, onBack = {}) }
+        rule.onAllNodes(hasText("جمع کل")).assertCountEquals(0)
+        rule.onAllNodes(hasText("پرداخت‌ها")).assertCountEquals(0)
+        rule.onAllNodes(hasContentDescription("فاکتور")).assertCountEquals(0)
+    }
+
+    @Test
+    fun workerMenu() {
+        server.dispatcher = Fixtures.worker
+        shot("20-worker-menu", "کار روزانه") { HomeScreen(c, worker, nav, startTab = 3) }
+        rule.onAllNodes(hasText("یادآوری سرویس")).assertCountEquals(0)
+        rule.onAllNodes(hasText("تنظیمات تعمیرگاه")).assertCountEquals(0)
     }
 
     @Test

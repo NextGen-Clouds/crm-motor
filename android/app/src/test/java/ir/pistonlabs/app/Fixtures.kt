@@ -16,6 +16,21 @@ object Fixtures {
     fun result(name: String = "job") = MockResponse().setHeader("Content-Type", "application/json")
         .setBody("{\"job\": ${read(name)}, \"created\": true}")
 
+    /** همان سرور برای حساب «تعمیرکار»: فقط کارهای خودش، بدون مبلغ و موبایل مشتری */
+    val worker = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val path = request.requestUrl?.encodedPath.orEmpty().substringAfter("/api/v1/").trimEnd('/')
+            return when {
+                path == "me" -> json("me_worker")
+                path == "dashboard" -> json("dashboard_worker")
+                path.matches(Regex("jobs/\\d+")) -> json("job_worker")
+                path == "customers" || path == "lookup" ->
+                    MockResponse().setResponseCode(403).setBody("{\"error\":\"no_access\",\"message\":\"این بخش برای شما باز نیست.\"}")
+                else -> shop.dispatch(request)
+            }
+        }
+    }
+
     /** سرور ساختگی: هر مسیر API → فایل نمونه */
     val shop = object : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse {

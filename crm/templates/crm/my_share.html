@@ -1,0 +1,42 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}سهم من{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1><span class="h-ico c-green">{% icon "wallet" %}</span>سهم من</h1>
+    <div class="sub">پورسانت شما از اجرت کارهای تحویل‌شده، و پرداختی‌های تعمیرگاه به شما</div></div>
+  <div class="actions">{% include "crm/_month_nav.html" %}</div>
+</div>
+{% if not tech %}
+<div class="card"><div class="empty">{% icon "user" %}حساب شما هنوز به یک تعمیرکار وصل نشده. از مدیر تعمیرگاه بخواهید در «تنظیمات ← کاربران» شما را به نام خودتان وصل کند.</div></div>
+{% else %}
+<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:1rem">
+  <div class="tile c-blue"><span class="label">{{ month.label|fa }}</span><span class="value money">{{ account.period_earned|money }}</span><span class="label">{{ account.period_jobs|fa }} کار · {{ tech.commission_percent|qty }}٪ اجرت</span></div>
+  <div class="tile c-green"><span class="label">کل پرداختی به شما</span><span class="value money">{{ account.paid|money }}</span></div>
+  <div class="tile {% if account.balance > 0 %}c-amber{% else %}c-slate{% endif %}"><span class="label">{% if account.balance >= 0 %}طلب شما از تعمیرگاه{% else %}پیش‌پرداخت اضافه{% endif %}</span><span class="value money">{{ account.balance|absval|money }}</span></div>
+</div>
+<div class="grid-2">
+  <div class="card flush">
+    <div class="card-head"><h2>کارهای {{ month.label|fa }}</h2></div>
+    {% if rows %}
+    <ul class="list pad">
+      {% for r in rows %}
+      <li class="row" style="justify-content:space-between">
+        <a href="{% url 'crm:job_detail' r.job.pk %}"><b>#{{ r.job.no|fa }}</b> · {{ r.job.motorcycle.title|default:"موتور" }}<div class="muted small">{{ r.job.date|jdate }}</div></a>
+        <span class="money strong">{{ r.share|money }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty">در این ماه کار تحویل‌شده‌ای به نام شما نیست.</div>{% endif %}
+  </div>
+  <div class="card flush">
+    <div class="card-head"><h2>پرداختی‌ها به شما</h2></div>
+    {% if payouts %}
+    <ul class="list pad">
+      {% for e in payouts %}<li class="row" style="justify-content:space-between"><span>{{ e.date|jdate }}{% if e.note %} · {{ e.note }}{% endif %}</span><span class="money">{{ e.amount|money }}</span></li>{% endfor %}
+    </ul>
+    {% else %}<div class="empty">هنوز پرداختی ثبت نشده.</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

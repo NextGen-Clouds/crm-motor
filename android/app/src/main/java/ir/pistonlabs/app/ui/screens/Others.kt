@@ -394,7 +394,7 @@ fun SearchScreen(c: Container, nav: Nav, onBack: () -> Unit) {
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (p.stock <= 0) Brand.Rose else LocalExtra.current.muted)
                                     }
-                                    Text(Fa.money(p.price), style = MaterialTheme.typography.titleSmall)
+                                    p.price?.let { Text(Fa.money(it), style = MaterialTheme.typography.titleSmall) }
                                 }
                             }
                         }

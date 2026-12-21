@@ -28,10 +28,10 @@
 </div>
 
 <div class="tiles">
-  <div class="tile c-brand"><span class="label">جمع خرید</span><span class="value money">{{ total_spent|money }} <small>ت</small></span></div>
+  {% if acl.prices %}<div class="tile c-brand"><span class="label">جمع خرید</span><span class="value money">{{ total_spent|money }} <small>ت</small></span></div>{% endif %}
   <div class="tile c-blue"><span class="label">تعداد مراجعه</span><span class="value">{{ visits|length|fa }}</span></div>
   <div class="tile c-violet"><span class="label">موتورها</span><span class="value">{{ bikes|length|fa }}</span></div>
-  <div class="tile {% if balance > 0 %}c-rose hl{% else %}c-green{% endif %}"><span class="label">مانده حساب</span><span class="value money">{{ balance|money }} <small>ت</small></span></div>
+  {% if acl.prices %}<div class="tile {% if balance > 0 %}c-rose hl{% else %}c-green{% endif %}"><span class="label">مانده حساب</span><span class="value money">{{ balance|money }} <small>ت</small></span></div>{% endif %}
 </div>
 
 <div class="grid-2">
@@ -44,7 +44,7 @@
       <li>
         <a class="row" href="{% url 'crm:job_detail' v.pk %}">
           <div class="grow"><span class="strong">{{ v.date|jdate }}</span> <span class="pill c-{{ v.status|status_class }}">{{ v.get_status_display }}</span>{% if v.warranty_of_id %} <span class="pill c-teal">{% icon "shield" %}برگشتی{% if v.warranty_covered %} · رایگان{% endif %}</span>{% endif %}</div>
-          <div class="strong">{% if v.total_price %}{{ v.total_price|money }} <span class="muted">ت</span>{% endif %}</div>
+          <div class="strong">{% if v.total_price and acl.prices %}{{ v.total_price|money }} <span class="muted">ت</span>{% endif %}</div>
         </a>
         <div class="muted">{% if v.opening %}بدهی قبلی{% else %}#{{ v.no|fa }}{% endif %} · {{ v.motorcycle|bike }}{% if v.km %} · کیلومتر {{ v.km|money }}{% endif %}</div>
         <div class="chips">{% for l in v.lines.all %}<span class="chip">{{ l.description }}</span>{% endfor %}</div>
@@ -54,7 +54,7 @@
     </ul>
     {% else %}<div class="empty">{% icon "file" %}مراجعه‌ای ثبت نشده.</div>{% endif %}
   </div>
-  {% if sales %}
+  {% if sales and acl.sales and acl.prices %}
   <div class="card">
     <div class="card-head"><h2><span class="h-ico c-violet">{% icon "store" %}</span>خرید قطعه از مغازه</h2></div>
     <ul class="list">

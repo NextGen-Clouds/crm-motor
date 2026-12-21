@@ -36,17 +36,20 @@
       <div class="title">کار روزانه</div>
       <a class="nav-item {% if nav == 'home' %}active{% endif %}" href="{% url 'crm:dashboard' %}">{% icon "home" %}داشبورد</a>
       <a class="nav-item {% if nav == 'jobs' %}active{% endif %}" data-tour="nav-jobs" href="{% url 'crm:jobs_board' %}">{% icon "wrench" %}کارهای تعمیرگاه</a>
-      <a class="nav-item {% if nav == 'appts' %}active{% endif %}" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>
-      <a class="nav-item {% if nav == 'customers' %}active{% endif %}" data-tour="nav-customers" href="{% url 'crm:customer_list' %}">{% icon "users" %}مشتریان</a>
-      <a class="nav-item {% if nav == 'due' %}active{% endif %}" href="{% url 'crm:due_list' %}">{% icon "bell" %}یادآوری و پیگیری{% if badges.pending or badges.recos %}<span class="badge">{{ badges.pending|add:badges.recos|fa }}</span>{% endif %}</a>
+      {% if acl.appointments %}<a class="nav-item {% if nav == 'appts' %}active{% endif %}" href="{% url 'crm:appointments' %}">{% icon "calendar" %}نوبت‌ها</a>{% endif %}
+      {% if acl.customers %}<a class="nav-item {% if nav == 'customers' %}active{% endif %}" data-tour="nav-customers" href="{% url 'crm:customer_list' %}">{% icon "users" %}مشتریان</a>{% endif %}
+      {% if acl.reminders %}<a class="nav-item {% if nav == 'due' %}active{% endif %}" href="{% url 'crm:due_list' %}">{% icon "bell" %}یادآوری و پیگیری{% if badges.pending or badges.recos %}<span class="badge">{{ badges.pending|add:badges.recos|fa }}</span>{% endif %}</a>{% endif %}
+      {% if not acl.owner and acl.technician %}<a class="nav-item {% if nav == 'share' %}active{% endif %}" href="{% url 'crm:my_share' %}">{% icon "wallet" %}سهم من</a>{% endif %}
     </div>
+    {% if acl.parts or acl.sales %}
     <div class="nav-group">
       <div class="title">انبار و فروش</div>
-      <a class="nav-item {% if nav == 'parts' %}active{% endif %}" href="{% url 'crm:parts_list' %}">{% icon "box" %}قطعات و موجودی</a>
-      <a class="nav-item {% if nav == 'sales' %}active{% endif %}" href="{% if user.is_staff %}{% url 'crm:sales' %}{% else %}{% url 'crm:sale_new' %}{% endif %}">{% icon "store" %}فروش مستقیم</a>
+      {% if acl.parts %}<a class="nav-item {% if nav == 'parts' %}active{% endif %}" href="{% url 'crm:parts_list' %}">{% icon "box" %}قطعات و موجودی</a>{% endif %}
+      {% if acl.sales %}<a class="nav-item {% if nav == 'sales' %}active{% endif %}" href="{% if user.is_staff %}{% url 'crm:sales' %}{% else %}{% url 'crm:sale_new' %}{% endif %}">{% icon "store" %}فروش مستقیم</a>{% endif %}
       {% if user.is_staff %}<a class="nav-item {% if nav == 'suppliers' %}active{% endif %}" href="{% url 'crm:suppliers' %}">{% icon "truck" %}خرید و فروشنده‌ها</a>{% endif %}
-      <a class="nav-item {% if nav == 'shopping' %}active{% endif %}" href="{% url 'crm:shopping' %}">{% icon "cart" %}لیست خرید{% if badges.low %}<span class="badge">{{ badges.low|fa }}</span>{% endif %}</a>
+      {% if acl.parts %}<a class="nav-item {% if nav == 'shopping' %}active{% endif %}" href="{% url 'crm:shopping' %}">{% icon "cart" %}لیست خرید{% if badges.low %}<span class="badge">{{ badges.low|fa }}</span>{% endif %}</a>{% endif %}
     </div>
+    {% endif %}
     {% if user.is_staff %}
     <div class="nav-group">
       <div class="title">حساب و کتاب</div>
@@ -81,7 +84,7 @@
         <button class="icon-btn" type="button" data-tour="search" onclick="var s=document.getElementById('msearch');s.hidden=!s.hidden;if(!s.hidden)s.querySelector('input').focus()" aria-label="جستجو">{% icon "search" %}</button>
         {% if sms_pill %}<a class="sms-pill tone-{{ sms_pill.tone }}" href="{% url 'crm:sms_wallet' %}" aria-label="اعتبار پیامک: {{ sms_pill.credit|fa }}" title="کیف پول پیامک">{% icon "message" "sm" %}<b>{{ sms_pill.credit|fa }}</b></a>{% endif %}
         <button class="icon-btn" type="button" data-theme-toggle aria-label="حالت شب / روز">{% icon "moon" "theme-moon" %}{% icon "sun" "theme-sun" %}</button>
-        <a class="icon-btn" href="{% url 'crm:due_list' %}" aria-label="یادآوری‌ها">{% icon "bell" %}{% if badges.pending or badges.recos %}<span class="dot"></span>{% endif %}</a>
+        {% if acl.reminders %}<a class="icon-btn" href="{% url 'crm:due_list' %}" aria-label="یادآوری‌ها">{% icon "bell" %}{% if badges.pending or badges.recos %}<span class="dot"></span>{% endif %}</a>{% endif %}
       </div>
     </header>
     <form id="msearch" class="mobile-search" action="{% url 'crm:search' %}" method="get" {% if nav != 'search' %}hidden{% endif %}>
@@ -127,10 +130,12 @@
 <nav class="bottom-nav">
   <a href="{% url 'crm:dashboard' %}" class="{% if nav == 'home' %}active{% endif %}">{% icon "home" %}خانه</a>
   <a href="{% url 'crm:jobs_board' %}" data-tour="nav-jobs" class="{% if nav == 'jobs' %}active{% endif %}">{% icon "wrench" %}کارها</a>
-  <a href="{% url 'crm:job_new' %}" class="primary"><span class="bubble">{% icon "plus" %}</span>پذیرش</a>
+  {% if acl.intake %}<a href="{% url 'crm:job_new' %}" class="primary"><span class="bubble">{% icon "plus" %}</span>پذیرش</a>
+  {% else %}<a href="{% url 'crm:search' %}" class="primary"><span class="bubble">{% icon "search" %}</span>جستجو</a>{% endif %}
   {% if user.is_staff %}<a href="{% url 'crm:money' %}" data-tour="nav-money" class="{% if nav == 'money' %}active{% endif %}">{% icon "wallet" %}صندوق</a>
-  {% else %}<a href="{% url 'crm:customer_list' %}" data-tour="nav-customers" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>{% endif %}
-  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if badges.low or badges.pending %}<span class="badge">{{ badges.low|add:badges.pending|fa }}</span>{% endif %}</a>
+  {% elif acl.customers %}<a href="{% url 'crm:customer_list' %}" data-tour="nav-customers" class="{% if nav == 'customers' %}active{% endif %}">{% icon "users" %}مشتریان</a>
+  {% elif acl.technician %}<a href="{% url 'crm:my_share' %}" class="{% if nav == 'share' %}active{% endif %}">{% icon "wallet" %}سهم من</a>{% endif %}
+  <a href="{% url 'crm:more' %}" data-tour="nav-more" class="{% if nav == 'home' or nav == 'jobs' %}{% elif user.is_staff and nav == 'money' %}{% elif not user.is_staff and nav == 'customers' %}{% elif nav %}active{% endif %}">{% icon "grid" %}منو{% if acl.parts and badges.low or acl.reminders and badges.pending %}<span class="badge">{% if acl.parts and acl.reminders %}{{ badges.low|add:badges.pending|fa }}{% elif acl.parts %}{{ badges.low|fa }}{% else %}{{ badges.pending|fa }}{% endif %}</span>{% endif %}</a>
 </nav>
 {% block scripts %}{% endblock %}
 {% if tour %}{{ tour|json_script:"tour-steps" }}<script src="{% static 'crm/tour.js' %}" defer></script>{% endif %}

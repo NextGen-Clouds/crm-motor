@@ -14,7 +14,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
 from . import activity, services, tenancy
-from .permissions import is_owner, safe_next
+from .permissions import can, is_owner, job_access, job_visible, safe_next, section_required, visible_jobs
 from .photos import ERROR_NOT_IMAGE, clear_photo, read_image, set_photo
 from .forms import AppointmentForm, RecommendationForm
 from .models import Appointment, Expense, JobPhoto, Part, PurchaseInvoice, Recommendation, ShopSettings, Visit
@@ -46,8 +46,11 @@ def private_image(request, name):
         name = name[len(prefix):]
     folder = name.partition("/")[0]
     if folder == "jobs":
-        return _image_response(get_object_or_404(JobPhoto, image=name).image)
-    models = {"parts": Part}
+        photo = get_object_or_404(JobPhoto.objects.select_related("visit"), image=name)
+        if not job_visible(request.user, photo.visit):  # تعمیرکار: فقط عکس کارهای خودش
+            raise Http404
+        return _image_response(photo.image)
+    models = {"parts": Part} if can(request.user, "parts") else {}
     if is_owner(request.user):
         models.update(purchases=PurchaseInvoice, expenses=Expense)
     if folder not in models:
@@ -61,7 +64,7 @@ def public_image(request, token, pk):
     return _image_response(photo.image)
 
 
-@login_required
+@job_access
 @require_POST
 def job_photo_add(request, pk):
     visit = get_object_or_404(Visit, pk=pk)
@@ -88,7 +91,7 @@ def job_photo_add(request, pk):
     return redirect(reverse("crm:job_detail", args=[pk]) + "#photos")
 
 
-@login_required
+@job_access
 @require_POST
 def job_photo_delete(request, pk, photo_id):
     photo = get_object_or_404(JobPhoto.objects.select_related("visit"), pk=photo_id, visit_id=pk)
@@ -115,8 +118,8 @@ def record_photo(request, kind, pk):
     if kind not in PHOTO_TARGETS:
         raise Http404
     model, owner_only, label, url_name, area = PHOTO_TARGETS[kind]
-    if owner_only and not is_owner(request.user):
-        messages.error(request, "این بخش فقط برای مدیر تعمیرگاه است.")
+    if (owner_only and not is_owner(request.user)) or (kind == "part" and not can(request.user, "parts")):
+        messages.error(request, "این بخش برای شما باز نیست.")
         return redirect("crm:dashboard")
     obj = get_object_or_404(model, pk=pk)
     default = reverse(url_name, args=[pk]) if url_name != "crm:expenses" else reverse(url_name)
@@ -142,7 +145,8 @@ def qr_svg(text, scale=4):
     return mark_safe(segno.make(text, error="m").svg_inline(scale=scale, dark="#0f172a", border=2))
 
 
-@login_required
+@job_access
+@section_required("intake", "prices")
 def job_receipt(request, pk):
     visit = get_object_or_404(Visit.objects.select_related("motorcycle__customer", "technician"), pk=pk)
     link = request.build_absolute_uri(reverse("crm:public_job", args=[visit.token.hex]))
@@ -152,7 +156,8 @@ def job_receipt(request, pk):
     })
 
 
-@login_required
+@job_access
+@section_required("prices")
 def job_invoice(request, pk):
     """فاکتور رسمی (صورتحساب فروش کالا و خدمات): پر کردن مشخصات خریدار و فروشنده، مالیات اختیاری، چاپ A4."""
     from decimal import Decimal
@@ -208,11 +213,15 @@ def job_invoice(request, pk):
 # کار پیشنهادی
 
 
-@login_required
+@job_access
 @require_POST
 def reco_add(request, pk):
     visit = get_object_or_404(Visit, pk=pk)
-    form = RecommendationForm(request.POST, prefix="reco")
+    data = request.POST
+    if not can(request.user, "prices"):
+        data = request.POST.copy()
+        data["reco-estimate"] = ""
+    form = RecommendationForm(data, prefix="reco")
     if form.is_valid():
         reco = form.save(visit)
         messages.success(request, f"ثبت شد. {jdate(reco.follow_up)} در لیست پیگیری می‌آید.")
@@ -221,7 +230,7 @@ def reco_add(request, pk):
     return redirect(reverse("crm:job_detail", args=[pk]) + "#recos")
 
 
-@login_required
+@section_required("reminders")
 @require_POST
 def reco_update(request, pk):
     reco = get_object_or_404(Recommendation, pk=pk)
@@ -254,7 +263,7 @@ def _parse_day(value, default):
         return default
 
 
-@login_required
+@section_required("appointments")
 def appointments(request):
     today = timezone.localdate()
     day = _parse_day(request.GET.get("d"), today)
@@ -294,7 +303,7 @@ def appointments(request):
     })
 
 
-@login_required
+@section_required("appointments")
 @require_POST
 def appointment_status(request, pk):
     appt = get_object_or_404(Appointment, pk=pk)
@@ -313,8 +322,18 @@ def appointment_status(request, pk):
 def search(request):
     q = request.GET.get("q", "").strip()
     results = services.search_all(q) if q else {}
-    if results and not is_owner(request.user):
-        results["suppliers"] = []
+    if results:
+        user = request.user
+        if not is_owner(user):
+            results["suppliers"] = []
+        if not can(user, "customers"):
+            results["customers"], results["bikes"] = [], []
+        if not can(user, "parts"):
+            results["parts"] = []
+        if not can(user, "all_jobs"):
+            allowed = set(visible_jobs(user, Visit.objects.filter(pk__in=[j.pk for j in results["jobs"]]))
+                          .values_list("pk", flat=True))
+            results["jobs"] = [j for j in results["jobs"] if j.pk in allowed]
     total = sum(len(v) for v in results.values())
     if total == 1:
         if results["customers"]:

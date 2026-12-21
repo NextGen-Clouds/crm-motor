@@ -39,6 +39,7 @@ import ir.pistonlabs.app.MainActivity
 import ir.pistonlabs.app.PistonApp
 import ir.pistonlabs.app.R
 import ir.pistonlabs.app.data.Dashboard
+import ir.pistonlabs.app.data.counts
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.util.Fa
 
@@ -106,11 +107,11 @@ private fun Content(context: Context, shop: String?, d: Dashboard?) {
             return@Column
         }
         Row(GlanceModifier.fillMaxWidth()) {
-            Stat(context, "باز", d.stats.openJobs, "piston://jobs/open", GlanceModifier.defaultWeight())
+            Stat(context, "باز", d.counts.openJobs, "piston://jobs/open", GlanceModifier.defaultWeight())
             Spacer(GlanceModifier.width(6.dp))
-            Stat(context, "آماده تحویل", d.stats.readyJobs, "piston://jobs/ready", GlanceModifier.defaultWeight())
+            Stat(context, "آماده تحویل", d.counts.readyJobs, "piston://jobs/ready", GlanceModifier.defaultWeight())
             Spacer(GlanceModifier.width(6.dp))
-            Stat(context, "یادآوری", d.stats.pending, "piston://due", GlanceModifier.defaultWeight())
+            Stat(context, "یادآوری", d.counts.pending, "piston://due", GlanceModifier.defaultWeight())
         }
         Spacer(GlanceModifier.height(8.dp))
         d.openJobs.take(3).forEach { j ->

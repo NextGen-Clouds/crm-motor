@@ -15,12 +15,13 @@ from django.core.paginator import Paginator
 from django.utils import timezone
 
 from . import accounting, activity, services
-from .permissions import is_owner, owner_required, safe_next
+from .permissions import is_owner, owner_required, safe_next, section_required
 from .forms import (
     CashClosingForm, CashMoveForm, ExpenseForm, PurchaseForm, SaleForm, SupplierForm, SupplierPaymentForm,
     TechnicianPayoutForm,
 )
 from .models import (
+    Visit,
     ACCOUNT_BANK, ACCOUNT_CASH, ActivityLog, CashClosing, CashMove, Expense, Part, PurchaseInvoice, Sale,
     ShopSettings, Supplier, SupplierPayment, Technician,
 )
@@ -249,6 +250,29 @@ def technicians(request):
     })
 
 
+@login_required
+def my_share(request):
+    """«سهم من» برای تعمیرکار: پورسانت کارهای خودش در ماه، پرداختی‌ها و مانده طلب؛ هیچ عدد دیگری از تعمیرگاه نه."""
+    from .permissions import my_technician
+
+    if is_owner(request.user):
+        return redirect("crm:technicians")
+    tech = my_technician(request.user)
+    month = _month(request)
+    ctx = {"tech": tech, "month": month}
+    if tech is not None:
+        jobs = (Visit.objects.filter(technician=tech, status=Visit.STATUS_DELIVERED,
+                                     date__gte=month["start"], date__lte=month["end"])
+                .select_related("motorcycle__customer").prefetch_related("lines").order_by("-date", "-id"))
+        rows = [{"job": v, "share": accounting._commission(v, tech)} for v in jobs]
+        account = next((r for r in accounting.technician_accounts(month["start"], month["end"]) if r["tech"].pk == tech.pk), None)
+        ctx.update({
+            "rows": rows, "account": account,
+            "payouts": Expense.objects.filter(technician=tech).order_by("-date", "-id")[:20],
+        })
+    return render(request, "crm/my_share.html", ctx)
+
+
 # ---------------------------------------------------------------------------
 # فروشندگان و خرید
 
@@ -417,7 +441,7 @@ def sales(request):
     return render(request, "crm/sales.html", {"rows": rows, "summary": summary, "month": month})
 
 
-@login_required
+@section_required("sales")
 def sale_new(request):
     form = SaleForm()
     if request.method == "POST":
@@ -444,7 +468,7 @@ def sale_new(request):
     })
 
 
-@login_required
+@section_required("sales")
 def sale_detail(request, pk):
     sale = get_object_or_404(Sale.objects.select_related("customer").prefetch_related("lines"), pk=pk)
     return render(request, "crm/sale_detail.html", {
@@ -468,7 +492,7 @@ def sale_delete(request, pk):
 # فهرست خرید (قطعه‌های رو به اتمام)
 
 
-@login_required
+@section_required("parts")
 def shopping(request):
     rows = services.shopping_list()
     shop = ShopSettings.load()

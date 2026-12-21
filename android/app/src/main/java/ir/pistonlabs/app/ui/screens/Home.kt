@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import ir.pistonlabs.app.Container
 import ir.pistonlabs.app.data.Account
 import ir.pistonlabs.app.data.Dashboard
+import ir.pistonlabs.app.data.counts
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.ui.components.CardBox
 import ir.pistonlabs.app.ui.components.EmptyState
@@ -123,7 +124,7 @@ fun HomeScreen(c: Container, account: Account, nav: Nav, startTab: Int = 0, jobs
         bottomBar = {
             NavigationBar(containerColor = LocalExtra.current.card, tonalElevation = 0.dp) {
                 TABS.forEachIndexed { i, t ->
-                    if (i == 2) {
+                    if (i == 2 && account.perms.intake) {
                         // جای دکمه وسط «پذیرش»
                         NavigationBarItem(selected = false, onClick = { nav.intake() }, enabled = true,
                             icon = {
@@ -135,6 +136,7 @@ fun HomeScreen(c: Container, account: Account, nav: Nav, startTab: Int = 0, jobs
                             label = { Text("پذیرش", fontWeight = FontWeight.Bold) },
                             colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
                     }
+                    if (i == 2 && !account.perms.customers) return@forEachIndexed
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
                         icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
@@ -152,7 +154,7 @@ fun HomeScreen(c: Container, account: Account, nav: Nav, startTab: Int = 0, jobs
             when (tab) {
                 0 -> DashboardScreen(c, account, homeNav, onBucket = { bucket = it; tab = 1 })
                 1 -> JobsScreen(c, homeNav, bucket, onBucket = { bucket = it })
-                2 -> CustomersScreen(c, homeNav)
+                2 -> if (account.perms.customers) CustomersScreen(c, homeNav) else MoreScreen(c, account, homeNav)
                 else -> MoreScreen(c, account, homeNav)
             }
         }
@@ -222,9 +224,16 @@ private fun DashboardHeader(account: Account, d: Dashboard?, nav: Nav) {
         }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HeaderStat("داخل تعمیرگاه", d?.stats?.openJobs, Modifier.weight(1f))
-            HeaderStat("آماده تحویل", d?.stats?.readyJobs, Modifier.weight(1f))
-            HeaderStat("پذیرش امروز", d?.stats?.todayVisits, Modifier.weight(1f))
+            if (account.perms.stats) {
+                HeaderStat("داخل تعمیرگاه", d?.stats?.openJobs, Modifier.weight(1f))
+                HeaderStat("آماده تحویل", d?.stats?.readyJobs, Modifier.weight(1f))
+                HeaderStat("پذیرش امروز", d?.stats?.todayVisits, Modifier.weight(1f))
+            } else {
+                // تعمیرکار: فقط شمارش کارهای خودش
+                HeaderStat(if (account.perms.allJobs) "داخل تعمیرگاه" else "کارهای من", d?.counts?.openJobs, Modifier.weight(1f))
+                HeaderStat("آماده تحویل", d?.counts?.readyJobs, Modifier.weight(1f))
+                HeaderStat("در حال تعمیر", d?.statuses?.firstOrNull { it.code == "progress" }?.count, Modifier.weight(1f))
+            }
         }
         Spacer(Modifier.height(6.dp))
     }
@@ -272,15 +281,29 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardBody(
             }
         }
     }
-    item {
-        Row(pad.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAction("پذیرش موتور", Icons.Rounded.Add, MaterialTheme.colorScheme.primary, Modifier.weight(1f), solid = true) { nav.intake() }
-            QuickAction("سرویس سریع", Icons.Rounded.Bolt, Brand.Blue, Modifier.weight(1f)) { nav.intake(quick = true) }
+    val p = account.perms
+    val actions = buildList {
+        if (p.intake) {
+            add(Quick("پذیرش موتور", Icons.Rounded.Add, null, solid = true) { nav.intake() })
+            add(Quick("سرویس سریع", Icons.Rounded.Bolt, Brand.Blue) { nav.intake(quick = true) })
         }
-        Row(pad.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAction("یادآوری‌ها", Icons.Rounded.NotificationsActive, Brand.Amber, Modifier.weight(1f),
-                badge = d.stats.pending) { nav.due() }
-            QuickAction("انبار و فروش", Icons.Rounded.Inventory2, Brand.Violet, Modifier.weight(1f)) { nav.web("/parts/", "قطعات و موجودی") }
+        if (!p.owner && account.technician.isNotBlank()) {
+            add(Quick("سهم من", Icons.Rounded.Wallet, Brand.Green) { nav.web("/my-share/", "سهم من") })
+        }
+        if (p.reminders) add(Quick("یادآوری‌ها", Icons.Rounded.NotificationsActive, Brand.Amber, badge = d.counts.pending) { nav.due() })
+        if (p.parts) add(Quick(if (p.sales) "انبار و فروش" else "انبار قطعات", Icons.Rounded.Inventory2, Brand.Violet) {
+            nav.web("/parts/", "قطعات و موجودی")
+        })
+    }
+    if (actions.isNotEmpty()) item {
+        actions.chunked(2).forEachIndexed { i, row ->
+            Row(pad.padding(top = if (i == 0) 16.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { a ->
+                    QuickAction(a.label, a.icon, a.color ?: MaterialTheme.colorScheme.primary, Modifier.weight(1f), solid = a.solid,
+                        badge = a.badge, onClick = a.onClick)
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
     d.money?.let { m ->
@@ -333,11 +356,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardBody(
             }
         }
     }
-    item { SectionTitle("داخل تعمیرگاه", pad, action = "همه", onAction = { onBucket("open") }) }
+    item { SectionTitle(if (p.allJobs) "داخل تعمیرگاه" else "کارهای من", pad, action = "همه", onAction = { onBucket("open") }) }
     if (d.openJobs.isEmpty()) {
         item {
             CardBox(pad) {
-                EmptyState(Icons.Rounded.CheckCircle, "موتوری داخل تعمیرگاه نیست", "موتور تازه را با دکمه «پذیرش» ثبت کنید.")
+                if (p.allJobs) EmptyState(Icons.Rounded.CheckCircle, "موتوری داخل تعمیرگاه نیست", "موتور تازه را با دکمه «پذیرش» ثبت کنید.")
+                else EmptyState(Icons.Rounded.CheckCircle, "الان کاری به شما داده نشده", "کاری که به اسم شما ثبت شود، این‌جا می‌آید.")
             }
         }
     } else {
@@ -359,7 +383,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardBody(
                             Text(listOf(a.service, a.bike).filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
                         }
-                        Text("پذیرش", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
+                        if (p.intake) Text("پذیرش", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { nav.intake(phone = a.phone) }.padding(6.dp))
                     }
                 }
@@ -378,6 +402,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardBody(
         }
     }
 }
+
+private class Quick(val label: String, val icon: ImageVector, val color: Color?, val solid: Boolean = false, val badge: Int = 0,
+                    val onClick: () -> Unit)
 
 @Composable
 private fun MiniMoney(label: String, value: Long, modifier: Modifier) {

@@ -16,7 +16,7 @@ from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
-from ..permissions import is_owner
+from ..permissions import can, is_owner
 
 TOKEN_PREFIX = "pst_"
 TOUCH_EVERY = 300  # ثانیه؛ زمان «آخرین استفاده» هر چند دقیقه یک بار نوشته می‌شود
@@ -103,8 +103,8 @@ def invalid(form):
     return ApiError(400, "invalid", str(first), fields=form_errors(form))
 
 
-def api(methods=("GET",), auth=True, owner=False):
-    """دکوراتور همه نقطه‌های API."""
+def api(methods=("GET",), auth=True, owner=False, need=()):
+    """دکوراتور همه نقطه‌های API. need: دسترسی به یکی از این بخش‌ها لازم است (permissions.SECTIONS)."""
 
     def deco(view):
         @csrf_exempt
@@ -120,6 +120,8 @@ def api(methods=("GET",), auth=True, owner=False):
                 request.user, request.api_token = user, token
                 if owner and not is_owner(user):
                     return error(403, "owner_only", "این بخش فقط برای مدیر تعمیرگاه است.")
+                if need and not any(can(user, key) for key in need):
+                    return error(403, "no_access", "این بخش برای شما باز نیست. اگر لازم دارید، به مدیر تعمیرگاه بگویید.")
             try:
                 return view(request, *args, **kwargs)
             except ApiError as exc:

@@ -134,6 +134,7 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
     var phone by rememberSaveable { mutableStateOf(startPhone) }
     var lookup by remember { mutableStateOf<Lookup?>(null) }
     var looking by remember { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf("آقا") }   // آقا / خانم برای پیامک رسمی
     var firstName by rememberSaveable { mutableStateOf("") }
     var lastName by rememberSaveable { mutableStateOf("") }
     var smsConsent by rememberSaveable { mutableStateOf(true) }
@@ -196,6 +197,7 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
             found.customer?.let { cust ->
                 if (firstName.isBlank()) firstName = cust.firstName
                 if (lastName.isBlank()) lastName = cust.lastName
+                if (cust.title.isNotBlank()) title = cust.title
             }
             bikeId = found.bikes.singleOrNull()?.id ?: found.bikes.firstOrNull()?.id
         } else bikeId = null
@@ -213,6 +215,7 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
             put("submission_id", submissionId)
             put("date", Fa.en(Jalali.today().toString()))
             put("phone", Fa.en(phone))
+            put("title", title)
             put("first_name", firstName.trim())
             put("last_name", lastName.trim())
             put("sms_consent", smsConsent)
@@ -380,6 +383,14 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                // «آقای علی جعفری» در پیامک‌ها؛ پیش‌فرض آقا، با یک لمس خانم
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("آقا", "خانم").forEach { t ->
+                        FilterChip(title == t, { title = t }, label = { Text(t, fontWeight = FontWeight.Bold) },
+                            leadingIcon = if (title == t) ({ Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp)) }) else null)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Field(firstName, { firstName = it }, "نام", modifier = Modifier.weight(1f))
                     Field(lastName, { lastName = it }, "نام خانوادگی", modifier = Modifier.weight(1f))

@@ -4607,3 +4607,192 @@ class FormalSmsAndInvoiceTests(Base):
         # مالیات حساب خود کار را عوض نمی‌کند
         visit.refresh_from_db()
         self.assertEqual(visit.grand_total, 200000)
+
+
+class RolesTests(Base):
+    """نقش‌ها: مدیر، پذیرش، تعمیرکار. تعمیرکار فقط کارهای خودش را بدون مبلغ می‌بیند و «سهم من» را دارد."""
+
+    def setUp(self):
+        super().setUp()
+        from .permissions import set_role
+
+        self.ali = Technician.objects.create(name="علی تعمیرکار", commission_percent=30)
+        self.reza = Technician.objects.create(name="رضا")
+        self.worker_user = User.objects.create_user("ali", password="pass-12345", first_name="علی")
+        set_role(self.worker_user, "worker", self.ali)
+        self.reception_user = User.objects.create_user("monshi", password="pass-12345")
+        set_role(self.reception_user, "reception")
+        self.mine = self.job(tech=self.ali)
+        self.other = self.job(tech=self.reza)
+
+    def as_user(self, user):
+        c = Client()
+        c.force_login(user)
+        return c
+
+    def test_worker_sees_only_own_jobs_without_money(self):
+        c = self.as_user(self.worker_user)
+        board = c.get(reverse("crm:jobs_board"))
+        self.assertContains(board, f'/jobs/{self.mine.pk}/')
+        self.assertNotContains(board, f'/jobs/{self.other.pk}/')
+        page = c.get(reverse("crm:job_detail", args=[self.mine.pk]))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "۲۰۰٬۰۰۰")
+        self.assertNotContains(page, 'id="payments"')
+        self.assertNotContains(page, self.customer.phone)
+        self.assertNotContains(page, "/receipt/")
+        # کار دیگران: نه صفحه، نه تغییر وضعیت، نه رسید
+        self.assertRedirects(c.get(reverse("crm:job_detail", args=[self.other.pk])), reverse("crm:jobs_board"))
+        c.post(reverse("crm:job_status", args=[self.other.pk]), {"status": Visit.STATUS_IN_PROGRESS})
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.status, Visit.STATUS_RECEIVED)
+        self.assertNotEqual(c.get(reverse("crm:job_receipt", args=[self.mine.pk])).status_code, 200)
+        # کار خودش را جلو می‌برد
+        c.post(reverse("crm:job_status", args=[self.mine.pk]), {"status": Visit.STATUS_IN_PROGRESS})
+        self.mine.refresh_from_db()
+        self.assertEqual(self.mine.status, Visit.STATUS_IN_PROGRESS)
+
+    def test_worker_cannot_see_customers_stats_or_set_prices(self):
+        c = self.as_user(self.worker_user)
+        for name in ("customer_list", "job_new", "visit_new", "due_list", "appointments"):
+            self.assertRedirects(c.get(reverse(f"crm:{name}")), reverse("crm:dashboard"), msg_prefix=name)
+        self.assertRedirects(c.get(reverse("crm:customer_detail", args=[self.customer.pk])), reverse("crm:dashboard"))
+        dash = c.get(reverse("crm:dashboard"))
+        self.assertNotContains(dash, "مشتری‌ها")
+        self.assertContains(dash, "سهم من")
+        # قیمت دلخواه قبول نمی‌شود؛ همان تعرفه
+        c.post(reverse("crm:job_line_add", args=[self.mine.pk]),
+               {"kind": "labor", "service_type": self.oil.pk, "qty": "1", "unit_price": "999999"})
+        self.assertFalse(JobLine.objects.filter(visit=self.mine, unit_price=999999).exists())
+        # تخفیف را نمی‌تواند بدهد
+        c.post(reverse("crm:job_update", args=[self.mine.pk]), {"discount": "50000", "complaint": "x"})
+        self.mine.refresh_from_db()
+        self.assertEqual(self.mine.discount, 0)
+        # پرداخت هم نه
+        c.post(reverse("crm:job_payment_add", args=[self.mine.pk]), {"amount": "1000", "method": "cash", "date": self.jtoday})
+        self.assertFalse(Payment.objects.filter(visit=self.mine).exists())
+
+    def test_my_share_shows_own_commission_only(self):
+        self.mine.status = Visit.STATUS_DELIVERED
+        self.mine.delivered_at = timezone.now()
+        self.mine.save()
+        self.other.status = Visit.STATUS_DELIVERED
+        self.other.delivered_at = timezone.now()
+        self.other.save()
+        c = self.as_user(self.worker_user)
+        page = c.get(reverse("crm:my_share"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "۶۰٬۰۰۰")  # ۳۰٪ از اجرت ۲۰۰ هزار
+        self.assertContains(page, f"#{self.mine.no}".translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")))
+        self.assertNotContains(page, f'/jobs/{self.other.pk}/')
+        # مدیر به صفحه تعمیرکاران می‌رود
+        self.assertRedirects(self.client.get(reverse("crm:my_share")), reverse("crm:technicians"),
+                             fetch_redirect_response=False)
+
+    def test_reception_keeps_daily_work_but_not_owner_money(self):
+        c = self.as_user(self.reception_user)
+        self.assertEqual(c.get(reverse("crm:customer_list")).status_code, 200)
+        self.assertEqual(c.get(reverse("crm:job_new")).status_code, 200)
+        page = c.get(reverse("crm:job_detail", args=[self.other.pk]))
+        self.assertContains(page, 'id="payments"')
+        self.assertRedirects(c.get(reverse("crm:money")), reverse("crm:dashboard"))
+        # کاربر قدیمی بدون نقش = پذیرش (همان دسترسی قبلی)
+        old = User.objects.create_user("old", password="pass-12345")
+        self.assertEqual(self.as_user(old).get(reverse("crm:customer_list")).status_code, 200)
+
+    def test_owner_sets_roles_and_access_table(self):
+        url = reverse("crm:settings_users")
+        page = self.client.get(url)
+        self.assertContains(page, "هر نقش چه چیزهایی را ببیند؟")
+        # جدول: پذیرش بدون مبلغ، تعمیرکار با مشتری‌ها
+        post = {"form": "access", "reception__intake": "on", "reception__customers": "on", "reception__all_jobs": "on",
+                "worker__customers": "on", "worker__parts": "on"}
+        self.client.post(url, post)
+        c = self.as_user(self.reception_user)
+        page = c.get(reverse("crm:job_detail", args=[self.other.pk]))
+        self.assertNotContains(page, 'id="payments"')
+        self.assertEqual(self.as_user(self.worker_user).get(reverse("crm:customer_list")).status_code, 200)
+        # ساخت کاربر تعمیرکار بدون انتخاب: تعمیرکار تازه با همان نام ساخته و وصل می‌شود
+        self.client.post(url, {"first_name": "حسن", "username": "hasan", "password": "Hasan-Pass-1405",
+                               "role": "worker", "technician": ""})
+        from .permissions import my_technician, role_of
+
+        hasan = User.objects.get(username="hasan")
+        self.assertEqual(role_of(hasan), "worker")
+        self.assertEqual(my_technician(hasan).name, "حسن")
+        # عوض کردن نقش از فهرست
+        self.client.post(reverse("crm:settings_user_action", args=[hasan.pk]), {"action": "role", "role": "reception"})
+        hasan = User.objects.get(username="hasan")
+        self.assertEqual(role_of(hasan), "reception")
+        self.client.post(reverse("crm:settings_user_action", args=[hasan.pk]), {"action": "role", "role": "owner"})
+        self.assertTrue(User.objects.get(username="hasan").is_staff)
+        # شاگرد به این صفحه راه ندارد
+        self.assertRedirects(self.as_user(self.worker_user).get(url), reverse("crm:dashboard"))
+
+
+    def test_worker_cannot_open_other_jobs_photos(self):
+        from django.core.files.base import ContentFile
+
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        with override_settings(MEDIA_ROOT=media):
+            photo = JobPhoto(visit=self.other, stage=JobPhoto.STAGE_BEFORE)
+            photo.image.save("p.png", ContentFile(PNG), save=True)
+            mine = JobPhoto(visit=self.mine, stage=JobPhoto.STAGE_BEFORE)
+            mine.image.save("p.png", ContentFile(PNG), save=True)
+            c = self.as_user(self.worker_user)
+            self.assertEqual(c.get(reverse("crm:private_image", args=[photo.image.name])).status_code, 404)
+            self.assertEqual(c.get(reverse("crm:private_image", args=[mine.image.name])).status_code, 200)
+
+
+class RolesApiTests(PlatformBase):
+    """همان دسترسی نقش‌ها در API اپ."""
+
+    HOST = AndroidApiTests.HOST
+    req = AndroidApiTests.req
+    login = AndroidApiTests.login
+    intake = AndroidApiV11Tests.intake
+
+    def setUp(self):
+        super().setUp()
+        self.signup()
+
+    def worker_with_job(self):
+        owner = self.login()
+        a = self.intake(owner).json()["job"]
+        b = self.intake(owner, phone="09125550001").json()["job"]
+        with self.tenancy.using("newshop"):
+            from .permissions import set_role
+
+            tech = Technician.objects.create(name="علی")
+            Visit.objects.filter(pk=a["id"]).update(technician=tech)
+            u = User.objects.create_user("ali", password="Ali-Pass-1405x", first_name="علی")
+            set_role(u, "worker", tech)
+        return self.login("ali", "Ali-Pass-1405x"), a, b
+
+    def test_worker_api_limits(self):
+        token, mine, other = self.worker_with_job()
+        me = self.req("GET", "/api/v1/me/", token=token).json()
+        self.assertEqual(me["user"]["role"], "worker")
+        self.assertFalse(me["user"]["perms"]["prices"])
+        self.assertEqual(me["user"]["technician"]["name"], "علی")
+        jobs = self.req("GET", "/api/v1/jobs/", token=token).json()
+        self.assertEqual([j["id"] for j in jobs["results"]], [mine["id"]])
+        self.assertIsNone(jobs["results"][0]["total"])
+        self.assertEqual(jobs["results"][0]["customer"]["phone"], "")
+        self.assertEqual(self.req("GET", f"/api/v1/jobs/{other['id']}/", token=token).status_code, 403)
+        full = self.req("GET", f"/api/v1/jobs/{mine['id']}/", token=token).json()
+        self.assertIsNone(full["grand_total"])
+        self.assertFalse(full["can"]["prices"])
+        self.assertFalse(full["can"]["pay"])
+        self.assertEqual(self.req("GET", "/api/v1/customers/", token=token).status_code, 403)
+        self.assertEqual(self.req("POST", "/api/v1/jobs/", {"phone": "09125550009"}, token=token).status_code, 403)
+        self.assertEqual(self.req("POST", f"/api/v1/jobs/{mine['id']}/payments/", {"amount": 1000}, token=token)
+                         .status_code, 403)
+        dash = self.req("GET", "/api/v1/dashboard/", token=token).json()
+        self.assertIsNone(dash["stats"])
+        self.assertEqual(len(dash["open_jobs"]), 1)
+        self.assertEqual(sum(s["count"] for s in dash["statuses"]), 1)
+        # مدیر همه‌چیز
+        owner = self.login()
+        self.assertTrue(self.req("GET", "/api/v1/me/", token=owner).json()["user"]["perms"]["prices"])

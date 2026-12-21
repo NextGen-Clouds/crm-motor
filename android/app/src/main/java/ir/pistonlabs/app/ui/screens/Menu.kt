@@ -107,13 +107,17 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         release = runCatching { c.api.appRelease() }.getOrNull()?.takeIf { it.versionCode > BuildConfig.VERSION_CODE && it.url.isNotBlank() }
     }
 
-    val daily = listOf(
-        MenuItem("یادآوری سرویس", Icons.Rounded.NotificationsActive, Brand.Amber) { nav.due() },
-        MenuItem("نوبت‌ها", Icons.Rounded.CalendarMonth, Brand.Blue) { nav.web("/appointments/", "نوبت‌ها") },
+    val p = account.perms
+    val daily = listOfNotNull(
+        if (!account.owner && account.technician.isNotBlank()) {
+            MenuItem("سهم من", Icons.Rounded.Wallet, Brand.Green) { nav.web("/my-share/", "سهم من") }
+        } else null,
+        if (p.reminders) MenuItem("یادآوری سرویس", Icons.Rounded.NotificationsActive, Brand.Amber) { nav.due() } else null,
+        if (p.appointments) MenuItem("نوبت‌ها", Icons.Rounded.CalendarMonth, Brand.Blue) { nav.web("/appointments/", "نوبت‌ها") } else null,
         MenuItem("جستجو", Icons.Rounded.Search, Brand.Slate) { nav.search() },
-        MenuItem("قطعات و انبار", Icons.Rounded.Inventory2, Brand.Violet) { nav.web("/parts/", "قطعات و انبار") },
-        MenuItem("فروش قطعه", Icons.Rounded.PointOfSale, Brand.Teal) { nav.web("/sales/new/", "فروش قطعه") },
-        MenuItem("لیست خرید", Icons.Rounded.ShoppingCart, Brand.Orange600) { nav.web("/parts/shopping/", "لیست خرید") },
+        if (p.parts) MenuItem("قطعات و انبار", Icons.Rounded.Inventory2, Brand.Violet) { nav.web("/parts/", "قطعات و انبار") } else null,
+        if (p.sales) MenuItem("فروش قطعه", Icons.Rounded.PointOfSale, Brand.Teal) { nav.web("/sales/new/", "فروش قطعه") } else null,
+        if (p.parts) MenuItem("لیست خرید", Icons.Rounded.ShoppingCart, Brand.Orange600) { nav.web("/parts/shopping/", "لیست خرید") } else null,
     )
     val money = listOf(
         MenuItem("صندوق و بانک", Icons.Rounded.Wallet, Brand.Green) { nav.web("/money/", "صندوق و بانک") },
@@ -124,11 +128,11 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         MenuItem("حساب تعمیرکارها", Icons.Rounded.Engineering, Brand.Violet) { nav.web("/technicians/", "تعمیرکارها") },
     )
     val shop = listOfNotNull(
-        MenuItem("تنظیمات تعمیرگاه", Icons.Rounded.Settings, Brand.Slate) { nav.web("/settings/", "تنظیمات") },
+        if (account.owner) MenuItem("تنظیمات تعمیرگاه", Icons.Rounded.Settings, Brand.Slate) { nav.web("/settings/", "تنظیمات") } else null,
         if (account.owner) MenuItem("اشتراک پیستون", Icons.Rounded.Verified, Brand.Orange600) { nav.web("/account/", "اشتراک") } else null,
         if (account.owner) MenuItem("اعتبار پیامک", Icons.Rounded.Sms, Brand.Blue) { nav.web("/wallet/", "اعتبار پیامک") } else null,
         if (account.owner) MenuItem("دعوت از دوستان", Icons.Rounded.CardGiftcard, Brand.Rose) { nav.web("/invite/", "دعوت از دوستان") } else null,
-        MenuItem("چه کسی چه کرد", Icons.Rounded.History, Brand.Teal) { nav.web("/activity/", "چه کسی چه کرد") },
+        if (account.owner) MenuItem("چه کسی چه کرد", Icons.Rounded.History, Brand.Teal) { nav.web("/activity/", "چه کسی چه کرد") } else null,
     )
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -136,7 +140,11 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
             GradientHeader(Modifier) {
                 Spacer(Modifier.statusBarsPadding())
                 Text(account.shopName.ifBlank { "تعمیرگاه" }, style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                Text(account.userName + if (account.owner) " · مدیر" else "", color = Color.White.copy(alpha = 0.85f),
+                Text(account.userName + when {
+                    account.owner -> " · مدیر"
+                    account.roleLabel.isNotBlank() -> " · " + account.roleLabel
+                    else -> ""
+                }, color = Color.White.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.bodyMedium)
                 val sub = me?.subscription
                 if (sub != null && me?.shop?.demo != true) {
@@ -179,7 +187,7 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         }
         item { MenuGrid("کار روزانه", daily) }
         if (account.owner) item { MenuGrid("پول و حساب‌ها (فقط مدیر)", money) }
-        item { MenuGrid("تعمیرگاه", shop) }
+        if (shop.isNotEmpty()) item { MenuGrid("تعمیرگاه", shop) }
         item {
             Text("برنامه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp, 22.dp, 16.dp, 8.dp))
             CardBox(Modifier.padding(horizontal = 16.dp), padding = PaddingValues(vertical = 6.dp)) {

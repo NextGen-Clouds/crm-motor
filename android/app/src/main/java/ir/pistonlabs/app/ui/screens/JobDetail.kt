@@ -218,7 +218,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
             ) {
                 if (job != null) {
                     if (job.can.edit) IconButton(onClick = { sheet = "edit" }) { Icon(Icons.Rounded.Edit, "ویرایش کارت") }
-                    IconButton(onClick = { sheet = "invoice" }) { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, "فاکتور") }
+                    if (job.can.prices) IconButton(onClick = { sheet = "invoice" }) { Icon(Icons.AutoMirrored.Rounded.ReceiptLong, "فاکتور") }
                     IconButton(onClick = { nav.web(job.webUrl, "کار #${Fa.digits(job.no)}") }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, "باز کردن در نسخه کامل")
                     }
@@ -243,7 +243,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
                             }
                         }
                     }
-                    if (j.status == "ready" || j.status == "approval") {
+                    if ((j.status == "ready" || j.status == "approval") && j.can.prices) {
                         item {
                             SmsCard(j) { kind ->
                                 scope.launch {
@@ -280,7 +280,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
                             confirmDelete = { act("«$text» حذف شد.") { c.api.deleteLine(id, lineId) } }
                         })
                     }
-                    item {
+                    if (j.can.prices) item {
                         SectionTitle("پرداخت‌ها", action = if (j.can.pay) "+ دریافت" else null, onAction = { sheet = "pay" })
                         PaymentsCard(j, onDelete = { pid ->
                             confirmDelete = { act("پرداخت حذف شد.") { c.api.deletePayment(id, pid) } }
@@ -304,7 +304,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
             act("کارت کار ذخیره شد.") { c.api.editJob(id, fields) }
         }
         "invoice" -> InvoiceSheet(current, account, c, onDismiss = { sheet = null })
-        "line" -> AddLineSheet(c, catalog, onDismiss = { sheet = null }) { fields ->
+        "line" -> AddLineSheet(c, catalog, current.can.prices, onDismiss = { sheet = null }) { fields ->
             sheet = null
             act("ردیف اضافه شد.") { c.api.addLine(id, fields) }
         }
@@ -357,7 +357,9 @@ private fun JobHeader(j: Job, account: Account) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(j.customer.display, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(Fa.digits(j.customer.phone), style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
+                if (j.customer.phone.isNotBlank()) {
+                    Text(Fa.digits(j.customer.phone), style = MaterialTheme.typography.bodyMedium, color = LocalExtra.current.muted)
+                }
             }
             StatusPill(j.status, j.statusLabel)
         }
@@ -375,8 +377,8 @@ private fun JobHeader(j: Job, account: Account) {
                 Pill("فوری", Brand.Rose, icon = Icons.Rounded.LocalFireDepartment)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (j.customer.phone.isNotBlank()) Spacer(Modifier.height(12.dp))
+        if (j.customer.phone.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ContactButton("تماس", Icons.Rounded.Call, Brand.Green, Modifier.weight(1f)) { Intents.call(context, j.customer.phone) }
             ContactButton("پیامک", Icons.Rounded.Sms, Brand.Blue, Modifier.weight(1f)) {
                 Intents.sms(context, j.customer.phone, "سلام ${j.customer.name}\n${account.shopName}")
@@ -484,15 +486,16 @@ private fun LinesCard(j: Job, onDelete: (Int, String) -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(l.description, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                    if (l.qty != 1.0) Text("${Fa.digits(formatQty(l.qty))} × ${Fa.money(l.unitPrice)}",
+                    if (l.qty != 1.0) Text(Fa.digits(formatQty(l.qty)) + if (j.can.prices) " × ${Fa.money(l.unitPrice)}" else " عدد",
                         style = MaterialTheme.typography.labelSmall, color = LocalExtra.current.muted)
                 }
-                Text(Fa.money(l.amount), style = MaterialTheme.typography.titleSmall)
+                if (j.can.prices) Text(Fa.money(l.amount), style = MaterialTheme.typography.titleSmall)
                 if (j.can.edit) IconButton(onClick = { onDelete(l.id, l.description) }) {
                     Icon(Icons.Rounded.Delete, "حذف", tint = LocalExtra.current.muted, modifier = Modifier.size(20.dp))
                 }
             }
         }
+        if (!j.can.prices) return@CardBox
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LocalExtra.current.soft).padding(12.dp)) {
             TotalRow("اجرت", j.laborTotal)
@@ -609,7 +612,8 @@ private fun TimelineCard(j: Job) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun AddLineSheet(c: Container, catalog: Catalog?, onDismiss: () -> Unit, onAdd: (kotlinx.serialization.json.JsonObject) -> Unit) {
+private fun AddLineSheet(c: Container, catalog: Catalog?, prices: Boolean, onDismiss: () -> Unit,
+                         onAdd: (kotlinx.serialization.json.JsonObject) -> Unit) {
     var kind by remember { mutableStateOf("labor") }
     var serviceId by remember { mutableStateOf<Int?>(null) }
     var part by remember { mutableStateOf<Part?>(null) }
@@ -642,7 +646,7 @@ private fun AddLineSheet(c: Container, catalog: Catalog?, onDismiss: () -> Unit,
                     catalog?.services?.forEach { s ->
                         FilterChip(selected = serviceId == s.id, onClick = {
                             serviceId = s.id; description = s.name; price = if (s.price > 0) Fa.money(s.price) else ""
-                        }, label = { Text(s.name + if (s.price > 0) " · ${Fa.shortMoney(s.price)}" else "") })
+                        }, label = { Text(s.name + if (prices && s.price > 0) " · ${Fa.shortMoney(s.price)}" else "") })
                     }
                 }
                 "part" -> {
@@ -653,14 +657,14 @@ private fun AddLineSheet(c: Container, catalog: Catalog?, onDismiss: () -> Unit,
                         parts.forEach { p ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(if (part?.id == p.id) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .clickable { part = p; description = p.name; price = Fa.money(p.price) }.padding(10.dp),
+                                .clickable { part = p; description = p.name; price = p.price?.let { Fa.money(it) }.orEmpty() }.padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(p.name, style = MaterialTheme.typography.bodyMedium)
                                     Text("موجودی ${Fa.digits(formatQty(p.stock))}", style = MaterialTheme.typography.labelSmall,
                                         color = if (p.stock <= 0) Brand.Rose else LocalExtra.current.muted)
                                 }
-                                Text(Fa.money(p.price), style = MaterialTheme.typography.titleSmall)
+                                if (prices) p.price?.let { Text(Fa.money(it), style = MaterialTheme.typography.titleSmall) }
                             }
                         }
                         if (parts.isEmpty()) Text("قطعه‌ای پیدا نشد.", color = LocalExtra.current.muted, modifier = Modifier.padding(8.dp))
@@ -674,7 +678,8 @@ private fun AddLineSheet(c: Container, catalog: Catalog?, onDismiss: () -> Unit,
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(qty, { qty = it }, Modifier.weight(1f), singleLine = true, label = { Text("تعداد") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(price, { price = it }, Modifier.weight(2f), singleLine = true, label = { Text("قیمت واحد (تومان)") },
+                // بدون «مبلغ‌ها»: قیمت همان تعرفه یا قیمت انبار است (سرور خودش می‌گذارد)
+                if (prices) OutlinedTextField(price, { price = it }, Modifier.weight(2f), singleLine = true, label = { Text("قیمت واحد (تومان)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
             }
             Spacer(Modifier.height(14.dp))
@@ -687,7 +692,7 @@ private fun AddLineSheet(c: Container, catalog: Catalog?, onDismiss: () -> Unit,
                         part?.let { put("part", it.id) }
                         put("description", description.trim())
                         put("qty", Fa.en(qty))
-                        put("unit_price", Fa.en(price))
+                        if (prices) put("unit_price", Fa.en(price))
                     })
                 })
             Spacer(Modifier.height(20.dp))

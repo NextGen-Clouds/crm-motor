@@ -63,6 +63,8 @@ class ShopSettings(models.Model):
     registration_no = models.CharField("شماره ثبت", max_length=20, blank=True)
     postal_code = models.CharField("کد پستی", max_length=10, blank=True)
     vat_percent = models.DecimalField("مالیات بر ارزش افزوده (درصد)", max_digits=4, decimal_places=1, default=10)
+    # دسترسی نقش‌ها: {"reception": {"prices": true, ...}, "worker": {...}}؛ کلید نبود = پیش‌فرض (permissions.SECTIONS)
+    role_access = models.JSONField("دسترسی نقش‌ها", default=dict, blank=True)
     card_number = models.CharField(
         "شماره کارت برای کارت‌به‌کارت", max_length=25, blank=True,
         help_text="روی فاکتور و صفحه مشتری نمایش داده می‌شود.",
@@ -1461,6 +1463,27 @@ def _delete_record_photo(sender, instance, **kwargs):
 
 
 # ---------------------------------------------------------------------------
+class StaffProfile(models.Model):
+    """نقش کاربرهای غیرمدیر و تعمیرکاری که به آن وصل است (برای «سهم من» و «فقط کارهای خودش»).
+    مدیر = is_staff (همه‌چیز). کاربر بی‌پروفایل = «پذیرش» (همان دسترسی قبلی شاگردها)."""
+
+    ROLE_RECEPTION = "reception"
+    ROLE_WORKER = "worker"
+    ROLE_CHOICES = [(ROLE_RECEPTION, "پذیرش"), (ROLE_WORKER, "تعمیرکار / شاگرد")]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="staff_profile")
+    role = models.CharField("نقش", max_length=12, choices=ROLE_CHOICES, default=ROLE_RECEPTION)
+    technician = models.ForeignKey(Technician, on_delete=models.SET_NULL, null=True, blank=True, related_name="users",
+                                   verbose_name="تعمیرکار (برای سهم من)")
+
+    class Meta:
+        verbose_name = "نقش کاربر"
+        verbose_name_plural = "نقش کاربرها"
+
+    def __str__(self):
+        return f"{self.user} · {self.get_role_display()}"
+
+
 class ApiToken(models.Model):
     """ورود اپ اندروید (هر دستگاه یک توکن). فقط hash توکن نگه داشته می‌شود.
 

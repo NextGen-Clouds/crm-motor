@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from .. import job_actions
 from ..models import JobLine, Visit
-from ..permissions import is_owner
+from ..permissions import can, is_owner
 from ..templatetags.crm_tags import jdate
 
 
@@ -18,8 +18,9 @@ def d(value):
     return {"iso": value.isoformat(), "fa": jdate(value)}
 
 
-def customer_brief(c):
-    return {"id": c.pk, "name": c.full_name, "title": c.title, "phone": c.phone, "sms_consent": c.sms_consent}
+def customer_brief(c, phone=True):
+    return {"id": c.pk, "name": c.full_name, "title": c.title, "phone": c.phone if phone else "",
+            "sms_consent": c.sms_consent}
 
 
 def bike(b):
@@ -27,15 +28,18 @@ def bike(b):
             "km": b.current_km, "daily_km": b.daily_km}
 
 
-def job_brief(v):
+def job_brief(v, user=None):
+    """user: کسی که می‌بیند؛ بدون «مبلغ‌ها» جمع کار، و بدون «مشتری‌ها» موبایل مشتری را نمی‌گیرد."""
     c = v.motorcycle.customer
+    prices = user is None or can(user, "prices")
+    phone = user is None or can(user, "customers") or can(user, "intake")
     return {
         "id": v.pk, "no": v.no, "status": v.status, "status_label": v.get_status_display(),
         "date": d(v.date), "promised": d(v.promised_date), "late": v.is_late, "urgent": v.urgent,
-        "customer": customer_brief(c), "bike": {"id": v.motorcycle_id, "title": v.motorcycle.title or "موتور",
+        "customer": customer_brief(c, phone), "bike": {"id": v.motorcycle_id, "title": v.motorcycle.title or "موتور",
                                                 "plate": v.motorcycle.plate},
         "technician": str(v.technician) if v.technician_id else "",
-        "complaint": (v.complaint or "")[:140], "total": v.total_price or 0,
+        "complaint": (v.complaint or "")[:140], "total": (v.total_price or 0) if prices else None,
     }
 
 
@@ -55,33 +59,41 @@ def photo(p):
             "url": reverse("crm:api_photo", args=[p.pk]), "created": d(p.created_at)}
 
 
+def _no_price(row):
+    return {**row, "unit_price": None, "amount": None}
+
+
 def job_full(request, v):
     owner = is_owner(request.user)
-    data = job_brief(v)
+    prices = can(request.user, "prices")
+    data = job_brief(v, request.user)
     lines = list(v.lines.all())
-    payments = list(v.payments.all())
+    payments = list(v.payments.all()) if prices else []
     paid = sum(p.amount for p in payments)
     data.update({
-        "km": v.km, "notes": v.notes, "customer_note": v.customer_note, "estimate": v.estimate,
-        "complaint": v.complaint, "discount": v.discount,
+        "km": v.km, "notes": v.notes, "customer_note": v.customer_note, "estimate": v.estimate if prices else None,
+        "complaint": v.complaint, "discount": v.discount if prices else None,
         "technician_id": v.technician_id, "warranty_days": v.warranty_days, "is_warranty": bool(v.warranty_of_id),
-        "labor_total": sum(int(l.amount) for l in lines if l.kind == JobLine.KIND_LABOR),
-        "parts_total": sum(int(l.amount) for l in lines if l.kind == JobLine.KIND_PART),
-        "grand_total": v.grand_total, "paid": paid, "balance": v.grand_total - paid,
-        "lines": [line(l) for l in lines], "payments": [payment(p) for p in payments],
+        "labor_total": sum(int(l.amount) for l in lines if l.kind == JobLine.KIND_LABOR) if prices else None,
+        "parts_total": sum(int(l.amount) for l in lines if l.kind == JobLine.KIND_PART) if prices else None,
+        "grand_total": v.grand_total if prices else None, "paid": paid if prices else None,
+        "balance": v.grand_total - paid if prices else None,
+        "lines": [line(l) if prices else _no_price(line(l)) for l in lines],
+        "payments": [payment(p) for p in payments],
         "photos": [photo(p) for p in v.photos.all()],
         "checklist": [{"label": label, "ok": bool(good)} for label, good in v.checklist_rows],
         "items_received": v.items_received or [],
         "timeline": [{"code": t["code"], "label": t["label"], "at": d(t["at"])} for t in v.timeline],
         "approved": d(v.approved_at), "delivered": d(v.delivered_at),
-        "public_link": job_actions.public_link(request, v),
+        "public_link": job_actions.public_link(request, v) if prices else "",
         "web_url": reverse("crm:job_detail", args=[v.pk]),
         "can": {
             "edit": not job_actions.locked(request.user, v),
-            "pay": not job_actions.locked(request.user, v, allow_payment=True),
+            "pay": prices and not job_actions.locked(request.user, v, allow_payment=True),
             "status": [code for code, _ in Visit.STATUS_CHOICES
                        if code != v.status and not job_actions.status_problem(request.user, v, code)],
             "money": owner,
+            "prices": prices,
         },
     })
     return data

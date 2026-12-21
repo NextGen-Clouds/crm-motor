@@ -21,6 +21,9 @@ data class Account(
     val token: String,
     val userName: String,
     val owner: Boolean,
+    val perms: Perms = Perms(owner = owner),
+    val roleLabel: String = "",
+    val technician: String = "",
 )
 
 data class Prefs(
@@ -48,13 +51,28 @@ class Session(private val context: Context) {
         val subOk = booleanPreferencesKey("sub_ok")
         val events = booleanPreferencesKey("events")
         val eventsSince = stringPreferencesKey("events_since")
+        val perms = stringPreferencesKey("perms")
+        val roleLabel = stringPreferencesKey("role_label")
+        val tech = stringPreferencesKey("technician")
+    }
+
+    private fun perms(p: Preferences, owner: Boolean): Perms =
+        p[K.perms]?.let { runCatching { json.decodeFromString(Perms.serializer(), it) }.getOrNull() } ?: Perms(owner = owner)
+
+    private fun savePerms(p: androidx.datastore.preferences.core.MutablePreferences, me: Me) {
+        p[K.perms] = json.encodeToString(Perms.serializer(), me.user.perms.copy(owner = me.user.owner))
+        p[K.roleLabel] = me.user.roleLabel
+        p[K.tech] = me.user.technician?.name.orEmpty()
     }
 
     val account: Flow<Account?> = context.store.data.map { p ->
         val token = p[K.token]
         val host = p[K.host]
         if (token.isNullOrBlank() || host.isNullOrBlank()) null
-        else Account(host, p[K.shop] ?: "", token, p[K.user] ?: "", p[K.owner] ?: false)
+        else (p[K.owner] ?: false).let { owner ->
+            Account(host, p[K.shop] ?: "", token, p[K.user] ?: "", owner, perms(p, owner), p[K.roleLabel].orEmpty(),
+                p[K.tech].orEmpty())
+        }
     }
 
     val prefs: Flow<Prefs> = context.store.data.map { p ->
@@ -77,6 +95,7 @@ class Session(private val context: Context) {
             p[K.token] = me.token ?: ""
             p[K.user] = me.user.name.ifBlank { me.user.username }
             p[K.owner] = me.user.owner
+            savePerms(p, me)
             p[K.lastHost] = host
             p[K.lastShop] = me.shop.name
             p[K.phone] = me.shop.phone
@@ -91,6 +110,7 @@ class Session(private val context: Context) {
             p[K.shop] = me.shop.name
             p[K.user] = me.user.name.ifBlank { me.user.username }
             p[K.owner] = me.user.owner
+            savePerms(p, me)
             p[K.phone] = me.shop.phone
             p[K.subOk] = me.subscription?.status != "expired"
         }
@@ -133,6 +153,7 @@ class Session(private val context: Context) {
     suspend fun signOut() {
         context.store.edit { p ->
             p.remove(K.token); p.remove(K.host); p.remove(K.user); p.remove(K.owner); p.remove(K.dashboard)
+            p.remove(K.perms); p.remove(K.roleLabel); p.remove(K.tech)
             p.remove(K.phone); p.remove(K.lastOnline); p.remove(K.subOk); p.remove(K.eventsSince)
         }
     }

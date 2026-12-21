@@ -9,7 +9,7 @@
   </div>
 </div>
 
-{% if first_job %}
+{% if first_job and acl.intake %}
 <div class="card start-card">
   <span class="bubble">{% icon "bike" %}</span>
   <div class="grow">
@@ -44,15 +44,18 @@
 </div>
 {% endif %}
 
+{% if acl.intake or acl.sales or acl.appointments %}
 <div class="quick-actions">
-  <a class="qa main" href="{% url 'crm:job_new' %}"><span class="bubble">{% icon "plus" %}</span><span>پذیرش موتور<small>کارت کار جدید</small></span></a>
-  <a class="qa c-blue" href="{% url 'crm:visit_new' %}"><span class="bubble">{% icon "zap" %}</span><span>سرویس سریع<small>تعویض روغن و کار کوتاه</small></span></a>
-  <a class="qa c-violet" href="{% url 'crm:sale_new' %}"><span class="bubble">{% icon "store" %}</span><span>فروش قطعه<small>بدون کارت کار</small></span></a>
+  {% if acl.intake %}<a class="qa main" href="{% url 'crm:job_new' %}"><span class="bubble">{% icon "plus" %}</span><span>پذیرش موتور<small>کارت کار جدید</small></span></a>
+  <a class="qa c-blue" href="{% url 'crm:visit_new' %}"><span class="bubble">{% icon "zap" %}</span><span>سرویس سریع<small>تعویض روغن و کار کوتاه</small></span></a>{% endif %}
+  {% if acl.sales %}<a class="qa c-violet" href="{% url 'crm:sale_new' %}"><span class="bubble">{% icon "store" %}</span><span>فروش قطعه<small>بدون کارت کار</small></span></a>{% endif %}
   {% if user.is_staff %}<a class="qa c-rose" href="{% url 'crm:expenses' %}"><span class="bubble">{% icon "receipt" %}</span><span>ثبت هزینه<small>اجاره، قبض، حقوق…</small></span></a>
-  {% else %}<a class="qa c-teal" href="{% url 'crm:appointments' %}"><span class="bubble">{% icon "calendar" %}</span><span>نوبت‌ها<small>ثبت و دیدن نوبت</small></span></a>{% endif %}
+  {% elif acl.appointments %}<a class="qa c-teal" href="{% url 'crm:appointments' %}"><span class="bubble">{% icon "calendar" %}</span><span>نوبت‌ها<small>ثبت و دیدن نوبت</small></span></a>{% endif %}
 </div>
+{% endif %}
 
 <div class="tiles">
+  {% if acl.stats %}
   <a class="tile c-blue" href="{% url 'crm:jobs_board' %}">
     <div class="top"><span class="label">موتور داخل تعمیرگاه</span><span class="bubble">{% icon "bike" %}</span></div>
     <div class="value">{{ stats.open_jobs|fa }}</div>
@@ -63,6 +66,19 @@
     <div class="value">{{ stats.ready_jobs|fa }}</div>
     <div class="hint">به مشتری خبر بدهید</div>
   </a>
+  {% else %}
+  <a class="tile c-blue" href="{% url 'crm:jobs_board' %}">
+    <div class="top"><span class="label">{% if acl.all_jobs %}کارهای باز{% else %}کارهای من{% endif %}</span><span class="bubble">{% icon "wrench" %}</span></div>
+    <div class="value">{{ my_open_count|fa }}</div>
+  </a>
+  {% endif %}
+  {% if my_share %}
+  <a class="tile c-green" href="{% url 'crm:my_share' %}">
+    <div class="top"><span class="label">سهم من این ماه</span><span class="bubble">{% icon "wallet" %}</span></div>
+    <div class="value money">{{ my_share.period_earned|money }} <small>تومان</small></div>
+    <div class="hint">{{ my_share.period_jobs|fa }} کار تحویل‌شده</div>
+  </a>
+  {% endif %}
   {% if user.is_staff %}
   <a class="tile solid" href="{% url 'crm:money' %}">
     <div class="top"><span class="label">دریافتی امروز</span><span class="bubble">{% icon "trending" %}</span></div>
@@ -75,14 +91,14 @@
     <div class="hint">بانک: {{ balances.bank|money }}</div>
   </a>
   {% else %}
-  <a class="tile c-teal" href="{% url 'crm:appointments' %}">
+  {% if acl.appointments %}<a class="tile c-teal" href="{% url 'crm:appointments' %}">
     <div class="top"><span class="label">نوبت امروز</span><span class="bubble">{% icon "calendar" %}</span></div>
     <div class="value">{{ appointments|length|fa }}</div>
-  </a>
-  <a class="tile c-amber" href="{% url 'crm:due_list' %}">
+  </a>{% endif %}
+  {% if acl.reminders %}<a class="tile c-amber" href="{% url 'crm:due_list' %}">
     <div class="top"><span class="label">یادآوری و پیگیری</span><span class="bubble">{% icon "bell" %}</span></div>
     <div class="value">{{ stats.pending|add:recos_due|fa }}</div>
-  </a>
+  </a>{% endif %}
   {% endif %}
 </div>
 
@@ -103,7 +119,7 @@
     </div>
   </div>
   {% endif %}
-  <div class="card">
+  {% if acl.stats %}<div class="card">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "pie" %}</span>وضعیت کارها</h2><a class="more" href="{% url 'crm:jobs_board' %}">تخته کارها{% icon "chev-left" "sm" %}</a></div>
     <div class="donut-wrap">
       <div class="donut" style="--segs: {{ donut }}"><div class="center"><div><b>{{ open_total|fa }}</b><span class="muted">موتور</span></div></div></div>
@@ -111,12 +127,12 @@
         {% for s in statuses %}<li style="--c: {{ s.color }}"><span class="sw"></span>{{ s.label }}<span class="n">{{ s.count|fa }}</span></li>{% endfor %}
       </ul>
     </div>
-  </div>
+  </div>{% endif %}
 </div>
 
 <div class="grid-2">
   <div class="card flush">
-    <div class="card-head"><h2><span class="h-ico">{% icon "wrench" %}</span>داخل تعمیرگاه</h2><a href="{% url 'crm:jobs_board' %}" class="more">همه{% icon "chev-left" "sm" %}</a></div>
+    <div class="card-head"><h2><span class="h-ico">{% icon "wrench" %}</span>{% if acl.all_jobs %}داخل تعمیرگاه{% else %}کارهای من{% endif %}</h2><a href="{% url 'crm:jobs_board' %}" class="more">همه{% icon "chev-left" "sm" %}</a></div>
     {% if open_jobs %}
     <ul class="list pad">
       {% for j in open_jobs %}{% with c=j.motorcycle.customer %}
@@ -140,30 +156,30 @@
       {% include "crm/_rate_form.html" with r=None later=True suffix="d" %}
     </div>
     {% endif %}
-    {% if low_count or recos_due or pending or sms_low is not None %}
+    {% if acl.reminders and pending or acl.reminders and recos_due or acl.parts and low_count or sms_low is not None %}
     <div class="card accent">
       <div class="card-head"><h2><span class="h-ico c-amber">{% icon "alert" %}</span>کارهای امروز</h2></div>
       <ul class="list">
-        {% if pending %}<li><a class="row" href="{% url 'crm:due_list' %}"><span class="grow">{{ pending_total|fa }} مشتری باید برای سرویس یادآوری شوند</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
-        {% if recos_due %}<li><a class="row" href="{% url 'crm:due_list' %}#recos"><span class="grow">{{ recos_due|fa }} کار پیشنهادی وقت پیگیری دارد</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
+        {% if pending and acl.reminders %}<li><a class="row" href="{% url 'crm:due_list' %}"><span class="grow">{{ pending_total|fa }} مشتری باید برای سرویس یادآوری شوند</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
+        {% if recos_due and acl.reminders %}<li><a class="row" href="{% url 'crm:due_list' %}#recos"><span class="grow">{{ recos_due|fa }} کار پیشنهادی وقت پیگیری دارد</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
         {% if sms_low is not None %}<li><a class="row" href="{% url 'crm:sms_wallet' %}"><span class="grow">{% if sms_low %}فقط {{ sms_low|fa }} پیامک اعتبار مانده؛ بسته تازه بخرید{% else %}اعتبار پیامک تمام شده؛ پیامک‌های خودکار نمی‌روند{% endif %}</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
-        {% if low_count %}<li><a class="row" href="{% url 'crm:shopping' %}"><span class="grow">{{ low_count|fa }} قطعه رو به اتمام است</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
+        {% if low_count and acl.parts %}<li><a class="row" href="{% url 'crm:shopping' %}"><span class="grow">{{ low_count|fa }} قطعه رو به اتمام است</span>{% icon "chev-left" "sm" %}</a></li>{% endif %}
       </ul>
     </div>
     {% endif %}
 
-    <div class="card">
+    {% if acl.appointments %}<div class="card">
       <div class="card-head"><h2><span class="h-ico c-teal">{% icon "calendar" %}</span>نوبت‌های امروز</h2><a href="{% url 'crm:appointments' %}" class="more">تقویم{% icon "chev-left" "sm" %}</a></div>
       {% if appointments %}
       <ul class="list">
         {% for a in appointments %}
         <li class="row"><span class="time-badge">{% if a.time %}{{ a.time|time:"H:i"|fa }}{% else %}—{% endif %}</span>
           <div class="grow"><div class="strong">{{ a.name|default:a.phone|fa }}</div><div class="muted">{{ a.service|default:a.bike }}</div></div>
-          <a class="btn soft sm" href="{% url 'crm:job_new' %}?appointment={{ a.pk }}">پذیرش</a></li>
+          {% if acl.intake %}<a class="btn soft sm" href="{% url 'crm:job_new' %}?appointment={{ a.pk }}">پذیرش</a>{% endif %}</li>
         {% endfor %}
       </ul>
       {% else %}<div class="empty" style="padding:.8rem">برای امروز نوبتی ثبت نشده.</div>{% endif %}
-    </div>
+    </div>{% endif %}
   </div>
 </div>
 

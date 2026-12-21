@@ -1,0 +1,40 @@
+{
+ "api": 1,
+ "min_app": 1,
+ "user": {
+  "id": 1,
+  "username": "demo",
+  "name": "demo",
+  "owner": false,
+  "role": "worker",
+  "role_label": "تعمیرکار / شاگرد",
+  "technician": {
+   "id": 2,
+   "name": "علی"
+  },
+  "perms": {
+   "owner": false,
+   "intake": false,
+   "all_jobs": false,
+   "prices": false,
+   "customers": false,
+   "stats": false,
+   "parts": true,
+   "sales": false,
+   "appointments": false,
+   "reminders": false
+  }
+ },
+ "shop": {
+  "name": "تعمیرگاه نمونه",
+  "slug": "demo",
+  "phone": "021-12345678",
+  "host": "demo.pistonlabs.ir",
+  "demo": true
+ },
+ "subscription": null,
+ "sms": {
+  "auto": false,
+  "credit": null
+ }
+}

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
 from .models import ShopSettings
+from .permissions import Acl
 from .version import app_version
 
 # هر صفحه زیر کدام بخش منو است (برای پررنگ شدن منو)
@@ -15,7 +16,7 @@ NAV = {
     "shopping": "shopping",
     "sales": "sales", "sale_new": "sales", "sale_detail": "sales",
     "suppliers": "suppliers", "supplier_detail": "suppliers", "purchase_new": "suppliers", "purchase_detail": "suppliers",
-    "money": "money", "expenses": "expenses", "technicians": "techs", "debtors": "debtors",
+    "money": "money", "expenses": "expenses", "technicians": "techs", "debtors": "debtors", "my_share": "share",
     "report": "report", "more": "more", "search": "search", "customer_edit": "customers",
     "settings": "settings", "settings_shop": "settings", "settings_sms": "settings", "settings_services": "settings",
     "settings_technicians": "settings", "settings_expense_categories": "settings", "settings_bikes": "settings",
@@ -87,6 +88,7 @@ def shop(request):
         "sms_pill": SimpleLazyObject(_sms_pill) if request.user.is_staff else None,
         "app_version": app_version(),
         "demo_site": _demo_site(request),
+        "acl": Acl(request.user),
     })
     return ctx
 

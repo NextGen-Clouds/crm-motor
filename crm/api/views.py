@@ -24,7 +24,7 @@ from ..forms import JobEditForm, JobIntakeForm, JobLineForm, PaymentForm, QuickV
 from ..models import (
     ApiToken, Appointment, Customer, JobLine, JobPhoto, Reminder, ServiceType, ShopSettings, Technician, Visit,
 )
-from ..permissions import is_owner, safe_next
+from ..permissions import ROLE_LABELS, can, is_owner, job_visible, my_technician, perms_for, role_of, safe_next, visible_jobs
 from ..photos import read_image
 from ..templatetags.crm_tags import jdate
 from ..utils import jalali_str, normalize_phone, to_en_digits
@@ -165,10 +165,13 @@ def _me(request, user):
     sub = getattr(request, "subscription", None)
     slug = tenancy.current()
     owner = is_owner(user)
+    tech = my_technician(user)
     return {
         "api": API_VERSION, "min_app": MIN_APP_VERSION,
         "user": {"id": user.pk, "username": user.get_username(), "name": user.get_full_name() or user.get_username(),
-                 "owner": owner},
+                 "owner": owner, "role": role_of(user), "role_label": ROLE_LABELS.get(role_of(user), ""),
+                 "technician": {"id": tech.pk, "name": tech.name} if tech else None,
+                 "perms": perms_for(user)},
         "shop": {"name": shop.name, "slug": slug or tenancy.main_slug(), "phone": shop.phone, "host": request.get_host(),
                  "demo": slug == tenancy.DEMO},
         "subscription": ({"until": S.d(sub["until"]), "days_left": sub["days_left"], "status": sub["status"]}
@@ -190,19 +193,30 @@ def dashboard(request):
 
     services.prepare_reminders()
     today = timezone.localdate()
-    owner = is_owner(request.user)
-    open_jobs = Visit.objects.filter(status__in=Visit.OPEN_STATUSES).select_related(
-        "motorcycle__customer", "technician").order_by("-urgent", "date", "id")[:12]
+    user = request.user
+    owner = is_owner(user)
+    mine = visible_jobs(user, Visit.objects.filter(status__in=Visit.OPEN_STATUSES))
+    open_jobs = mine.select_related("motorcycle__customer", "technician").order_by("-urgent", "date", "id")[:12]
+    stats = None
+    if can(user, "stats"):
+        stats = services.dashboard_stats(today)
+        if not can(user, "prices"):
+            stats["month_revenue"] = None
+    counts = {}
+    for code in mine.values_list("status", flat=True):
+        counts[code] = counts.get(code, 0) + 1
     data = {
         "today": S.d(today),
-        "stats": services.dashboard_stats(today),
-        "statuses": [{"code": s["code"], "label": s["label"], "count": s["count"]} for s in services.status_counts()],
-        "open_jobs": [S.job_brief(v) for v in open_jobs],
+        "stats": stats,
+        "statuses": [{"code": c, "label": l, "count": counts.get(c, 0)}
+                     for c, l in Visit.STATUS_CHOICES if c in Visit.OPEN_STATUSES],
+        "open_jobs": [S.job_brief(v, user) for v in open_jobs],
         "appointments": [{"id": a.pk, "name": a.name, "phone": a.phone, "time": a.time.strftime("%H:%M") if a.time else "",
                           "service": a.service, "bike": a.bike}
-                         for a in Appointment.objects.filter(date=today, status=Appointment.STATUS_BOOKED)[:8]],
-        "recos_due": services.recommendations_due(today, extra_days=0).count(),
-        "first_job": not Visit.objects.exists(),
+                         for a in Appointment.objects.filter(date=today, status=Appointment.STATUS_BOOKED)[:8]]
+        if can(user, "appointments") else [],
+        "recos_due": services.recommendations_due(today, extra_days=0).count() if can(user, "reminders") else 0,
+        "first_job": can(user, "intake") and not Visit.objects.exists(),
         "start_bonus": rewards.start_progress(tenancy.current()) if owner else None,
         "money": None,
     }
@@ -220,7 +234,7 @@ def catalog(request):
     shop = ShopSettings.load()
     return ok({
         "bikes": services.bike_catalog(),
-        "services": [{"id": s.pk, "name": s.name, "price": s.default_price}
+        "services": [{"id": s.pk, "name": s.name, "price": s.default_price if can(request.user, "prices") else None}
                      for s in ServiceType.objects.filter(is_active=True).order_by("name")],
         "technicians": [{"id": t.pk, "name": str(t)} for t in Technician.objects.filter(is_active=True)],
         "faults": shop.fault_list, "checks": shop.check_list, "items": shop.item_list,
@@ -252,9 +266,11 @@ def _page(request, qs, fn, per=30):
 @api(methods=("GET", "POST"))
 def jobs(request):
     if request.method == "POST":
+        _need(request, "intake")
         return _intake(request, JobIntakeForm, quick=False)
     bucket = request.GET.get("bucket", "open")
-    qs = Visit.objects.filter(BUCKETS.get(bucket, BUCKETS["open"])).select_related("motorcycle__customer", "technician")
+    qs = visible_jobs(request.user, Visit.objects.filter(BUCKETS.get(bucket, BUCKETS["open"]))).select_related(
+        "motorcycle__customer", "technician")
     q = to_en_digits(request.GET.get("q", "")).strip()
     if q:
         cond = (Q(motorcycle__customer__first_name__icontains=q) | Q(motorcycle__customer__last_name__icontains=q)
@@ -264,10 +280,15 @@ def jobs(request):
             cond |= Q(number=int(q.lstrip("#")))
         qs = qs.filter(cond)
     order = ("-urgent", "promised_date", "date", "id") if bucket in ("open", "progress", "ready") else ("-date", "-id")
-    return ok(_page(request, qs.order_by(*order), S.job_brief))
+    return ok(_page(request, qs.order_by(*order), lambda v: S.job_brief(v, request.user)))
 
 
-@api(methods=("POST",))
+def _need(request, *keys):
+    if not any(can(request.user, key) for key in keys):
+        raise ApiError(403, "no_access", "این بخش برای شما باز نیست. اگر لازم دارید، به مدیر تعمیرگاه بگویید.")
+
+
+@api(methods=("POST",), need=("intake",))
 def quick(request):
     return _intake(request, QuickVisitForm, quick=True)
 
@@ -352,13 +373,24 @@ def _job(pk):
             "lines", "payments", "photos"), pk=pk)
 
 
+def _mine(request, pk):
+    """کارهایی که به این کاربر داده نشده (وقتی «همه کارها» را نمی‌بیند) ← 403"""
+    if can(request.user, "all_jobs"):
+        return
+    visit = get_object_or_404(Visit.objects.only("id", "technician_id"), pk=pk)
+    if not job_visible(request.user, visit):
+        raise ApiError(403, "not_yours", "این کار به شما داده نشده است.")
+
+
 @api()
 def job(request, pk):
+    _mine(request, pk)
     return ok(S.job_full(request, _job(pk)))
 
 
 @api(methods=("POST",))
 def job_status(request, pk):
+    _mine(request, pk)
     data = body(request)
     status = str(data.get("status", ""))
     with transaction.atomic():
@@ -387,6 +419,8 @@ def job_status(request, pk):
 @api(methods=("POST",))
 def job_edit(request, pk):
     """ویرایش کارت کار (همان فرم وب). فیلدهایی که فرستاده نشوند، همان مقدار قبلی می‌مانند."""
+    _mine(request, pk)
+    money_keys = () if can(request.user, "prices") else ("discount", "estimate", "warranty_days")
     with transaction.atomic():
         visit = get_object_or_404(Visit.objects.select_for_update(), pk=pk)
         if job_actions.locked(request.user, visit):
@@ -400,7 +434,8 @@ def job_edit(request, pk):
             "estimate": visit.estimate or "", "urgent": visit.urgent,
         }
         data = body(request)
-        current.update({k: ("" if v is None else v) for k, v in dict(data).items() if k in current})
+        current.update({k: ("" if v is None else v) for k, v in dict(data).items()
+                        if k in current and k not in money_keys})
         form = JobEditForm(current, instance=visit)
         if not form.is_valid():
             raise invalid(form)
@@ -410,11 +445,16 @@ def job_edit(request, pk):
 
 @api(methods=("POST",))
 def job_lines(request, pk):
+    _mine(request, pk)
+    raw = body(request)
+    data = dict(raw) if isinstance(raw, dict) else raw.dict()
+    if not can(request.user, "prices"):  # بدون دیدن مبلغ: همان قیمت تعرفه/انبار
+        data["unit_price"] = ""
     with transaction.atomic():
         visit = get_object_or_404(Visit, pk=pk)
         if job_actions.locked(request.user, visit):
             raise ApiError(403, "locked", job_actions.LOCKED_TEXT)
-        form = JobLineForm(body(request))
+        form = JobLineForm(data)
         if not form.is_valid():
             raise invalid(form)
         _line, warning = job_actions.add_line(request, visit, form)
@@ -423,6 +463,7 @@ def job_lines(request, pk):
 
 @api(methods=("DELETE",))
 def job_line(request, pk, line_id):
+    _mine(request, pk)
     with transaction.atomic():
         line = get_object_or_404(JobLine.objects.select_related("visit"), pk=line_id, visit_id=pk)
         if job_actions.locked(request.user, line.visit):
@@ -431,8 +472,9 @@ def job_line(request, pk, line_id):
     return ok({"job": S.job_full(request, _job(pk))})
 
 
-@api(methods=("POST",))
+@api(methods=("POST",), need=("prices",))
 def job_payments(request, pk):
+    _mine(request, pk)
     raw = body(request)
     data = dict(raw) if isinstance(raw, dict) else raw.dict()
     data.setdefault("date", jalali_str(timezone.localdate()))
@@ -447,10 +489,11 @@ def job_payments(request, pk):
     return ok({"job": S.job_full(request, _job(pk)), "created": created}, status=201 if created else 200)
 
 
-@api(methods=("DELETE",))
+@api(methods=("DELETE",), need=("prices",))
 def job_payment(request, pk, payment_id):
     from ..models import Payment
 
+    _mine(request, pk)
     with transaction.atomic():
         payment = get_object_or_404(Payment.objects.select_related("visit"), pk=payment_id, visit_id=pk)
         if job_actions.locked(request.user, payment.visit):
@@ -464,6 +507,7 @@ def job_payment(request, pk, payment_id):
 
 @api(methods=("POST",))
 def job_photos(request, pk):
+    _mine(request, pk)
     visit = get_object_or_404(Visit, pk=pk)
     stage = request.POST.get("stage")
     if stage not in dict(JobPhoto.STAGE_CHOICES):
@@ -486,6 +530,7 @@ def job_photos(request, pk):
 @api()
 def photo_file(request, photo_id):
     photo = get_object_or_404(JobPhoto, pk=photo_id)
+    _mine(request, photo.visit_id)
     try:
         handle = photo.image.open("rb")
     except (OSError, ValueError) as exc:
@@ -497,9 +542,10 @@ def photo_file(request, photo_id):
     return response
 
 
-@api(methods=("POST",))
+@api(methods=("POST",), need=("prices",))
 def job_sms(request, pk):
     """{"kind": "ready" | "estimate"} از سرور (اگر ممکن است)؛ وگرنه متن برای ارسال از گوشی برمی‌گردد."""
+    _mine(request, pk)
     visit = _job(pk)
     kind = str(body(request).get("kind", "ready"))
     if kind not in ("ready", "estimate"):
@@ -514,7 +560,7 @@ def job_sms(request, pk):
 
 # ---------- مشتری‌ها ----------
 
-@api()
+@api(need=("customers",))
 def customers(request):
     q = to_en_digits(request.GET.get("q", "")).strip()
     qs = Customer.objects.annotate(last_visit=Max("motorcycles__visits__date"))
@@ -534,20 +580,20 @@ def customers(request):
     return ok(_page(request, qs, row))
 
 
-@api()
+@api(need=("customers",))
 def customer(request, pk):
     c = get_object_or_404(Customer, pk=pk)
-    visits = Visit.objects.filter(motorcycle__customer=c).select_related("motorcycle__customer", "technician")
-    owner = is_owner(request.user)
+    visits = visible_jobs(request.user, Visit.objects.filter(motorcycle__customer=c)).select_related(
+        "motorcycle__customer", "technician")
     return ok({
         **S.customer_brief(c), "notes": c.notes, "bikes": [S.bike(b) for b in c.motorcycles.all()],
-        "jobs": [S.job_brief(v) for v in visits.order_by("-date", "-id")[:50]],
-        "balance": c.balance() if owner else None,
+        "jobs": [S.job_brief(v, request.user) for v in visits.order_by("-date", "-id")[:50]],
+        "balance": c.balance() if can(request.user, "prices") else None,
         "web_url": f"/customers/{c.pk}/",
     })
 
 
-@api()
+@api(need=("intake", "customers"))
 def lookup(request):
     """برای فرم پذیرش: با موبایل، مشتری قبلی و موتورهایش."""
     phone = normalize_phone(request.GET.get("phone", ""))
@@ -563,13 +609,16 @@ def lookup(request):
 
 @api()
 def parts(request):
+    """فهرست قطعه (انبار، و انتخاب قطعه در کارت کار). قیمت فروش فقط با «مبلغ‌ها»."""
     q = to_en_digits(request.GET.get("q", "")).strip()
     qs = services.parts_with_stock().filter(is_active=True)
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(code__iexact=q) | Q(fits__icontains=q))
     owner = is_owner(request.user)
+    prices = can(request.user, "prices")
     return ok({"results": [
-        {"id": p.pk, "name": p.name, "code": p.code, "price": p.sell_price, "stock": float(p.stock), "unit": p.unit,
+        {"id": p.pk, "name": p.name, "code": p.code, "price": p.sell_price if prices else None,
+         "stock": float(p.stock), "unit": p.unit,
          **({"buy": p.buy_price} if owner else {})}
         for p in qs.order_by("name")[:40]
     ]})
@@ -577,20 +626,24 @@ def parts(request):
 
 @api()
 def search(request):
+    user = request.user
     results = services.search_all(request.GET.get("q", ""))
     if not results:
         return ok({"customers": [], "jobs": [], "bikes": [], "parts": []})
+    customers_ok, prices = can(user, "customers"), can(user, "prices")
     return ok({
-        "customers": [S.customer_brief(c) for c in results["customers"]],
-        "jobs": [S.job_brief(v) for v in results["jobs"]],
-        "bikes": [{**S.bike(b), "customer": S.customer_brief(b.customer)} for b in results["bikes"]],
-        "parts": [{"id": p.pk, "name": p.name, "price": p.sell_price, "stock": float(p.stock)} for p in results["parts"]],
+        "customers": [S.customer_brief(c) for c in results["customers"]] if customers_ok else [],
+        "jobs": [S.job_brief(v, user) for v in results["jobs"] if job_visible(user, v)],
+        "bikes": [{**S.bike(b), "customer": S.customer_brief(b.customer)} for b in results["bikes"]]
+        if customers_ok else [],
+        "parts": [{"id": p.pk, "name": p.name, "price": p.sell_price if prices else None, "stock": float(p.stock)}
+                  for p in results["parts"]] if can(user, "parts") else [],
     })
 
 
 # ---------- یادآوری‌ها ----------
 
-@api()
+@api(need=("reminders",))
 def due(request):
     services.prepare_reminders()
     groups = services.pending_groups()
@@ -607,14 +660,14 @@ def due(request):
     })
 
 
-@api(methods=("POST",))
+@api(methods=("POST",), need=("reminders",))
 def due_sent(request, pk):
     reminder = get_object_or_404(services.pending_reminders(), pk=pk)
     services.mark_group_sent(reminder, Reminder.CHANNEL_PHONE)
     return ok()
 
 
-@api(methods=("POST",))
+@api(methods=("POST",), need=("reminders",))
 def due_send_all(request):
     if not sms.auto_send_enabled():
         raise ApiError(400, "sms_off", "پنل پیامک تنظیم نیست؛ از گوشی خودتان بفرستید.")
@@ -635,9 +688,10 @@ def events(request):
     except ValueError:
         since = now - datetime.timedelta(hours=1)
     since = max(since, now - datetime.timedelta(days=7))
-    approved = (Visit.objects.filter(approved_at__gt=since).select_related("motorcycle__customer", "technician")
-                .order_by("approved_at")[:20])
-    return ok({"now": now.isoformat(), "approvals": [{**S.job_brief(v), "at": S.d(v.approved_at)} for v in approved]})
+    approved = (visible_jobs(request.user, Visit.objects.filter(approved_at__gt=since))
+                .select_related("motorcycle__customer", "technician").order_by("approved_at")[:20])
+    return ok({"now": now.isoformat(),
+               "approvals": [{**S.job_brief(v, request.user), "at": S.d(v.approved_at)} for v in approved]})
 
 
 # ---------- دستگاه‌های واردشده ----------

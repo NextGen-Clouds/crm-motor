@@ -4,15 +4,22 @@ import re
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from django.forms import modelformset_factory
 
 from .forms import FlexibleIntegerField
 from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, Motorcycle, ServiceType, ShopSettings, Technician
+from .permissions import set_role
 from .utils import normalize_phone, to_en_digits
 
 ROLE_OWNER = "owner"
+ROLE_RECEPTION = "reception"
 ROLE_WORKER = "worker"
-ROLE_CHOICES = [(ROLE_OWNER, "مدیر (همه‌چیز، از جمله حساب‌ها)"), (ROLE_WORKER, "شاگرد / تعمیرکار (کار روزانه)")]
+ROLE_CHOICES = [
+    (ROLE_OWNER, "مدیر (همه‌چیز، از جمله حساب‌ها)"),
+    (ROLE_RECEPTION, "پذیرش (پذیرش موتور، مشتری، مبلغ و پرداخت)"),
+    (ROLE_WORKER, "تعمیرکار / شاگرد (فقط کارهای خودش و سهم خودش)"),
+]
 
 
 class BlankRowMixin:
@@ -161,7 +168,16 @@ class UserCreateForm(forms.Form):
         help_text="فقط حروف انگلیسی و عدد، مثلاً reza",
     )
     password = forms.CharField(label="رمز عبور", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
-    role = forms.ChoiceField(label="دسترسی", choices=ROLE_CHOICES, initial=ROLE_WORKER, widget=forms.RadioSelect)
+    role = forms.ChoiceField(label="نقش", choices=ROLE_CHOICES, initial=ROLE_WORKER, widget=forms.RadioSelect)
+    technician = forms.ModelChoiceField(
+        label="کدام تعمیرکار است؟", queryset=Technician.objects.none(), required=False,
+        empty_label="— تعمیرکار تازه با همین نام —",
+        help_text="فقط برای نقش تعمیرکار: کارهایی که به این اسم داده می‌شود و پورسانتش را می‌بیند.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip().lower()
@@ -183,9 +199,9 @@ class UserCreateForm(forms.Form):
 
     def save(self):
         d = self.cleaned_data
-        user = User.objects.create_user(d["username"], password=d["password"], first_name=d["first_name"])
-        user.is_staff = d["role"] == ROLE_OWNER
-        user.save(update_fields=["is_staff"])
+        with transaction.atomic():
+            user = User.objects.create_user(d["username"], password=d["password"], first_name=d["first_name"])
+            set_role(user, d["role"], d.get("technician"))
         return user
 
 

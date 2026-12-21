@@ -4,6 +4,7 @@ import ir.pistonlabs.app.data.Catalog
 import ir.pistonlabs.app.data.CustomerDetail
 import ir.pistonlabs.app.data.CustomerRow
 import ir.pistonlabs.app.data.Dashboard
+import ir.pistonlabs.app.data.counts
 import ir.pistonlabs.app.data.Due
 import ir.pistonlabs.app.data.Job
 import ir.pistonlabs.app.data.JobBrief
@@ -15,6 +16,7 @@ import ir.pistonlabs.app.data.SearchResult
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.work.Work
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -53,10 +55,32 @@ class ModelsTest {
     }
 
     @Test
+    fun workerRoleHidesMoney() {
+        val me = parse<Me>("me_worker")
+        assertEquals("worker", me.user.role)
+        assertFalse(me.user.perms.prices)
+        assertFalse(me.user.perms.customers)
+        assertTrue(me.user.perms.parts)
+        assertEquals("علی", me.user.technician?.name)
+        // سرور قدیمی که perms نمی‌فرستد: همه باز (مثل ۱.۱)
+        assertTrue(parse<Me>("me").user.perms.prices)
+        val j = parse<Job>("job_worker")
+        assertFalse(j.can.prices)
+        assertEquals(null, j.total)
+        assertEquals(0L, j.grandTotal)   // null → پیش‌فرض، نه خطا
+        assertTrue(j.lines.all { it.amount == 0L })
+        assertEquals("مشتری".takeIf { j.customer.name.isBlank() } ?: j.customer.name, j.customer.display)
+        val d = parse<Dashboard>("dashboard_worker")
+        assertEquals(null, d.stats)
+        assertEquals(d.openJobs.size, d.counts.openJobs)
+        assertEquals(1, d.counts.readyJobs)
+    }
+
+    @Test
     fun morningSummary() {
         val d = parse<Dashboard>("dashboard")
         val text = Work.morningText(d)
-        if (d.stats.pending + d.stats.readyJobs + d.appointments.size + d.openJobs.count { it.late } > 0) {
+        if (d.counts.pending + d.counts.readyJobs + d.appointments.size + d.openJobs.count { it.late } > 0) {
             assertTrue(text!!.startsWith("امروز: "))
         }
         val nine = Calendar.getInstance().apply { set(2026, 11, 21, 8, 30, 0); set(Calendar.MILLISECOND, 0) }

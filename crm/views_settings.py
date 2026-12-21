@@ -16,10 +16,11 @@ from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import activity, services, tenancy
+from . import activity, permissions, services, tenancy
 from .forms_settings import (
     ROLE_OWNER, BikeBrandFormSet, BikeModelFormSet, CustomerEditForm,
     ExpenseCategoryFormSet, MotorcycleFormSet, PasswordResetByOwnerForm, ServiceFormSet, ShopInfoForm,
@@ -57,10 +58,11 @@ def settings_home(request):
          "sub": shop.name, "warn": "" if shop.phone else "تلفن وارد نشده"},
         {"url": "crm:settings_services", "icon": "tag", "c": "blue", "title": "تعرفه اجرت و سرویس دوره‌ای",
          "sub": f"{services_qs.count()} خدمت فعال", "warn": f"{no_price} خدمت بدون قیمت" if no_price else ""},
-        {"url": "crm:settings_sms", "icon": "message", "c": "violet", "title": "متن پیامک‌ها",
-         "sub": "یادآوری، برآورد، آماده تحویل، بدهی، نوبت", "warn": ""},
+        {"url": "crm:settings_sms", "icon": "message", "c": "violet", "title": "پیامک‌ها",
+         "sub": "پیامک خودکار و یادآوری (متن‌ها ثابت و تأییدشده‌اند)", "warn": ""},
         {"url": "crm:settings_users", "icon": "users", "c": "teal", "title": "کاربران و دسترسی‌ها",
-         "sub": f"{users.filter(is_staff=True).count()} مدیر، {users.filter(is_staff=False).count()} شاگرد", "warn": ""},
+         "sub": f"{users.filter(is_staff=True).count()} مدیر، {users.filter(is_staff=False).count()} پذیرش/تعمیرکار؛ "
+                "دسترسی هر نقش", "warn": ""},
         {"url": "crm:settings_technicians", "icon": "user", "c": "amber", "title": "تعمیرکاران و پورسانت",
          "sub": f"{Technician.objects.filter(is_active=True).count()} تعمیرکار فعال", "warn": ""},
         {"url": "crm:settings_bikes", "icon": "bike", "c": "green", "title": "برند و مدل موتورها",
@@ -193,17 +195,37 @@ def settings_bike_brand(request, pk):
 
 @owner_required
 def settings_users(request):
+    from .models import ApiToken
+
     form = UserCreateForm(request.POST or None)
+    if request.method == "POST" and request.POST.get("form") == "access":
+        if not _demo_locked(request):
+            permissions.save_access(request.POST)
+            _saved(request, "دسترسی نقش‌ها ذخیره شد.", log="جدول دسترسی نقش‌ها عوض شد")
+        return redirect(reverse("crm:settings_users") + "#access")
     if request.method == "POST" and form.is_valid():
         user = form.save()
         _saved(request, f"کاربر «{user.username}» ساخته شد. نام کاربری و رمز را به او بدهید.",
-               log=f"کاربر جدید «{user.username}» ({'مدیر' if user.is_staff else 'شاگرد'})")
+               log=f"کاربر جدید «{user.username}» ({permissions.ROLE_LABELS[permissions.role_of(user)]})")
         return redirect("crm:settings_users")
-    users = User.objects.order_by("-is_active", "-is_staff", "username")
-    from .models import ApiToken
-
+    users = list(User.objects.order_by("-is_active", "-is_staff", "username").select_related(
+        "staff_profile__technician"))
+    for u in users:  # نقش از همان select_related (بدون پرس‌وجوی جدا برای هر کاربر)
+        profile = None if u.is_staff else getattr(u, "staff_profile", None)
+        u.role = permissions.ROLE_OWNER if u.is_staff else (profile.role if profile else permissions.ROLE_RECEPTION)
+        u.role_label = permissions.ROLE_LABELS.get(u.role, "")
+        u.tech = profile.technician if profile else None
+    table = permissions.access_table()
+    access = [{"key": key, "label": label, "help": help_text,
+               "cells": [(role, table[role][key]) for role in permissions.ROLES]}
+              for key, label, help_text, *_d in permissions.SECTIONS]
     devices = ApiToken.objects.select_related("user").order_by("-last_used_at", "-created_at")
-    return render(request, "crm/settings/users.html", {"form": form, "users": users, "devices": devices})
+    return render(request, "crm/settings/users.html", {
+        "form": form, "users": users, "devices": devices, "access": access,
+        "role_heads": [permissions.ROLE_LABELS[r] for r in permissions.ROLES],
+        "role_choices": [(r, permissions.ROLE_LABELS[r]) for r in (permissions.ROLE_OWNER, *permissions.ROLES)],
+        "technicians": Technician.objects.filter(is_active=True),
+    })
 
 
 @owner_required
@@ -229,14 +251,18 @@ def settings_user_action(request, pk):
         return redirect("crm:settings_users")
     target = get_object_or_404(User, pk=pk)
     action = request.POST.get("action")
-    if target == request.user and action in ("worker", "deactivate"):
+    role = request.POST.get("role") if action == "role" else None
+    if action in (ROLE_OWNER, "worker", "reception"):  # فرم‌های قدیمی
+        role, action = action, "role"
+    if target == request.user and (action == "deactivate" or (action == "role" and role != ROLE_OWNER)):
         messages.error(request, "دسترسی یا حساب خودتان را نمی‌توانید از اینجا کم کنید.")
         return redirect("crm:settings_users")
-    if action in (ROLE_OWNER, "worker"):
-        target.is_staff = action == ROLE_OWNER
-        target.save(update_fields=["is_staff"])
-        _saved(request, f"دسترسی «{target.username}» عوض شد.",
-               log=f"دسترسی «{target.username}»: {'مدیر' if target.is_staff else 'شاگرد'}")
+    if action == "role":
+        tech_id = request.POST.get("technician") or ""
+        tech = Technician.objects.filter(pk=tech_id).first() if tech_id.isdigit() else None
+        permissions.set_role(target, role, tech)
+        label = permissions.ROLE_LABELS[permissions.role_of(target)]
+        _saved(request, f"نقش «{target.username}» شد «{label}».", log=f"نقش «{target.username}»: {label}")
     elif action == "deactivate":
         target.is_active = False
         target.save(update_fields=["is_active"])

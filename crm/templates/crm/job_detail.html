@@ -7,13 +7,13 @@
     <span class="avatar lg av-{{ customer.phone|avatar }}">{{ customer.full_name|default:"؟"|initial }}</span>
     <div class="grow">
       <div class="crumb"><a href="{% url 'crm:jobs_board' %}">کارها</a>{% icon "chev-left" "sm" %}کار #{{ job.no|fa }} · پذیرش {{ job.date|jdate }}</div>
-      <h1 style="margin:0"><a href="{% url 'crm:customer_detail' customer.pk %}" style="color:inherit">{{ customer.full_name|default:customer.phone|fa }}</a></h1>
+      <h1 style="margin:0">{% if acl.customers %}<a href="{% url 'crm:customer_detail' customer.pk %}" style="color:inherit">{{ customer.full_name|default:customer.phone|fa }}</a>{% else %}{{ customer.full_name|default:"مشتری" }}{% endif %}</h1>
       <div class="muted">{% icon "bike" "sm" %} {{ job.motorcycle|bike }}{% if job.km %} · کیلومتر {{ job.km|money }}{% endif %}{% if job.technician %} · تعمیرکار: {{ job.technician }}{% endif %}</div>
     </div>
     <div class="actions no-print">
-      <a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>
-      <a class="btn secondary sm" href="{% url 'crm:job_receipt' job.pk %}" target="_blank">{% icon "printer" "sm" %}رسید</a>
-      <a class="btn secondary sm" href="{% url 'crm:job_invoice' job.pk %}" target="_blank">{% icon "file" "sm" %}فاکتور رسمی</a>
+      {% if acl.customers %}<a class="btn secondary sm" href="tel:{{ customer.phone }}">{% icon "phone" "sm" %}تماس</a>{% endif %}
+      {% if acl.intake or acl.prices %}<a class="btn secondary sm" href="{% url 'crm:job_receipt' job.pk %}" target="_blank">{% icon "printer" "sm" %}رسید</a>{% endif %}
+      {% if acl.prices %}<a class="btn secondary sm" href="{% url 'crm:job_invoice' job.pk %}" target="_blank">{% icon "file" "sm" %}فاکتور رسمی</a>{% endif %}
     </div>
   </div>
   <form method="post" action="{% url 'crm:job_status' job.pk %}" class="status-track no-print">{% csrf_token %}
@@ -23,7 +23,7 @@
     {% endfor %}
   </form>
   {% if job.opening %}<p class="note" style="margin:.8rem 0 0">{% icon "history" "sm" %} این کارت <b>بدهی قبلی</b> مشتری است (از قبل از پیستون). در مانده و بدهکاران هست، ولی در فروش و سود ماه حساب نمی‌شود. پرداختش را مثل بقیه کارها ثبت کنید.</p>{% endif %}
-  {% if job.urgent or job.promised_date %}<p class="small" style="margin:.6rem 0 0">{% if job.urgent %}<span class="pill tag-urgent">فوری</span> {% endif %}{% if job.promised_date %}{% if job.is_late %}<span class="pill tag-late">{% icon "clock" %}دیر شده · موعد {{ job.promised_date|jdate }}</span>{% else %}<span class="muted">{% icon "clock" "sm" %} موعد تحویل: {{ job.promised_date|jdate }}</span>{% endif %}{% endif %}{% if job.estimate %} <span class="muted">· هزینه تقریبی {{ job.estimate|money }} تومان</span>{% endif %}</p>{% endif %}
+  {% if job.urgent or job.promised_date %}<p class="small" style="margin:.6rem 0 0">{% if job.urgent %}<span class="pill tag-urgent">فوری</span> {% endif %}{% if job.promised_date %}{% if job.is_late %}<span class="pill tag-late">{% icon "clock" %}دیر شده · موعد {{ job.promised_date|jdate }}</span>{% else %}<span class="muted">{% icon "clock" "sm" %} موعد تحویل: {{ job.promised_date|jdate }}</span>{% endif %}{% endif %}{% if job.estimate and acl.prices %} <span class="muted">· هزینه تقریبی {{ job.estimate|money }} تومان</span>{% endif %}</p>{% endif %}
   {% if job.warranty_of %}
     <div class="note {% if job.warranty_covered %}{% else %}warn{% endif %}" style="margin:.8rem 0 0">
       <div class="warranty-box">
@@ -54,12 +54,12 @@
       </form>
     </div>
   {% endif %}
-  {% if customer_balance > 0 and customer_balance != job.balance %}
+  {% if acl.prices and customer_balance > 0 and customer_balance != job.balance %}
     <p class="note warn" style="margin:.8rem 0 0">{% icon "alert" "sm" %} این مشتری از قبل {{ customer_balance|money }} تومان بدهی دارد.</p>
   {% endif %}
   {% if open_recos %}
     <div class="note" style="margin:.8rem 0 0">{% icon "bulb" "sm" %} کارهای پیشنهادی دفعه‌های قبل برای این موتور:
-      {% for r in open_recos %}<span class="chip">{{ r.description }}{% if r.estimate %} ({{ r.estimate|short_money }}){% endif %}</span>{% endfor %}
+      {% for r in open_recos %}<span class="chip">{{ r.description }}{% if r.estimate and acl.prices %} ({{ r.estimate|short_money }}){% endif %}</span>{% endfor %}
     </div>
   {% endif %}
 </div>
@@ -68,18 +68,18 @@
 <div>
   <div class="card" id="lines">
     <div class="card-head"><h2><span class="h-ico">{% icon "receipt" %}</span>اجرت و قطعه</h2>
-      {% if job.grand_total %}<span class="pill lg c-brand">{{ job.grand_total|money }} تومان</span>{% endif %}</div>
+      {% if job.grand_total and acl.prices %}<span class="pill lg c-brand">{{ job.grand_total|money }} تومان</span>{% endif %}</div>
     {% if job.lines.all %}
     <div class="table-wrap">
     <table class="lines">
-      <thead><tr><th>شرح</th><th class="num">تعداد</th><th class="num">قیمت واحد</th><th class="num">جمع</th><th class="no-print"></th></tr></thead>
+      <thead><tr><th>شرح</th><th class="num">تعداد</th>{% if acl.prices %}<th class="num">قیمت واحد</th><th class="num">جمع</th>{% endif %}<th class="no-print"></th></tr></thead>
       <tbody>
         {% for l in job.lines.all %}
         <tr>
           <td>{{ l.description }} <span class="pill {% if l.kind == 'part' %}c-blue{% elif l.kind == 'labor' %}c-brand{% else %}c-gray{% endif %}">{{ l.get_kind_display }}</span></td>
           <td class="num">{{ l.qty|qty }}</td>
-          <td class="num">{{ l.unit_price|money }}</td>
-          <td class="num strong">{{ l.amount|money }}</td>
+          {% if acl.prices %}<td class="num">{{ l.unit_price|money }}</td>
+          <td class="num strong">{{ l.amount|money }}</td>{% endif %}
           <td class="no-print">
             <form method="post" action="{% url 'crm:job_line_delete' job.pk l.pk %}">{% csrf_token %}
               <button class="btn ghost" type="submit" title="حذف" onclick="return confirm('این ردیف حذف شود؟')">{% icon "trash" "sm" %}</button>
@@ -88,13 +88,13 @@
         </tr>
         {% endfor %}
       </tbody>
-      <tfoot>
+      {% if acl.prices %}<tfoot>
         <tr><td colspan="3" class="muted">اجرت</td><td class="num">{{ job.labor_total|money }}</td><td></td></tr>
         <tr><td colspan="3" class="muted">قطعه</td><td class="num">{{ job.parts_total|money }}</td><td></td></tr>
         {% if job.discount %}<tr><td colspan="3" class="muted">تخفیف</td><td class="num">−{{ job.discount|money }}</td><td></td></tr>{% endif %}
         {% if job.warranty_waived %}<tr><td colspan="3" class="muted">گارانتی (رایگان)</td><td class="num">−{{ job.warranty_waived|money }}</td><td></td></tr>{% endif %}
         <tr class="grand"><td colspan="3">جمع کل (تومان)</td><td class="num">{{ job.grand_total|money }}</td><td></td></tr>
-      </tfoot>
+      </tfoot>{% endif %}
     </table>
     </div>
     {% else %}
@@ -111,13 +111,13 @@
       <div class="field" data-kind="part" hidden>{{ line_form.part }}</div>
       <div class="field"><input type="text" name="description" id="id_description" placeholder="شرح (اگر از لیست انتخاب شد، لازم نیست)" maxlength="150"></div>
       <div class="field"><input type="text" name="qty" id="id_qty" inputmode="decimal" placeholder="تعداد: ۱"></div>
-      <div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" data-money placeholder="قیمت (تومان)"></div>
+      {% if acl.prices %}<div class="field"><input type="text" name="unit_price" id="id_unit_price" inputmode="numeric" data-money placeholder="قیمت (تومان)"></div>{% endif %}
       <button class="btn primary" type="submit">{% icon "plus" "sm" %}افزودن</button>
       <div class="help wide muted" id="line-help"></div>
     </form>
   </div>
 
-  <div class="card" id="payments">
+  {% if acl.prices %}<div class="card" id="payments">
     <div class="card-head">
       <h2><span class="h-ico c-green">{% icon "wallet" %}</span>پرداخت</h2>
       <div>{% if job.balance > 0 %}<span class="pill lg c-rose">مانده: {{ job.balance|money }}</span>{% elif job.balance < 0 %}<span class="pill lg c-blue">بستانکاری مشتری: {{ job.overpayment|money }}</span>{% elif job.grand_total %}<span class="pill lg c-green">{% icon "check" %}تسویه شد</span>{% endif %}</div>
@@ -145,7 +145,7 @@
       <div class="field" style="align-self:end"><button class="btn ok block" type="submit">{% icon "check" "sm" %}ثبت پرداخت</button></div>
     </form>
     <p class="muted" style="margin:.6rem 0 0">مبلغ پرداخت‌نشده بعد از «تحویل شد» در لیست بدهکاران می‌آید.</p>
-  </div>
+  </div>{% endif %}
 
   <div class="card" id="photos">
     <div class="card-head"><h2><span class="h-ico c-violet">{% icon "camera" %}</span>عکس‌ها</h2><span class="muted">{{ photos|length|fa }} عکس</span></div>
@@ -197,7 +197,7 @@
   </div>
   {% endif %}
 
-  <div class="card no-print">
+  {% if acl.prices %}<div class="card no-print">
     <div class="card-head"><h2><span class="h-ico c-blue">{% icon "message" %}</span>ارتباط با مشتری</h2></div>
     <div class="form-grid">
       {% if job.lines.all and not job.warranty_covered %}
@@ -214,7 +214,7 @@
     {% if job.approval_changed %}<p class="note warn" style="margin-top:.7rem">{% icon "alert" %}مشتری {{ job.approved_total|money }} تومان را تأیید کرده بود؛ جمع الان {{ job.grand_total|money }} تومان است. لینک را دوباره بفرستید تا مبلغ جدید را تأیید کند.</p>
     {% elif job.approved_at %}<p class="pill c-green lg" style="margin-top:.7rem">{% icon "check" %}مشتری {% if job.approved_total is not None %}{{ job.approved_total|money }} تومان{% else %}هزینه{% endif %} را تأیید کرد · {{ job.approved_at|jdate }}</p>{% endif %}
     {% if auto_send and shop.auto_status_sms %}<p class="muted" style="margin:.6rem 0 0">با زدن «آماده تحویل»، پیامک خودکار برای مشتری می‌رود.</p>{% endif %}
-  </div>
+  </div>{% endif %}
 
   <div class="card" id="recos">
     <div class="card-head"><h2><span class="h-ico c-amber">{% icon "bulb" %}</span>کار پیشنهادی برای بعد</h2></div>
@@ -223,7 +223,7 @@
     <ul class="list" style="margin-bottom:.6rem">
       {% for r in recos %}
       <li class="row">
-        <div class="grow"><div class="strong">{{ r.description }}</div><div class="muted">{% if r.estimate %}حدود {{ r.estimate|money }} ت · {% endif %}پیگیری {{ r.follow_up|jdate }}</div></div>
+        <div class="grow"><div class="strong">{{ r.description }}</div><div class="muted">{% if r.estimate and acl.prices %}حدود {{ r.estimate|money }} ت · {% endif %}پیگیری {{ r.follow_up|jdate }}</div></div>
         <span class="pill {% if r.status == 'done' %}c-green{% elif r.status == 'dismissed' %}c-gray{% else %}c-amber{% endif %}">{{ r.get_status_display }}</span>
         <form method="post" action="{% url 'crm:reco_update' r.pk %}" class="no-print">{% csrf_token %}<input type="hidden" name="next" value="{% url 'crm:job_detail' job.pk %}#recos"><button class="btn ghost" name="action" value="delete" onclick="return confirm('حذف شود؟')">{% icon "trash" "sm" %}</button></form>
       </li>
@@ -233,7 +233,7 @@
     <form method="post" action="{% url 'crm:reco_add' job.pk %}" class="form-grid no-print">{% csrf_token %}
       <div class="field">{{ reco_form.description }}</div>
       <div class="form-grid two">
-        <div class="field"><label for="id_reco-estimate">{{ reco_form.estimate.label }}</label>{{ reco_form.estimate }}</div>
+        {% if acl.prices %}<div class="field"><label for="id_reco-estimate">{{ reco_form.estimate.label }}</label>{{ reco_form.estimate }}</div>{% endif %}
         <div class="field"><label for="id_reco-after_days">{{ reco_form.after_days.label }}</label>{{ reco_form.after_days }}</div>
       </div>
       <button class="btn soft c-amber" type="submit">{% icon "plus" "sm" %}ثبت کار پیشنهادی</button>
@@ -258,12 +258,12 @@
       <div class="field"><label for="id_customer_note">توضیح برای مشتری <span class="muted small">— روی رسید چاپ می‌شود</span></label>{{ edit_form.customer_note }}</div>
       <div class="form-grid two">
         <div class="field"><label for="id_promised_date">موعد تحویل</label>{{ edit_form.promised_date }}{% for e in edit_form.promised_date.errors %}<div class="errors">{{ e }}</div>{% endfor %}</div>
-        <div class="field"><label for="id_estimate">هزینه تقریبی (تومان)</label>{{ edit_form.estimate }}</div>
+        {% if acl.prices %}<div class="field"><label for="id_estimate">هزینه تقریبی (تومان)</label>{{ edit_form.estimate }}</div>{% endif %}
         <label class="check span-all">{{ edit_form.urgent }} فوری (بالای لیست کارها)</label>
         <div class="field"><label for="id_technician">تعمیرکار</label>{{ edit_form.technician }}</div>
         <div class="field"><label for="id_km">کیلومتر</label>{{ edit_form.km }}</div>
-        <div class="field"><label for="id_discount">تخفیف (تومان)</label>{{ edit_form.discount }}</div>
-        {% if not job.warranty_of %}<div class="field"><label for="id_warranty_days">گارانتی (روز)</label>{{ edit_form.warranty_days }}<div class="help muted small">خالی = پیش‌فرض مغازه ({{ shop.warranty_days|fa }} روز). صفر = بدون گارانتی.</div></div>{% endif %}
+        {% if acl.prices %}<div class="field"><label for="id_discount">تخفیف (تومان)</label>{{ edit_form.discount }}</div>{% endif %}
+        {% if not job.warranty_of and acl.prices %}<div class="field"><label for="id_warranty_days">گارانتی (روز)</label>{{ edit_form.warranty_days }}<div class="help muted small">خالی = پیش‌فرض مغازه ({{ shop.warranty_days|fa }} روز). صفر = بدون گارانتی.</div></div>{% endif %}
       </div>
       <button class="btn secondary no-print" type="submit">{% icon "check" "sm" %}ذخیره مشخصات</button>
     </form>
@@ -308,17 +308,17 @@
   form.querySelectorAll("input[name=kind]").forEach((r) => r.addEventListener("change", show));
   form.querySelector("[name=service_type]").addEventListener("change", (e) => {
     const p = services[e.target.value];
-    price.placeholder = p ? "تعرفه: " + fa(p) : "قیمت (تومان)";
+    if (price) price.placeholder = p ? "تعرفه: " + fa(p) : "قیمت (تومان)";
   });
   form.querySelector("[name=part]").addEventListener("change", (e) => {
     const p = parts[e.target.value];
-    if (!p) { help.textContent = ""; price.placeholder = "قیمت (تومان)"; return; }
-    price.placeholder = "قیمت فروش: " + fa(p.price);
+    if (!p) { help.textContent = ""; if (price) price.placeholder = "قیمت (تومان)"; return; }
+    if (price) price.placeholder = "قیمت فروش: " + fa(p.price);
     help.textContent = "موجودی انبار: " + fa(p.stock);
   });
   show();
   const copy = document.getElementById("copy-link");
-  copy.addEventListener("click", async () => {
+  if (copy) copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(copy.dataset.link); copy.lastChild.textContent = "کپی شد ✔"; }
     catch (e) { prompt("لینک مشتری:", copy.dataset.link); }
   });

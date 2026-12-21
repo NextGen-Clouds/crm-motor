@@ -678,6 +678,10 @@ textarea.sms-text { font-size: .92rem; }
 .role-pick label { display: flex; gap: .55rem; align-items: center; border: 1px solid var(--line-2); border-radius: 12px; padding: .6rem .75rem; cursor: pointer; }
 .role-pick label:has(input:checked) { border-color: var(--brand); background: var(--brand-50); font-weight: 700; }
 .role-pick input { accent-color: var(--brand-600); width: 18px; height: 18px; }
+.role-row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.role-row select { flex: 1 1 8rem; min-width: 0; }
+.access-table th.c, .access-table td.c { text-align: center; width: 5.5rem; }
+.access-table input.acc { accent-color: var(--brand-600); width: 22px; height: 22px; cursor: pointer; }
 .user-actions summary { cursor: pointer; color: var(--muted); font-size: .82rem; margin-top: .35rem; }
 
 .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }

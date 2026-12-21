@@ -2,7 +2,7 @@
 {% load crm_tags %}
 {% block title %}کاربران{% endblock %}
 {% block content %}
-{% include "crm/settings/_head.html" with icon="users" c="teal" title="کاربران و دسترسی‌ها" sub="مدیر همه‌چیز را می‌بیند. شاگرد فقط کار روزانه (پذیرش، کارت کار، مشتری، نوبت، انبار، فروش قطعه)؛ صندوق، سود، هزینه و قیمت خرید را نمی‌بیند." %}
+{% include "crm/settings/_head.html" with icon="users" c="teal" title="کاربران و دسترسی‌ها" sub="سه نقش: مدیر همه‌چیز را می‌بیند. «پذیرش» و «تعمیرکار» فقط بخش‌هایی را که پایین همین صفحه تیک زده‌اید. صندوق، سود، هزینه و قیمت خرید همیشه فقط برای مدیر است." %}
 <div class="grid-2">
   <div class="card flush">
     <ul class="list pad">
@@ -15,14 +15,22 @@
             <div class="muted" dir="ltr" style="text-align:right">{{ u.username }}</div>
             <div class="muted small">{% if u.last_login %}آخرین ورود {{ u.last_login|jdate }}{% else %}هنوز وارد نشده{% endif %}</div>
           </div>
-          {% if not u.is_active %}<span class="pill c-gray">غیرفعال</span>{% elif u.is_staff %}<span class="pill c-violet">{% icon "star" %}مدیر</span>{% else %}<span class="pill c-teal">شاگرد</span>{% endif %}
+          {% if not u.is_active %}<span class="pill c-gray">غیرفعال</span>{% elif u.is_staff %}<span class="pill c-violet">{% icon "star" %}مدیر</span>{% elif u.role == "worker" %}<span class="pill c-amber">{% icon "wrench" %}تعمیرکار{% if u.tech %} · {{ u.tech }}{% endif %}</span>{% else %}<span class="pill c-teal">پذیرش</span>{% endif %}
         </div>
         <details class="user-actions">
           <summary>تغییرات</summary>
+          {% if u != user %}
+          <form method="post" action="{% url 'crm:settings_user_action' u.pk %}" class="role-row" style="margin-top:.5rem">{% csrf_token %}
+            <select name="role" aria-label="نقش">{% for v, l in role_choices %}<option value="{{ v }}"{% if v == u.role %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+            <select name="technician" aria-label="تعمیرکار">
+              <option value="">{% if u.tech %}— بدون اتصال —{% else %}— تعمیرکار با همین نام —{% endif %}</option>
+              {% for t in technicians %}<option value="{{ t.pk }}"{% if u.tech and u.tech.pk == t.pk %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
+            </select>
+            <button class="btn secondary sm" name="action" value="role">ذخیره نقش</button>
+          </form>
+          {% endif %}
           <form method="post" action="{% url 'crm:settings_user_action' u.pk %}" class="actions" style="justify-content:flex-start;margin-top:.5rem">{% csrf_token %}
             {% if u != user %}
-              {% if u.is_staff %}<button class="btn secondary sm" name="action" value="worker">تبدیل به شاگرد</button>
-              {% else %}<button class="btn secondary sm" name="action" value="owner">تبدیل به مدیر</button>{% endif %}
               {% if u.is_active %}<button class="btn ghost sm" name="action" value="deactivate" onclick="return confirm('این حساب غیرفعال شود؟ دیگر نمی‌تواند وارد شود.')">غیرفعال کردن</button>
               {% else %}<button class="btn secondary sm" name="action" value="activate">فعال کردن</button>{% endif %}
             {% endif %}
@@ -63,8 +71,37 @@
       <div class="field"><label>{{ form.role.label }}</label>
         <div class="role-pick">{% for r in form.role %}<label>{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
       </div>
+      <div class="field" id="tech-field"><label for="{{ form.technician.id_for_label }}">{{ form.technician.label }}</label>{{ form.technician }}
+        <div class="help">{{ form.technician.help_text }}</div></div>
       <button class="btn primary" type="submit">{% icon "check" "sm" %}ساخت کاربر</button>
     </form>
   </div>
 </div>
+
+<div class="card" id="access" style="margin-top:1rem">
+  <div class="card-head"><h2><span class="h-ico c-violet">{% icon "lock" %}</span>هر نقش چه چیزهایی را ببیند؟</h2></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="form" value="access">
+    <div class="table-wrap"><table class="table access-table">
+      <thead><tr><th>بخش</th>{% for h in role_heads %}<th class="c">{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in access %}
+        <tr><td><div class="strong">{{ row.label }}</div><div class="muted small">{{ row.help }}</div></td>
+          {% for role, on in row.cells %}<td class="c"><input type="checkbox" class="acc" name="{{ role }}__{{ row.key }}" aria-label="{{ row.label }}"{% if on %} checked{% endif %}></td>{% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="muted small">تعمیرکاری که «همه کارها» برایش خاموش است، فقط کارهایی را می‌بیند که در کارت کار به اسم خودش ثبت شده، و در منو «سهم من» را دارد: کارهای این ماه، پورسانت و پرداختی‌هایش. مدیر همیشه همه‌چیز را می‌بیند.</p>
+    <button class="btn primary" type="submit">{% icon "check" "sm" %}ذخیره دسترسی‌ها</button>
+  </form>
+</div>
+<script>
+(function () {
+  const field = document.getElementById("tech-field");
+  const radios = document.querySelectorAll("input[name=role]");
+  function sync() { const r = document.querySelector("input[name=role]:checked"); field.hidden = !r || r.value !== "worker"; }
+  radios.forEach((r) => r.addEventListener("change", sync));
+  sync();
+})();
+</script>
 {% endblock %}
