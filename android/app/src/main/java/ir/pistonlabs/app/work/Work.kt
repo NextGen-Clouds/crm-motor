@@ -24,6 +24,7 @@ import ir.pistonlabs.app.data.Dashboard
 import ir.pistonlabs.app.data.counts
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.util.Fa
+import ir.pistonlabs.app.util.Jalali
 import ir.pistonlabs.app.widget.JobsWidget
 import kotlinx.coroutines.flow.first
 import java.util.Calendar
@@ -37,6 +38,8 @@ object Work {
     private const val SYNC = "widget-sync"
     private const val WATCH = "events-watch"
     private const val MORNING_HOUR = 9
+    private const val EVENING = "evening"
+    const val EVENING_HOUR = 21
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -51,6 +54,11 @@ object Work {
         } else {
             wm.cancelUniqueWork(MORNING)
         }
+        val evening = PeriodicWorkRequestBuilder<EveningWorker>(1, TimeUnit.DAYS)
+            .setInitialDelay(untilNext(EVENING_HOUR), TimeUnit.MILLISECONDS)
+            .setConstraints(online)
+            .build()
+        wm.enqueueUniquePeriodicWork(EVENING, ExistingPeriodicWorkPolicy.KEEP, evening)
         val sync = PeriodicWorkRequestBuilder<SyncWorker>(2, TimeUnit.HOURS).setConstraints(online).build()
         wm.enqueueUniquePeriodicWork(SYNC, ExistingPeriodicWorkPolicy.KEEP, sync)
         val watch = PeriodicWorkRequestBuilder<EventsWorker>(15, TimeUnit.MINUTES).setConstraints(online).build()
@@ -65,6 +73,8 @@ object Work {
         }
         return next.timeInMillis - now.timeInMillis
     }
+
+    fun isEvening(now: Calendar = Calendar.getInstance()): Boolean = now.get(Calendar.HOUR_OF_DAY) >= 19
 
     /** متن اعلان صبح؛ اگر چیزی برای گفتن نیست null */
     fun morningText(d: Dashboard): String? {
@@ -105,7 +115,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** هر ۱۵ دقیقه: مشتری برآورد را با لینک تأیید کرد؟ (بدون سرویس‌های گوگل) */
+/** هر ۱۵ دقیقه: مشتری برآورد را با لینک تأیید کرد، یا نوبت آنلاین خواست؟ (بدون سرویس‌های گوگل) */
 class EventsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as PistonApp).container
@@ -113,8 +123,50 @@ class EventsWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val since = c.session.eventsSince()
         val ev = runCatching { c.api.events(since) }.getOrNull() ?: return Result.success()
         // بار اول فقط نقطه شروع را نگه می‌داریم تا خبرهای قدیمی یک‌جا نیاید
-        if (since != null) ev.approvals.forEach { a -> notifyApproval(applicationContext, a) }
+        if (since != null) {
+            ev.approvals.forEach { a -> notifyApproval(applicationContext, a) }
+            ev.requests.forEach { r -> notifyRequest(applicationContext, r) }
+        }
         if (ev.now.isNotBlank()) c.session.setEventsSince(ev.now)
+        return Result.success()
+    }
+}
+
+private fun mayNotify(context: Context) = Build.VERSION.SDK_INT < 33 ||
+    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+private fun show(context: Context, id: Int, channel: String, title: String, text: String, link: String, high: Boolean = false) {
+    if (!mayNotify(context)) return
+    val open = PendingIntent.getActivity(
+        context, id, Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(link)),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val n = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_stat_piston).setColor(0xFFEA580C.toInt())
+        .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setPriority(if (high) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+        .setContentIntent(open).setAutoCancel(true).build()
+    runCatching { NotificationManagerCompat.from(context).notify(id, n) }
+}
+
+private fun notifyRequest(context: Context, r: ir.pistonlabs.app.data.Appointment) {
+    val whenText = listOf(Jalali.pretty(r.date?.fa), r.time.takeIf { it.isNotBlank() }?.let { "ساعت ${Fa.digits(it)}" })
+        .filterNot { it.isNullOrBlank() }.joinToString("، ")
+    val what = listOf(r.bike, r.service).filter { it.isNotBlank() }.joinToString(" · ")
+    show(context, 20_000_000 + r.id, Work.EVENTS, "📅 درخواست نوبت: ${r.display}",
+        listOf(whenText, what, "برای تأیید بزنید").filter { it.isNotBlank() }.joinToString("\n"), "piston://home", high = true)
+}
+
+/** ساعت ۹ شب: امروز چند موتور آمد، چقدر دریافت شد، چه کسی بدهکار ماند، صندوق بسته شد یا نه (فقط مدیر) */
+class EveningWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val c = (applicationContext as PistonApp).container
+        val account = c.session.current() ?: return Result.success()
+        if (!account.owner || !c.session.prefs.first().evening) return Result.success()
+        // گوشی شب خاموش یا بی‌اینترنت بوده: صبح، «خلاصه شب» معنی ندارد
+        if (!Work.isEvening()) return Result.success()
+        val s = runCatching { c.api.evening() }.getOrNull() ?: return Result.success()
+        if (!s.quiet && s.text.isNotBlank()) show(applicationContext, 2, Work.CHANNEL, "خلاصه امروز ${account.shopName}".trim(), s.text, "piston://evening")
         return Result.success()
     }
 }

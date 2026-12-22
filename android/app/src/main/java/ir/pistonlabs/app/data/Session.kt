@@ -30,7 +30,8 @@ data class Prefs(
     val theme: String = "auto",          // auto | light | dark
     val lock: Boolean = false,           // قفل اثر انگشت
     val notify: Boolean = true,          // اعلان صبح (یادآوری‌ها و آماده تحویل)
-    val events: Boolean = true,          // خبر فوری: مشتری برآورد را تأیید کرد
+    val events: Boolean = true,          // خبر فوری: مشتری برآورد را تأیید کرد، یا نوبت آنلاین خواست
+    val evening: Boolean = true,         // خلاصه شب ساعت ۹ (فقط مدیر)
 )
 
 class Session(private val context: Context) {
@@ -51,6 +52,7 @@ class Session(private val context: Context) {
         val subOk = booleanPreferencesKey("sub_ok")
         val events = booleanPreferencesKey("events")
         val eventsSince = stringPreferencesKey("events_since")
+        val evening = booleanPreferencesKey("evening")
         val perms = stringPreferencesKey("perms")
         val roleLabel = stringPreferencesKey("role_label")
         val tech = stringPreferencesKey("technician")
@@ -77,7 +79,7 @@ class Session(private val context: Context) {
 
     val prefs: Flow<Prefs> = context.store.data.map { p ->
         Prefs(theme = p[K.theme] ?: "auto", lock = p[K.lock] ?: false, notify = p[K.notify] ?: true,
-            events = p[K.events] ?: true)
+            events = p[K.events] ?: true, evening = p[K.evening] ?: true)
     }
 
     /** آخرین تعمیرگاهی که انتخاب شد (برای ورود دوباره) */
@@ -143,6 +145,7 @@ class Session(private val context: Context) {
     }
 
     suspend fun setEvents(value: Boolean) = context.store.edit { it[K.events] = value }
+    suspend fun setEvening(value: Boolean) = context.store.edit { it[K.evening] = value }
     suspend fun eventsSince(): String? = context.store.data.first()[K.eventsSince]
     suspend fun setEventsSince(value: String) = context.store.edit { it[K.eventsSince] = value }
 

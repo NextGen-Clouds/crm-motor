@@ -52,6 +52,32 @@ class ApiTest {
     }
 
     @Test
+    fun voiceBookingAndPackageRequests() = runBlocking {
+        server.enqueue(Fixtures.result())
+        val file = java.io.File.createTempFile("voice", ".m4a").apply { writeBytes(ByteArray(300) { 7 }) }
+        assertEquals(2, api.uploadVoice(45, file, 12).job.voices.size)
+        server.takeRequest().let { r ->
+            assertEquals("/api/v1/jobs/45/voices/", r.path)
+            val body = r.body.readUtf8()
+            assertTrue(body.contains("name=\"seconds\"") && body.contains("filename=\"voice.m4a\""))
+        }
+        server.enqueue(MockResponse().setBody("{\"sms\":\"phone\",\"error\":\"\",\"text\":\"سلام\",\"phone\":\"09120000000\"}"))
+        assertEquals("phone", api.decide(6, accept = true).sms)
+        server.takeRequest().let { r ->
+            assertEquals("/api/v1/appointments/6/status/", r.path)
+            assertTrue(r.body.readUtf8().contains("booked"))
+        }
+        server.enqueue(Fixtures.result())
+        api.addPackage(45, 2)
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"package\":2"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("SOUND"))
+        val target = java.io.File(file.parentFile, "down.audio").apply { delete() }
+        api.downloadVoice(3, target)
+        assertEquals("SOUND", target.readText())
+        assertEquals("Token pst_test", server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
     fun unauthorizedSignsOut() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401).setBody("{\"error\":\"auth\",\"message\":\"دوباره وارد شوید.\"}"))
         try {

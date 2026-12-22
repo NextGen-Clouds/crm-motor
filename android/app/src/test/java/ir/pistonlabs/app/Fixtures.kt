@@ -24,6 +24,7 @@ object Fixtures {
                 path == "me" -> json("me_worker")
                 path == "dashboard" -> json("dashboard_worker")
                 path.matches(Regex("jobs/\\d+")) -> json("job_worker")
+                path == "catalog" -> json("catalog_worker")
                 path == "customers" || path == "lookup" ->
                     MockResponse().setResponseCode(403).setBody("{\"error\":\"no_access\",\"message\":\"این بخش برای شما باز نیست.\"}")
                 else -> shop.dispatch(request)
@@ -47,7 +48,10 @@ object Fixtures {
                 path.matches(Regex("customers/\\d+")) -> json("customer")
                 path == "due" -> json("due")
                 path == "search" -> json("search")
+                path == "lookup" && request.requestUrl?.queryParameter("plate") != null -> json("lookup_plate")
                 path == "lookup" -> json("lookup")
+                path == "scan" -> json("scan_bike")
+                path == "evening" -> json("evening")
                 path == "parts" -> json("parts")
                 path == "devices" -> json("devices")
                 path == "app" -> MockResponse().setBody("{\"version_code\":0}")

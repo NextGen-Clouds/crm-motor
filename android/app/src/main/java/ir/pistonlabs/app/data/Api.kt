@@ -27,6 +27,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.UUID
@@ -247,6 +248,45 @@ class Api(
             .build()
         return call(JobResult.serializer(), shopBase(), "jobs/$id/photos", "POST", body = body)
     }
+
+    suspend fun addPackage(id: Int, pack: Int): JobResult = post("jobs/$id/package", buildJsonObject { put("package", pack) })
+    suspend fun repeatLast(id: Int): JobResult = post("jobs/$id/repeat")
+
+    /** موتور جامانده: پیامک «آماده تحویل» دوباره */
+    suspend fun pickupSms(id: Int): JobSms = post("jobs/$id/pickup-sms")
+
+    suspend fun uploadVoice(id: Int, file: java.io.File, seconds: Int): JobResult {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("seconds", seconds.toString())
+            .addFormDataPart("audio", "voice.m4a", file.asRequestBody("audio/mp4".toMediaType()))
+            .build()
+        return call(JobResult.serializer(), shopBase(), "jobs/$id/voices", "POST", body = body)
+    }
+
+    suspend fun deleteVoice(id: Int): JobResult = delete("voices/$id")
+
+    /** فایل صدا را (با توکن) در [target] می‌گذارد */
+    suspend fun downloadVoice(id: Int, target: java.io.File): Unit = withContext(Dispatchers.IO) {
+        val token = session.current()?.token ?: throw ApiException(401, "auth", "دوباره وارد شوید.")
+        val request = Request.Builder().url(shopBase().newBuilder().addPathSegments("voices/$id/").build())
+            .header("Authorization", "Token $token").build()
+        try {
+            client.newCall(request).execute().use { r ->
+                if (!r.isSuccessful) throw ApiException(r.code, "voice", "صدا پیدا نشد.")
+                val part = java.io.File(target.path + ".part")
+                part.outputStream().use { out -> r.body!!.byteStream().copyTo(out) }
+                part.renameTo(target)
+            }
+        } catch (e: IOException) {
+            throw ApiException(0, "offline", "اینترنت وصل نیست؛ صدا پخش نشد.")
+        }
+    }
+
+    suspend fun plate(q: String): List<PlateHit> = get<Lookup>("lookup", mapOf("plate" to q)).plates
+    suspend fun scan(code: String): Scanned = get("scan", mapOf("c" to code))
+    suspend fun decide(id: Int, accept: Boolean): Decision =
+        post("appointments/$id/status", buildJsonObject { put("status", if (accept) "booked" else "cancelled") })
+    suspend fun evening(): Evening = get("evening")
 
     /** آدرس کامل عکس (با توکن در هدر بارگذاری می‌شود) */
     suspend fun absolute(path: String): String {

@@ -59,12 +59,12 @@ class PistonApp : Application(), ImageLoaderFactory {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(Work.CHANNEL, "کارهای امروز", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "یادآوری سرویس مشتری‌ها و موتورهای آماده تحویل، هر روز صبح"
+                    description = "صبح: یادآوری‌ها و موتورهای آماده؛ شب: خلاصه روز برای مدیر"
                 }
             )
             nm.createNotificationChannel(
                 NotificationChannel(Work.EVENTS, "خبرهای فوری", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "مشتری برآورد را تأیید کرد؛ پذیرش بدون اینترنت ثبت شد"
+                    description = "مشتری برآورد را تأیید کرد؛ نوبت آنلاین خواست؛ پذیرش بدون اینترنت ثبت شد"
                 }
             )
         }

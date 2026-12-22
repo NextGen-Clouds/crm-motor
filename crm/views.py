@@ -164,9 +164,7 @@ def _phone_initial(request):
 def _package_choices(form, prices):
     """پکیج‌ها برای دکمه‌های فرم پذیرش؛ «on» یعنی فرم با خطا برگشته و این پکیج انتخاب شده بود."""
     chosen = {str(v) for v in (form["packages"].value() or [])}
-    return [{**services.package_info(p, prices), "on": str(p.pk) in chosen,
-             "service_ids": [i.service_type_id for i in p.items.all() if i.service_type_id and i.usable]}
-            for p in services.active_packages()]
+    return [{**services.package_info(p, prices), "on": str(p.pk) in chosen} for p in services.active_packages()]
 
 
 def _form_context(form, quick, prices):

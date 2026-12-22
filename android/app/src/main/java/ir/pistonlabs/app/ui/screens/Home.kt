@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material.icons.rounded.Warning
@@ -93,7 +94,8 @@ import kotlinx.coroutines.launch
 /** کارهایی که صفحه‌های داخل «خانه» می‌خواهند انجام دهند */
 interface Nav {
     fun job(id: Int)
-    fun intake(quick: Boolean = false, phone: String = "")
+    fun intake(quick: Boolean = false, phone: String = "", bike: Int? = null)
+    fun scan() {}
     fun customer(id: Int)
     fun search()
     fun due()
@@ -201,7 +203,14 @@ fun DashboardScreen(c: Container, account: Account, nav: Nav, onBucket: (String)
             when (val s = state) {
                 is Load.Loading -> item { LoadingList(4) }
                 is Load.Failed -> item { ErrorState(s.error, onRetry = { state = Load.Loading; load() }) }
-                is Load.Ready -> dashboardBody(s.data, account, nav, onBucket)
+                is Load.Ready -> {
+                    item {
+                        RequestsCard(c, s.data.requests, Modifier.padding(16.dp, 14.dp, 16.dp, 0.dp),
+                            onAll = { nav.web("/appointments/", "نوبت‌ها") }, onChanged = { load() })
+                        LeftBehindCard(c, s.data.leftBehind, Modifier.padding(16.dp, 14.dp, 16.dp, 0.dp), onJob = nav::job)
+                    }
+                    dashboardBody(s.data, account, nav, onBucket)
+                }
             }
         }
     }
@@ -220,6 +229,11 @@ private fun DashboardHeader(account: Account, d: Dashboard?, nav: Nav) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).clickable { nav.search() },
                 contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Search, "جستجو", tint = Color.White)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).clickable { nav.scan() },
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.QrCodeScanner, "اسکن", tint = Color.White)
             }
         }
         Spacer(Modifier.height(16.dp))

@@ -1,10 +1,14 @@
 package ir.pistonlabs.app.ui.screens
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -36,7 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.viewinterop.AndroidView
 import ir.pistonlabs.app.Container
 import ir.pistonlabs.app.data.ApiException
@@ -54,6 +60,7 @@ import ir.pistonlabs.app.util.Intents
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebScreen(c: Container, host: String, path: String, title: String, onBack: () -> Unit) {
+    val context = LocalContext.current
     var url by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<ApiException?>(null) }
     var progress by remember { mutableIntStateOf(0) }
@@ -66,6 +73,12 @@ fun WebScreen(c: Container, host: String, path: String, title: String, onBack: (
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         fileCallback?.onReceiveValue(uris.toTypedArray())
         fileCallback = null
+    }
+
+    var asking by remember { mutableStateOf<PermissionRequest?>(null) }
+    val devices = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got ->
+        asking?.let { r -> grantDevices(r) { got[it] == true || granted(context, it) } }
+        asking = null
     }
 
     LaunchedEffect(path, attempt) {
@@ -101,6 +114,7 @@ fun WebScreen(c: Container, host: String, path: String, title: String, onBack: (
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = false
+                                settings.mediaPlaybackRequiresUserGesture = false  // تصویر زنده اسکنر
                                 settings.allowContentAccess = false
                                 settings.setSupportMultipleWindows(false)
                                 settings.userAgentString = settings.userAgentString + " PistonApp"
@@ -129,6 +143,14 @@ fun WebScreen(c: Container, host: String, path: String, title: String, onBack: (
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView, newProgress: Int) { progress = newProgress }
 
+                                    // اسکن بارکد و یادداشت صوتی در صفحه‌های وب؛ فقط برای همین تعمیرگاه
+                                    override fun onPermissionRequest(request: PermissionRequest) {
+                                        if (request.origin.host != host || request.origin.scheme != "https") { request.deny(); return }
+                                        val missing = request.resources.mapNotNull(DEVICE_PERMISSIONS::get).filterNot { granted(ctx, it) }
+                                        if (missing.isEmpty()) grantDevices(request) { granted(ctx, it) }
+                                        else { asking?.deny(); asking = request; devices.launch(missing.toTypedArray()) }
+                                    }
+
                                     override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
                                                                    params: FileChooserParams): Boolean {
                                         fileCallback?.onReceiveValue(null)
@@ -150,6 +172,20 @@ fun WebScreen(c: Container, host: String, path: String, title: String, onBack: (
     }
     // بار دوم (بعد از گرفتن لینک تازه) همان WebView به آدرس جدید می‌رود
     LaunchedEffect(url) { url?.let { u -> web?.takeIf { it.url != null && attempt > 0 }?.loadUrl(u) } }
+}
+
+private val DEVICE_PERMISSIONS = mapOf(
+    PermissionRequest.RESOURCE_VIDEO_CAPTURE to Manifest.permission.CAMERA,
+    PermissionRequest.RESOURCE_AUDIO_CAPTURE to Manifest.permission.RECORD_AUDIO,
+)
+
+private fun granted(context: Context, permission: String) =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/** فقط چیزهایی که هم صفحه خواسته و هم کاربر به برنامه اجازه داده */
+private fun grantDevices(request: PermissionRequest, ok: (String) -> Boolean) {
+    val allowed = request.resources.filter { r -> DEVICE_PERMISSIONS[r]?.let(ok) == true }
+    runCatching { if (allowed.isEmpty()) request.deny() else request.grant(allowed.toTypedArray()) }
 }
 
 /** خروج از حساب: کوکی‌های نسخه وب هم پاک شود */

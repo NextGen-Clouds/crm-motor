@@ -142,7 +142,7 @@ class MainActivity : FragmentActivity() {
         }.onFailure { locked = false } // گوشی قفل ندارد: قفل برنامه معنی ندارد
     }
 
-    /** نگه داشتن آیکون برنامه: پذیرش، ثبت سریع، جستجو، یادآوری‌ها */
+    /** نگه داشتن آیکون برنامه: پذیرش، ثبت سریع، اسکن، یادآوری‌ها */
     private fun setupShortcuts() {
         fun shortcut(id: String, label: String, icon: Int, link: String, rank: Int) =
             ShortcutInfoCompat.Builder(this, id)
@@ -155,7 +155,7 @@ class MainActivity : FragmentActivity() {
             ShortcutManagerCompat.setDynamicShortcuts(this, listOf(
                 shortcut("intake", "پذیرش موتور", R.drawable.ic_sc_intake, "piston://intake", 0),
                 shortcut("quick", "ثبت سریع", R.drawable.ic_sc_quick, "piston://quick", 1),
-                shortcut("search", "جستجو", R.drawable.ic_sc_search, "piston://search", 2),
+                shortcut("scan", "اسکن", R.drawable.ic_sc_scan, "piston://scan", 2),
                 shortcut("due", "یادآوری‌ها", R.drawable.ic_sc_due, "piston://due", 3),
             ))
         }

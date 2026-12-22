@@ -91,5 +91,7 @@
  "recos_due": 0,
  "first_job": false,
  "start_bonus": null,
- "money": null
+ "money": null,
+ "requests": [],
+ "left_behind": []
 }

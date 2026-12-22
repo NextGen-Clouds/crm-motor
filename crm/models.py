@@ -1502,7 +1502,7 @@ class Appointment(models.Model):
     def formal_name(self):
         """نام رسمی برای پیامک: از پرونده مشتری، وگرنه همان که موقع گرفتن نوبت نوشته شده."""
         if self.customer_id and self.customer.full_name:
-            return self.customer.formal_name
+            return Customer(title=self.customer.title or self.title, first_name=self.customer.full_name).formal_name
         return Customer(title=self.title, first_name=self.name.strip()).formal_name
 
 

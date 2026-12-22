@@ -23,6 +23,11 @@ import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Percent
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Engineering
@@ -114,12 +119,16 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         } else null,
         if (p.reminders) MenuItem("یادآوری سرویس", Icons.Rounded.NotificationsActive, Brand.Amber) { nav.due() } else null,
         if (p.appointments) MenuItem("نوبت‌ها", Icons.Rounded.CalendarMonth, Brand.Blue) { nav.web("/appointments/", "نوبت‌ها") } else null,
+        MenuItem("اسکن", Icons.Rounded.QrCodeScanner, Brand.Orange600) { nav.scan() },
         MenuItem("جستجو", Icons.Rounded.Search, Brand.Slate) { nav.search() },
         if (p.parts) MenuItem("قطعات و انبار", Icons.Rounded.Inventory2, Brand.Violet) { nav.web("/parts/", "قطعات و انبار") } else null,
         if (p.sales) MenuItem("فروش قطعه", Icons.Rounded.PointOfSale, Brand.Teal) { nav.web("/sales/new/", "فروش قطعه") } else null,
+        if (p.parts) MenuItem("شمارش انبار", Icons.Rounded.Checklist, Brand.Blue) { nav.web("/parts/count/", "شمارش انبار") } else null,
         if (p.parts) MenuItem("لیست خرید", Icons.Rounded.ShoppingCart, Brand.Orange600) { nav.web("/parts/shopping/", "لیست خرید") } else null,
     )
     val money = listOf(
+        MenuItem("خلاصه امروز", Icons.Rounded.NightsStay, Brand.Violet) { nav.web("/evening/", "خلاصه امروز") },
+        MenuItem("گرانی یک‌جا", Icons.Rounded.Percent, Brand.Rose) { nav.web("/prices/", "گرانی یک‌جا") },
         MenuItem("صندوق و بانک", Icons.Rounded.Wallet, Brand.Green) { nav.web("/money/", "صندوق و بانک") },
         MenuItem("بدهکاران", Icons.Rounded.MoneyOff, Brand.Rose) { nav.web("/debtors/", "بدهکاران") },
         MenuItem("هزینه‌ها", Icons.AutoMirrored.Rounded.ReceiptLong, Brand.Amber) { nav.web("/expenses/", "هزینه‌ها") },
@@ -128,6 +137,8 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         MenuItem("حساب تعمیرکارها", Icons.Rounded.Engineering, Brand.Violet) { nav.web("/technicians/", "تعمیرکارها") },
     )
     val shop = listOfNotNull(
+        if (account.owner) MenuItem("پکیج‌های آماده", Icons.Rounded.Layers, Brand.Orange600) { nav.web("/settings/packages/", "پکیج‌های آماده") } else null,
+        if (account.owner) MenuItem("نوبت آنلاین", Icons.Rounded.CalendarMonth, Brand.Teal) { nav.web("/settings/booking/", "نوبت آنلاین") } else null,
         if (account.owner) MenuItem("تنظیمات تعمیرگاه", Icons.Rounded.Settings, Brand.Slate) { nav.web("/settings/", "تنظیمات") } else null,
         if (account.owner) MenuItem("اشتراک پیستون", Icons.Rounded.Verified, Brand.Orange600) { nav.web("/account/", "اشتراک") } else null,
         if (account.owner) MenuItem("اعتبار پیامک", Icons.Rounded.Sms, Brand.Blue) { nav.web("/wallet/", "اعتبار پیامک") } else null,
@@ -208,7 +219,13 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
                     Switch(prefs.notify, { v -> scope.launch { c.session.setNotify(v); Work.schedule(context, v) } })
                 }
                 HorizontalDivider(color = LocalExtra.current.line)
-                SettingRow(Icons.Rounded.NotificationsActive, "خبر فوری", "مشتری برآورد را با لینک تأیید کرد") {
+                if (account.owner) {
+                    SettingRow(Icons.Rounded.NightsStay, "خلاصه شب", "هر شب ساعت ۹: موتورها، دریافتی، بدهکار و صندوق") {
+                        Switch(prefs.evening, { v -> scope.launch { c.session.setEvening(v) } })
+                    }
+                    HorizontalDivider(color = LocalExtra.current.line)
+                }
+                SettingRow(Icons.Rounded.NotificationsActive, "خبر فوری", "مشتری برآورد را تأیید کرد یا نوبت آنلاین خواست") {
                     Switch(prefs.events, { v -> scope.launch { c.session.setEvents(v) } })
                 }
                 HorizontalDivider(color = LocalExtra.current.line)

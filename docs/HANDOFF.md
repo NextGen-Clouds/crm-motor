@@ -562,6 +562,34 @@ tech company. Zero starting capital, very small team.
       the follow-up list because the app's «جزئیات» button opens it.
     - `deploy/run_tests.py` (used by `verify.sh`) runs the same tests in up to 4 processes, each with its own file cache,
       and fails unless the number run equals the number discovered.
+44. **Three packs that save typing (Dec 2026, migration 0029, app 1.3.0).** The user asked for all three.
+    - **Online booking** (`crm/booking.py`, `views_tools.book*`, `/book/`): public page per shop, off by default
+      (`ShopSettings.booking_*`, settings ← «نوبت آنلاین», link + QR + A5 poster). A request is an `Appointment` with status
+      `pending` and a random `token` (the customer's own page `/book/r/<token>/`). The shop approves with one tap
+      (`booking.decide`, atomic, one SMS). SMS goes only after approval, with the approved `appointment` pattern and the
+      formal name; when the panel can't send, the owner sends it from the phone. Limits: per IP, per phone, total, honeypot.
+      The page shows only free/full, never other people's data. Expired shops: `/book/` and `/b/` stay open but say "closed".
+    - **Scanning**: `crm/scan.py` resolves a bike label (`/b/<tag>/`), a receipt QR (`/j/<token>/` or the short link) or a part
+      barcode, inside the current shop only and with the user's access. Web scanner = `static/crm/scan.js`
+      (BarcodeDetector, else `vendor/zxing-0.21.3.min.js`, loaded only when needed). `/parts/count/` = stock count.
+    - **Bike label** (`Motorcycle.tag`, random, made at the first print): staff → bike page; strangers → only shop name and
+      phone, and the page is the same for a wrong code.
+    - **Packages** (`ServicePackage`, settings ← «پکیج‌های آماده»): services + parts, no stored price; today's tariff/stock price
+      is used each time. **«مثل دفعه قبل»** (`services.last_job`, `repeat_last_lines`) copies the last delivered job of the bike.
+      Both work on the job card, intake, quick service and API. Inactive items are skipped with a message.
+    - **Plate lookup** (`services.bikes_by_plate`): digits only, any part of the plate; without the `customers` access only the
+      full plate answers.
+    - **Left-behind bikes**: `ready` for 3+ days → card on dashboard/board; one-tap `ready` SMS, at most every 2 days
+      (`Visit.pickup_sms_at`, claimed atomically).
+    - **Bulk prices** (`crm/pricing.py`, `/prices/`, owner): preview is signed; apply refuses if a price changed meanwhile;
+      `PriceChange` keeps old/new so it can be undone (only prices not edited since).
+    - **Voice notes** (`JobVoice`, `static/crm/voice.js`): webm/ogg/m4a by magic bytes, 4 MB, served by Django with Range
+      (iPhone needs it) and `job_visible`; never on the customer page.
+    - **Evening summary** (`services.evening_summary`, `/evening/`, API `evening/`): owner only; the app notifies at 21:00.
+      It is not an SMS.
+    - Intake without the `prices` access no longer shows or records any amount (`job_actions.intake_data`).
+    - App 1.3.0: native scanner (CameraX + zxing core), voice recorder, plate search, packages, booking approval on the home
+      screen, evening notification. The WebView grants camera/mic only to the shop's own https address.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
@@ -588,6 +616,5 @@ tech company. Zero starting capital, very small team.
   - fleet/courier company customers with monthly billing (an Iran-specific opportunity)
   - on-credit counter sales (today they must go through a job card)
   - cheques (چک) and multiple bank accounts, if the brother needs them
-  - camera barcode scanning in the browser (BarcodeDetector) for parts
   - multi-shop / multi-tenant SaaS when a second shop signs up
 - Deliberately out of scope: official double-entry accounting and tax reports, OEM labor guides, foreign integrations.

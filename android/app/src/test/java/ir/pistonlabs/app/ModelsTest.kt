@@ -7,6 +7,11 @@ import ir.pistonlabs.app.data.CustomerRow
 import ir.pistonlabs.app.data.Dashboard
 import ir.pistonlabs.app.data.counts
 import ir.pistonlabs.app.data.Due
+import ir.pistonlabs.app.data.Evening
+import ir.pistonlabs.app.data.Pack
+import ir.pistonlabs.app.data.Scanned
+import ir.pistonlabs.app.data.ServiceItem
+import ir.pistonlabs.app.ui.screens.workTotal
 import ir.pistonlabs.app.data.Job
 import ir.pistonlabs.app.data.JobBrief
 import ir.pistonlabs.app.data.Lookup
@@ -84,6 +89,42 @@ class ModelsTest {
         assertEquals(null, d.stats)
         assertEquals(d.openJobs.size, d.counts.openJobs)
         assertEquals(1, d.counts.readyJobs)
+    }
+
+    @Test
+    fun packsBookingVoiceAndScan() {
+        val d = parse<Dashboard>("dashboard")
+        val r = d.requests.first()
+        assertTrue(r.display.startsWith("آقای ") && r.time.isNotBlank() && r.date != null)
+        assertTrue(d.leftBehind.first().days >= 3)
+        val cat = parse<Catalog>("catalog")
+        assertTrue(cat.packages.all { it.price!! > 0 && it.serviceIds.isNotEmpty() })
+        val j = parse<Job>("job")
+        assertTrue(j.voices.all { it.seconds > 0 && it.url.startsWith("/api/v1/voices/") })
+        assertTrue(parse<Lookup>("lookup").bikes.first().last!!.text.isNotBlank())
+        assertEquals(1, parse<Lookup>("lookup_plate").plates.size)
+        val s = parse<Scanned>("scan_bike")
+        assertEquals("bike", s.type)
+        assertTrue(s.bike!!.id == s.id && s.customer!!.phone.length == 11)
+        assertTrue(parse<Evening>("evening").text.contains("صندوق"))
+        // تعمیرکار: پکیج بدون قیمت
+        assertTrue(parse<Catalog>("catalog_worker").packages.all { it.price == null })
+    }
+
+    @Test
+    fun packageAndServiceCountedOnce() {
+        val cat = Catalog(services = listOf(ServiceItem(1, "روغن", 200), ServiceItem(2, "ترمز", 300)),
+            packages = listOf(Pack(9, "کامل", price = 700, serviceIds = listOf(1)), Pack(8, "کامل‌تر", price = 900, serviceIds = listOf(1, 2))))
+        assertEquals(500L, workTotal(cat, listOf(1, 2), emptyList()))
+        assertEquals(700L, workTotal(cat, listOf(1), listOf(9)))            // روغن دو بار حساب نمی‌شود
+        assertEquals(700L + 900 - 200, workTotal(cat, emptyList(), listOf(9, 8)))
+    }
+
+    @Test
+    fun eveningOnlyAtNight() {
+        fun at(h: Int) = Calendar.getInstance().apply { set(2026, 11, 21, h, 5, 0) }
+        assertTrue(Work.isEvening(at(21)))
+        assertFalse(Work.isEvening(at(8)))   // گوشی شب خاموش بوده: صبح اعلان شب نمی‌آید
     }
 
     @Test

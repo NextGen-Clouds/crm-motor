@@ -6,6 +6,7 @@
   پیامک فقط بعد از تأیید تعمیرگاه می‌رود، پس با این صفحه نمی‌شود به شماره دیگران پیامک فرستاد.
 """
 import datetime
+import re
 import secrets
 
 import jdatetime
@@ -21,7 +22,7 @@ from .utils import normalize_phone, to_fa_digits
 
 DAYS_AHEAD = 14          # تا چند روز بعد نوبت باز است
 LEAD_MINUTES = 60        # نوبت امروز حداقل یک ساعت بعد
-MAX_PER_IP = 6           # درخواست در هر ساعت از یک آی‌پی
+MAX_PER_IP = 15          # درخواست در هر ساعت از یک آی‌پی (اینترنت همراه: چند مشتری یک آی‌پی مشترک دارند)
 MAX_PER_PHONE = 3        # درخواست باز هم‌زمان برای یک شماره
 MAX_PENDING = 150        # سقف کل درخواست‌های منتظر (بالاتر یعنی کسی دارد صفحه را پر می‌کند)
 SLOT_CHOICES = [(30, "هر نیم ساعت"), (60, "هر یک ساعت"), (90, "هر یک ساعت و نیم"), (120, "هر دو ساعت")]
@@ -107,8 +108,9 @@ class BookingForm(forms.Form):
 
     def clean_name(self):
         name = " ".join(self.cleaned_data["name"].split())
-        if len(name) < 2 or any(c in name for c in "<>{}/\\"):
-            raise forms.ValidationError("نام و نام خانوادگی را بنویسید.")
+        # فقط حرف، فاصله و خط تیره: این نام در پیامک تعمیرگاه می‌آید، پس عدد، لینک و علامت قبول نیست
+        if len(name) < 2 or len(name) > 60 or not re.fullmatch(r"[^\W\d_]+(?:[ \u200c'\-]+[^\W\d_]+)*", name):
+            raise forms.ValidationError("نام و نام خانوادگی را فقط با حروف بنویسید.")
         return name
 
     def clean_phone(self):
@@ -182,4 +184,5 @@ def decide(request, appt, status):
 
 def pending_requests():
     """درخواست‌های آنلاینِ منتظر تأیید، از نزدیک‌ترین روز (روزهای گذشته نه)."""
-    return Appointment.objects.filter(status=Appointment.STATUS_PENDING, date__gte=timezone.localdate())
+    return Appointment.objects.filter(
+        status=Appointment.STATUS_PENDING, date__gte=timezone.localdate()).select_related("customer")

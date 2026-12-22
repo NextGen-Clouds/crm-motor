@@ -22,8 +22,8 @@ android {
         applicationId = "ir.pistonlabs.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
         resourceConfigurations += listOf("fa")
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "SITE_URL", "\"https://pistonlabs.ir\"")
@@ -103,6 +103,10 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("androidx.print:print:1.0.0")
     implementation("com.google.zxing:core:3.5.3")
+    // دوربین زنده برای اسکن بارکد و QR (خواندن کد با zxing روی خود گوشی؛ بدون سرویس گوگل)
+    implementation("androidx.camera:camera-camera2:1.5.1")
+    implementation("androidx.camera:camera-lifecycle:1.5.1")
+    implementation("androidx.camera:camera-view:1.5.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

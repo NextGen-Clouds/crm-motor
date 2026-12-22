@@ -31,7 +31,15 @@
 | POST | `jobs/<id>/sms/` | `{kind: ready|estimate}` از سرور؛ وگرنه متن برای ارسال از گوشی |
 | GET | `customers/`, `customers/<id>/`, `lookup/?phone=`, `parts/?q=`, `search/?q=` | |
 | GET/POST | `due/`, `due/<id>/sent/`, `due/send-all/` | یادآوری‌های سرویس |
-| GET | `events/?since=<ISO>` | خبرهای تازه برای اعلان: `approvals` (مشتری برآورد را با لینک تأیید کرد) و `now` برای دفعه بعد |
+| GET | `events/?since=<ISO>` | خبرهای تازه برای اعلان: `approvals` (مشتری برآورد را با لینک تأیید کرد)، `requests` (درخواست نوبت آنلاین) و `now` برای دفعه بعد |
+| POST | `jobs/<id>/package/`, `jobs/<id>/repeat/` | `{package}` همه ردیف‌های یک پکیج / ردیف‌های آخرین کار همین موتور؛ هر دو با قیمت امروز → `{job, added, warning}` |
+| POST | `jobs/<id>/voices/` | multipart: `audio` (m4a، webm یا ogg تا ۴ مگابایت) و `seconds` |
+| GET/DELETE | `voices/<id>/` | فایل صدا (با توکن و Range) / حذف |
+| POST | `jobs/<id>/pickup-sms/` | موتور جامانده: پیامک «آماده تحویل» دوباره (هر ۲ روز یک بار)؛ `{sent, error, text, phone}` |
+| POST | `appointments/<id>/status/` | `{status: booked|cancelled}` برای درخواست نوبت آنلاین → `{sms: sent|failed|phone, text, phone}`؛ بار دوم 409 |
+| GET | `scan/?c=<متن QR یا بارکد>` | `{type: bike|job|part|none, id, url, …}`؛ برای موتور: `bike`, `customer`, `last`, `open_job` |
+| GET | `lookup/?plate=` | `{plates: [{bike, customer}]}`؛ بدون دسترسی «مشتری‌ها» فقط پلاک کامل |
+| GET | `evening/` | خلاصه امروز برای اعلان ۹ شب (فقط مدیر): `text`, `quiet`, `web_url` و عددها |
 | GET/DELETE | `devices/`, `devices/<id>/` | گوشی‌های واردشده (مدیر همه، شاگرد خودش) / خروج یک گوشی |
 
 **ثبت بدون اینترنت:** پذیرشی که اپ بدون اینترنت ساخته، با `offline_at` (ISO) و همان `submission_id` فرستاده می‌شود؛
@@ -46,3 +54,12 @@
 - بدون `customers`: `customers/` 403 و موبایل مشتری در کارها خالی (مگر `intake`). بدون `stats`: `dashboard.stats=null`.
 - `intake`: `POST jobs/`, `quick/`، `reminders`: `due/*`، `customers` یا `intake`: `lookup/`.
 - پذیرش: فیلد `title` (`آقا` یا `خانم`) برای پیامک رسمی «آقای علی جعفری»؛ `customer_brief` و `lookup` هم `title` دارند.
+
+## فیلدهای تازه نسخه ۱.۳
+
+- `dashboard/`: `requests` (درخواست‌های نوبت آنلاین)، `left_behind` (`{job, days, sms_ok, balance}`).
+- `catalog/`: `packages` (`{id, name, items, text, service_ids, price}`؛ `price` بدون «مبلغ‌ها» null).
+- `jobs/<id>/`: `voices`، و `repeat` (`{no, date, text}`) وقتی کارت هنوز ردیفی ندارد.
+- `lookup/?phone=`: هر موتور `last` دارد (آخرین کار تحویل‌شده).
+- پذیرش و سرویس سریع: `packages` (لیست شناسه) و `repeat_last`. کاربری که «مبلغ‌ها» ندارد، `estimate`، `deposit`، `total_price` و `paid` را
+  نمی‌تواند ثبت کند (سرور نادیده می‌گیرد و قیمت از تعرفه است).

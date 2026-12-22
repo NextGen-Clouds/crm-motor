@@ -7,7 +7,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import ir.pistonlabs.app.data.QueuedIntake
@@ -27,6 +30,8 @@ import ir.pistonlabs.app.ui.screens.IntakeScreen
 import ir.pistonlabs.app.ui.screens.JobDetailScreen
 import ir.pistonlabs.app.ui.screens.LoginScreen
 import ir.pistonlabs.app.ui.screens.Nav
+import ir.pistonlabs.app.ui.screens.ScannedBike
+import ir.pistonlabs.app.ui.screens.ScannerView
 import ir.pistonlabs.app.ui.screens.SearchScreen
 import ir.pistonlabs.app.ui.theme.PistonTheme
 import kotlinx.coroutines.runBlocking
@@ -57,7 +62,7 @@ class ScreensTest {
 
     private val nav = object : Nav {
         override fun job(id: Int) {}
-        override fun intake(quick: Boolean, phone: String) {}
+        override fun intake(quick: Boolean, phone: String, bike: Int?) {}
         override fun customer(id: Int) {}
         override fun search() {}
         override fun due() {}
@@ -169,6 +174,47 @@ class ScreensTest {
         shot("20-worker-menu", "کار روزانه") { HomeScreen(c, worker, nav, startTab = 3) }
         rule.onAllNodes(hasText("یادآوری سرویس")).assertCountEquals(0)
         rule.onAllNodes(hasText("تنظیمات تعمیرگاه")).assertCountEquals(0)
+    }
+
+    @Test
+    fun scannedBike() {
+        val found = json.decodeFromString<ir.pistonlabs.app.data.Scanned>(Fixtures.read("scan_bike"))
+        shot("21-scanned-bike", "سابقه موتور") {
+            androidx.compose.material3.Surface { ScannedBike(found, true, onIntake = {}, onJob = {}, onHistory = {}) }
+        }
+        rule.onAllNodes(hasText("کار بازش را ببین")).assertCountEquals(1)
+    }
+
+    @Test
+    fun scannerWithoutCameraPermission() {
+        shot("22-scanner", "یا کد را بنویسید") { ScannerView("بارکد قطعه", null, false, onClose = {}, onCode = {}) }
+    }
+
+    @Test
+    fun intakeByPlate() {
+        shot("23-intake-plate", "با پلاک پیدا کن") { IntakeScreen(c, false, "", onBack = {}, onDone = { _, _ -> }) }
+        rule.onNodeWithText("با پلاک پیدا کن").performClick()
+        rule.onNodeWithText("پلاک یا چند رقم آن").performTextInput("۶۸۶۵۱")
+        rule.waitUntil(8_000) { rule.onAllNodes(hasText("NMAX", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/23-intake-plate.png")
+        rule.onNode(hasText("NMAX", substring = true)).performClick()
+        rule.waitUntil(8_000) { rule.onAllNodes(hasText("مشتری قدیمی", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun workerPackagesHaveNoPrice() {
+        server.dispatcher = Fixtures.worker
+        shot("24-worker-packs", "با یک ضربه") { JobDetailScreen(c, worker, 45, nav, onBack = {}) }
+        rule.onAllNodes(hasText("تومان", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun jobToolsTall() {
+        shot("25-job-tools", "جمع کل") { JobDetailScreen(c, account, 45, nav, onBack = {}) }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("نگه دارید و حرف بزنید"))
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/25-job-tools.png")
     }
 
     @Test

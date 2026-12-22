@@ -41,6 +41,11 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -85,6 +90,7 @@ import ir.pistonlabs.app.data.BrandCat
 import ir.pistonlabs.app.data.Catalog
 import ir.pistonlabs.app.data.JobResult
 import ir.pistonlabs.app.data.Lookup
+import ir.pistonlabs.app.data.PlateHit
 import ir.pistonlabs.app.data.QueuedIntake
 import ir.pistonlabs.app.data.Offline
 import ir.pistonlabs.app.work.Outbox
@@ -120,7 +126,7 @@ private val PROMISES = listOf("امروز" to 0, "فردا" to 1, "پس‌فرد
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: () -> Unit, onDone: (Int, String?) -> Unit,
-                 onQueued: (String) -> Unit = {}) {
+                 onQueued: (String) -> Unit = {}, startBike: Int? = null, prices: Boolean = true) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -138,6 +144,11 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
     var firstName by rememberSaveable { mutableStateOf("") }
     var lastName by rememberSaveable { mutableStateOf("") }
     var smsConsent by rememberSaveable { mutableStateOf(true) }
+    var wantedBike by rememberSaveable { mutableStateOf(startBike) }   // موتوری که با پلاک یا اسکن پیدا شد
+    var plateOpen by rememberSaveable { mutableStateOf(false) }
+    var plateQuery by rememberSaveable { mutableStateOf("") }
+    var plateHits by remember { mutableStateOf<List<PlateHit>?>(null) }
+    var scanning by remember { mutableStateOf(false) }
 
     // موتور
     var bikeId by rememberSaveable { mutableStateOf<Int?>(null) }   // null = موتور جدید
@@ -149,6 +160,8 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
     // کار
     var complaint by rememberSaveable { mutableStateOf("") }
     val services = remember { mutableStateListOf<Int>() }
+    val packs = remember { mutableStateListOf<Int>() }
+    var repeatLast by rememberSaveable { mutableStateOf(false) }
     var technician by rememberSaveable { mutableStateOf<Int?>(null) }
     var promise by rememberSaveable { mutableStateOf<Int?>(null) }
     var estimate by rememberSaveable { mutableStateOf("") }
@@ -199,12 +212,34 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                 if (lastName.isBlank()) lastName = cust.lastName
                 if (cust.title.isNotBlank()) title = cust.title
             }
-            bikeId = found.bikes.singleOrNull()?.id ?: found.bikes.firstOrNull()?.id
+            bikeId = found.bikes.firstOrNull { it.id == wantedBike }?.id ?: found.bikes.firstOrNull()?.id
         } else bikeId = null
+        wantedBike = null
+    }
+    val lastJob = lookup?.bikes?.firstOrNull { it.id == bikeId }?.last
+    LaunchedEffect(bikeId) { repeatLast = false }
+
+    // پیدا کردن با پلاک
+    LaunchedEffect(plateQuery, plateOpen) {
+        plateHits = null
+        val q = Fa.en(plateQuery).filter { it.isLetterOrDigit() }
+        if (!plateOpen || q.length < 3) return@LaunchedEffect
+        delay(300)
+        plateHits = runCatching { c.api.plate(q) }.getOrNull()
+    }
+    fun useBike(customerPhone: String, id: Int) {
+        plateOpen = false; plateQuery = ""
+        if (Fa.phone(phone) == Fa.phone(customerPhone)) bikeId = id else { wantedBike = id; firstName = ""; lastName = ""; phone = customerPhone }
+    }
+    if (scanning) ScanDialog("برچسب QR موتور", onDismiss = { scanning = false }) { code ->
+        val r = c.api.scan(code)
+        val owner = r.customer
+        if (r.type == "bike" && owner != null) { useBike(owner.phone, r.id); null }
+        else r.message.ifBlank { "این کد برچسب موتور نیست." }
     }
 
     // جمع خدمات انتخابی برای ثبت سریع
-    val servicesTotal = catalog?.services?.filter { it.id in services }?.sumOf { it.price } ?: 0L
+    val servicesTotal = catalog?.let { workTotal(it, services, packs) } ?: 0L
     LaunchedEffect(servicesTotal) { if (!totalTouched) total = if (servicesTotal > 0) Fa.money(servicesTotal) else "" }
 
     fun submit() {
@@ -227,6 +262,8 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
             if (plate.isNotBlank()) put("plate", Fa.en(plate.trim()))
             if (km.isNotBlank()) put("km", Fa.en(km))
             put("services", JsonArray(services.map { JsonPrimitive(it) }))
+            if (packs.isNotEmpty()) put("packages", JsonArray(packs.map { JsonPrimitive(it) }))
+            if (repeatLast && lastJob != null) put("repeat_last", true)
             if (quick) {
                 if (total.isNotBlank()) put("total_price", Fa.en(total))
                 put("paid", paid)
@@ -310,12 +347,13 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
         bottomBar = {
             Surface(color = LocalExtra.current.card, shadowElevation = 8.dp) {
                 Column(Modifier.navigationBarsPadding().imePadding().padding(16.dp, 10.dp)) {
-                    val ready = normalized != null && (!quick || services.isNotEmpty())
+                    val anyWork = services.isNotEmpty() || packs.isNotEmpty() || (repeatLast && lastJob != null)
+                    val ready = normalized != null && (!quick || anyWork)
                     PrimaryButton(
                         when {
                             normalized == null -> "شماره موبایل مشتری را بنویسید"
-                            quick && services.isEmpty() -> "حداقل یک خدمت را انتخاب کنید"
-                            quick -> "ثبت و تحویل" + (Fa.parseLong(total)?.let { " · ${Fa.money(it)} تومان" } ?: "")
+                            quick && !anyWork -> "حداقل یک خدمت یا پکیج را انتخاب کنید"
+                            quick -> "ثبت و تحویل" + (Fa.parseLong(total)?.takeIf { prices && !repeatLast }?.let { " · ${Fa.money(it)} تومان" } ?: "")
                             else -> "ثبت پذیرش" + if (photos.isNotEmpty()) " و ${Fa.digits(photos.size)} عکس" else ""
                         },
                         onClick = { submit() }, enabled = ready && catalog != null, loading = saving,
@@ -361,6 +399,27 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                             normalized != null -> Icon(Icons.Rounded.CheckCircle, null, tint = Brand.Green)
                         }
                     })
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip({ plateOpen = !plateOpen }, label = { Text("با پلاک پیدا کن") }, leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) })
+                    AssistChip({ scanning = true }, label = { Text("اسکن برچسب") }, leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(18.dp)) })
+                }
+                AnimatedVisibility(plateOpen) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LocalExtra.current.soft).padding(10.dp)) {
+                        Field(plateQuery, { plateQuery = it }, "پلاک یا چند رقم آن", KeyboardType.Number)
+                        plateHits?.let { hits ->
+                            if (hits.isEmpty()) Text("موتوری با این پلاک نیست؛ موبایل مشتری را بنویسید.", style = MaterialTheme.typography.bodySmall,
+                                color = LocalExtra.current.muted, modifier = Modifier.padding(6.dp))
+                            hits.forEach { h ->
+                                Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(LocalExtra.current.card)
+                                    .clickable { useBike(h.customer.phone, h.bike.id) }.padding(10.dp)) {
+                                    Text("${h.bike.title} · ${Fa.digits(h.bike.plate)}", style = MaterialTheme.typography.titleSmall)
+                                    Text("${h.customer.display} · ${Fa.digits(h.customer.phone)}", style = MaterialTheme.typography.bodySmall,
+                                        color = LocalExtra.current.muted)
+                                }
+                            }
+                        }
+                    }
+                }
                 val lk = lookup
                 AnimatedVisibility(lk?.found == true) {
                     val cust = lk?.customer
@@ -420,6 +479,11 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                         error = errors?.field("km"),
                         placeholder = bikes.firstOrNull { it.id == bikeId }?.km?.let { "قبلی: ${Fa.money(it)}" })
                 }
+                if (lastJob != null) {
+                    Spacer(Modifier.height(10.dp))
+                    ReadyWorkTile(if (repeatLast) "✓ مثل دفعه قبل" else "مثل دفعه قبل", "${Jalali.pretty(lastJob.date?.fa)} · ${lastJob.text}", null,
+                        Icons.Rounded.Repeat, Brand.Teal, Modifier.fillMaxWidth(), selected = repeatLast) { repeatLast = !repeatLast }
+                }
             }
 
             // ---------- کار ----------
@@ -430,6 +494,12 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                     ChipFlow(cat.faults, selected = { f -> complaint.contains(f) }) { f ->
                         complaint = if (complaint.contains(f)) complaint.replace(f, "").replace("،  ", "، ").trim(' ', '،')
                         else listOf(complaint.trim(' ', '،'), f).filter { it.isNotBlank() }.joinToString("، ")
+                    }
+                    if (cat.packages.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("پکیج آماده", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(6.dp))
+                        PackRow(cat, packs)
                     }
                     if (cat.services.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
@@ -468,7 +538,7 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                 // جزئیات بیشتر (اختیاری)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { more = !more }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("چک‌لیست بدنه، وسایل، برآورد و بیعانه", style = MaterialTheme.typography.titleSmall,
+                    Text(if (prices) "چک‌لیست بدنه، وسایل، برآورد و بیعانه" else "چک‌لیست بدنه و وسایل", style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                     if (failedChecks.isNotEmpty()) Pill("${Fa.digits(failedChecks.size)} ایراد", Brand.Rose)
                     Icon(if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.primary)
@@ -500,33 +570,42 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                             ChipFlow(cat.items, selected = { it in items }) { if (it in items) items.remove(it) else items.add(it) }
                         }
                         CardBox {
-                            Field(estimate, { estimate = it }, "هزینه تقریبی (تومان)", KeyboardType.Number, money = true,
-                                error = errors?.field("estimate"))
-                            Spacer(Modifier.height(8.dp))
-                            Field(deposit, { deposit = it }, "بیعانه (تومان)", KeyboardType.Number, money = true,
-                                error = errors?.field("deposit"))
-                            if (deposit.isNotBlank()) {
+                            if (prices) {
+                                Field(estimate, { estimate = it }, "هزینه تقریبی (تومان)", KeyboardType.Number, money = true,
+                                    error = errors?.field("estimate"))
                                 Spacer(Modifier.height(8.dp))
-                                MethodRow(cat, depositMethod) { depositMethod = it }
+                                Field(deposit, { deposit = it }, "بیعانه (تومان)", KeyboardType.Number, money = true,
+                                    error = errors?.field("deposit"))
+                                if (deposit.isNotBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    MethodRow(cat, depositMethod) { depositMethod = it }
+                                }
+                                Spacer(Modifier.height(8.dp))
                             }
-                            Spacer(Modifier.height(8.dp))
                             Field(customerNote, { customerNote = it }, "توضیح برای مشتری (روی رسید)", singleLine = false)
                         }
                     }
                 }
             } else {
                 Step(3, "کار انجام‌شده") {
+                    if (cat.packages.isNotEmpty()) {
+                        PackRow(cat, packs)
+                        Spacer(Modifier.height(10.dp))
+                    }
                     ServiceChips(cat, services)
                     if (errors?.field("services") != null) Text(errors?.field("services")!!, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
-                    Field(total, { total = it; totalTouched = true }, "مبلغ کل (تومان)", KeyboardType.Number, money = true,
-                        placeholder = if (servicesTotal > 0) Fa.money(servicesTotal) else "از تعرفه حساب می‌شود")
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("کامل پرداخت شد", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Switch(paid, { paid = it })
+                    // بدون دسترسی «مبلغ‌ها»: قیمت از تعرفه است و دریافت پول با پذیرش یا مدیر
+                    if (prices) {
+                        Field(total, { total = it; totalTouched = true }, "مبلغ کل (تومان)", KeyboardType.Number, money = true,
+                            placeholder = if (servicesTotal > 0) Fa.money(servicesTotal) else "از تعرفه حساب می‌شود")
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("کامل پرداخت شد", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Switch(paid, { paid = it })
+                        }
+                        if (paid) MethodRow(cat, payMethod) { payMethod = it }
                     }
-                    if (paid) MethodRow(cat, payMethod) { payMethod = it }
                     Spacer(Modifier.height(8.dp))
                     Field(notes, { notes = it }, "توضیحات", singleLine = false)
                 }
@@ -678,6 +757,29 @@ private fun ServiceChips(cat: Catalog, services: MutableList<Int>) {
             FilterChip(on, { if (on) services.remove(s.id) else services.add(s.id) },
                 label = { Text(s.name + if (s.price > 0) " · ${Fa.shortMoney(s.price)}" else "") },
                 leadingIcon = if (on) {{ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }} else null)
+        }
+    }
+}
+
+/** جمع خدمات و پکیج‌های انتخابی؛ خدمتی که هم جدا و هم در پکیج انتخاب شده یک بار حساب می‌شود (سرور هم همین‌طور) */
+fun workTotal(cat: Catalog, services: List<Int>, packs: List<Int>): Long {
+    val price = cat.services.associate { it.id to it.price }
+    val counted = services.toMutableSet()
+    var sum = services.sumOf { price[it] ?: 0L }
+    cat.packages.filter { it.id in packs }.forEach { p ->
+        sum += p.price ?: 0L
+        p.serviceIds.forEach { id -> if (!counted.add(id)) sum -= price[id] ?: 0L }
+    }
+    return sum
+}
+
+@Composable
+private fun PackRow(cat: Catalog, packs: MutableList<Int>) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        cat.packages.forEach { p ->
+            val on = p.id in packs
+            ReadyWorkTile(if (on) "✓ ${p.name}" else p.name, p.text, p.price, Icons.Rounded.Layers, MaterialTheme.colorScheme.primary,
+                selected = on) { if (on) packs.remove(p.id) else packs.add(p.id) }
         }
     }
 }

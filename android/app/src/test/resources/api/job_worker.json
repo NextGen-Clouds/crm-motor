@@ -150,5 +150,19 @@
   ],
   "money": false,
   "prices": false
- }
+ },
+ "voices": [
+  {
+   "id": 1,
+   "seconds": 12,
+   "by": "علی رضایی",
+   "created": {
+    "iso": "2026-12-22T03:09:34.422670+03:30",
+    "fa": "۱۴۰۵/۱۰/۰۱",
+    "time": "03:09"
+   },
+   "url": "/api/v1/voices/1/"
+  }
+ ],
+ "repeat": null
 }

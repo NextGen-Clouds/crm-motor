@@ -112,6 +112,8 @@ MEDIA_ROOT = Path(env("MEDIA_ROOT", BASE_DIR / "media"))
 # عکس‌ها در مرورگر کوچک می‌شوند؛ این سقف برای اطمینان است.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+# شمارش انبار و گرانی یک‌جا برای هر قطعه یک فیلد می‌فرستند؛ انبار بزرگ بیشتر از ۱۰۰۰ قطعه (پیش‌فرض جنگو) دارد
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
 PHOTO_MAX_BYTES = 6 * 1024 * 1024
 
 # --- برند ---

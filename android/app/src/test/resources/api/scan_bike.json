@@ -1,0 +1,32 @@
+{
+ "type": "bike",
+ "id": 20,
+ "title": "Honda ADV 150 - 135-50573",
+ "phone": "09121150461",
+ "url": "/bikes/20/",
+ "bike": {
+  "id": 20,
+  "title": "Honda ADV 150",
+  "brand": "Honda",
+  "model": "ADV 150",
+  "plate": "135-50573",
+  "km": 30841,
+  "daily_km": 30
+ },
+ "customer": {
+  "id": 20,
+  "name": "آرش نجفی",
+  "title": "",
+  "phone": "09121150461",
+  "sms_consent": true
+ },
+ "last": {
+  "no": 40,
+  "date": {
+   "iso": "2026-12-19",
+   "fa": "۱۴۰۵/۰۹/۲۸"
+  },
+  "text": "تعویض روغن موتور، روغن موتور ۱ لیتری"
+ },
+ "open_job": 48
+}

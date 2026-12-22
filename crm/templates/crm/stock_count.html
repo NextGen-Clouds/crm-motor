@@ -58,6 +58,10 @@
     return { text: r.dataset.name };
   }
   document.getElementById("count-scan").addEventListener("click", function () { window.pistonScan({ title: "بارکد قطعه", onCode: hit }); });
+  /* فقط ردیف‌های پرشده فرستاده شود (انبار چند هزار قطعه‌ای) */
+  form.addEventListener("submit", function () {
+    rows.forEach(function (r) { var i = r.querySelector("input"); if (!i.value.trim()) { i.disabled = true; setTimeout(function () { i.disabled = false; }, 0); } });
+  });
   window.addEventListener("beforeunload", function (e) { if (dirty && !form.dataset.sent) e.preventDefault(); });
 })();
 </script>{% endif %}{% endblock %}

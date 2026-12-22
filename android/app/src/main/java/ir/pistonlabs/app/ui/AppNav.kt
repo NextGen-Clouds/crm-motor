@@ -56,6 +56,7 @@ import ir.pistonlabs.app.ui.screens.IntakeScreen
 import ir.pistonlabs.app.ui.screens.JobDetailScreen
 import ir.pistonlabs.app.ui.screens.LoginScreen
 import ir.pistonlabs.app.ui.screens.Nav
+import ir.pistonlabs.app.ui.screens.ScanScreen
 import ir.pistonlabs.app.ui.screens.SearchScreen
 import ir.pistonlabs.app.ui.screens.WebScreen
 import ir.pistonlabs.app.ui.screens.clearWebSession
@@ -63,6 +64,8 @@ import ir.pistonlabs.app.widget.JobsWidget
 import kotlinx.coroutines.launch
 
 private fun enc(s: String) = Uri.encode(s)
+
+private const val INTAKE = "intake?quick={quick}&phone={phone}&bike={bike}"
 
 /** ورود: پیدا کردن تعمیرگاه ← رمز یا کد پیامکی */
 @Composable
@@ -93,7 +96,9 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
     val actions = remember(nav) {
         object : Nav {
             override fun job(id: Int) = nav.navigate("job/$id")
-            override fun intake(quick: Boolean, phone: String) = nav.navigate("intake?quick=$quick&phone=${enc(phone)}")
+            override fun intake(quick: Boolean, phone: String, bike: Int?) =
+                nav.navigate("intake?quick=$quick&phone=${enc(phone)}&bike=${bike ?: 0}")
+            override fun scan() = nav.navigate("scan")
             override fun customer(id: Int) = nav.navigate("customer/$id")
             override fun search() = nav.navigate("search")
             override fun due() = nav.navigate("due")
@@ -139,15 +144,18 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
             JobDetailScreen(c, account, e.arguments?.getInt("id") ?: 0, actions, onBack = { nav.popBackStack() }, flash = message)
             LaunchedEffect(Unit) { flash = null }
         }
-        composable("intake?quick={quick}&phone={phone}", listOf(
+        composable("scan") { ScanScreen(c, actions, account.perms.intake, onBack = { nav.popBackStack() }) }
+        composable(INTAKE, listOf(
             navArgument("quick") { type = NavType.BoolType; defaultValue = false },
             navArgument("phone") { defaultValue = "" },
+            navArgument("bike") { type = NavType.IntType; defaultValue = 0 },
         )) { e ->
             IntakeScreen(c, e.arguments?.getBoolean("quick") ?: false, e.arguments?.getString("phone").orEmpty(),
+                startBike = e.arguments?.getInt("bike")?.takeIf { it > 0 }, prices = account.perms.prices,
                 onBack = { nav.popBackStack() },
                 onDone = { id, message ->
                     flash = message
-                    nav.navigate("job/$id") { popUpTo("intake?quick={quick}&phone={phone}") { inclusive = true } }
+                    nav.navigate("job/$id") { popUpTo(INTAKE) { inclusive = true } }
                 },
                 onQueued = { message ->
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -179,7 +187,7 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
     }
 }
 
-/** piston://intake | quick | search | due | home | jobs/<bucket> | job/<id> | customer/<id> */
+/** piston://intake | quick | search | scan | due | evening | home | jobs/<bucket> | job/<id> | customer/<id> */
 fun openLink(nav: NavHostController, link: String) {
     val uri = Uri.parse(link)
     if (uri.scheme != "piston") return
@@ -189,6 +197,8 @@ fun openLink(nav: NavHostController, link: String) {
         "intake" -> nav.navigate("intake?quick=false&phone=")
         "quick" -> nav.navigate("intake?quick=true&phone=")
         "search" -> nav.navigate("search")
+        "scan" -> nav.navigate("scan")
+        "evening" -> nav.navigate("web?path=${enc("/evening/")}&title=${enc("خلاصه امروز")}")
         "due" -> nav.navigate("due")
         "home" -> nav.navigate("home?tab=0") { popUpTo(0) }
         "jobs" -> nav.navigate("home?tab=1&bucket=${rest ?: "open"}") { popUpTo(0) }

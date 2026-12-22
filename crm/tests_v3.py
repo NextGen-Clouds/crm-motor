@@ -4959,8 +4959,11 @@ class BookingTests(Base):
             self.ask(phone=self.customer.phone)
             send.assert_not_called()
             Customer.objects.update(sms_consent=False)
-            self.client.post(reverse("crm:appointment_status", args=[Appointment.objects.get().pk]), {"status": "booked"})
+            appt = Appointment.objects.get()
+            self.client.post(reverse("crm:appointment_status", args=[appt.pk]), {"status": "booked"})
             send.assert_not_called()
+            appt.refresh_from_db()
+            self.assertEqual(appt.formal_name, "آقای علی رضایی")  # نام پرونده مشتری، عنوان از فرم نوبت
 
     def test_full_slot_past_day_closed_day_and_bad_input_are_refused(self):
         self.ask()
@@ -4969,7 +4972,8 @@ class BookingTests(Base):
         self.ask("11:00", slot=f"{(self.today - datetime.timedelta(days=1)).isoformat()}T11:00")
         self.ask("11:00", slot="2026-13-90Txx")
         self.ask("11:00", phone="123")
-        self.ask("11:00", name="<b>x</b>")
+        for bad in ("<b>x</b>", "برنده شدید www.x.ir", "کد 1234", "a/b", "."):
+            self.ask("11:00", name=bad)
         self.assertEqual(Appointment.objects.count(), 1)
         self.shop.booking_closed = [self.day.isoformat()]
         self.shop.save()
@@ -4989,10 +4993,11 @@ class BookingTests(Base):
         for hour in (9, 10, 11):
             self.ask(f"{hour:02d}:00")
         self.assertContains(self.ask("12:00"), "چند درخواست باز")
-        for hour in range(12, 18):
-            self.ask(f"{hour:02d}:00", phone=f"091200000{hour}")
-        self.assertEqual(Appointment.objects.count(), booking.MAX_PER_IP)
-        self.assertContains(self.ask("17:00", phone="09120000099"), "یک ساعت دیگر دوباره")
+        with mock.patch.object(booking, "MAX_PER_IP", 6):
+            for hour in range(12, 18):
+                self.ask(f"{hour:02d}:00", phone=f"091200000{hour}")
+            self.assertEqual(Appointment.objects.count(), 6)
+            self.assertContains(self.ask("17:00", phone="09120000099"), "یک ساعت دیگر دوباره")
 
     def test_closed_booking_and_expired_subscription(self):
         self.shop.booking_on = False
@@ -5265,6 +5270,17 @@ class EveningAndPricesTests(Base):
         self.assertEqual(self.part.sell_price, 440000)
         self.assertContains(self.bulk(percent="0"), "تعداد معتبر")
         self.assertContains(self.bulk(percent="95", direction="down"), "ارزان نمی‌شود")
+
+    def test_big_inventory_fits_in_one_form(self):
+        Part.objects.bulk_create([Part(name=f"قطعه {i}", sell_price=10000) for i in range(1100)])
+        page = self.bulk(category="__all__")
+        ids = [r["id"] for r in page.context["rows"]]
+        self.client.post(reverse("crm:prices_bulk"), {"action": "apply", "token": page.context["token"], "row": ids})
+        self.assertEqual(Part.objects.filter(sell_price=11000).count(), 1100)
+        data = {f"c{pk}": "" for pk in ids}
+        data[f"c{self.part.pk}"] = "4"
+        self.assertEqual(self.client.post(reverse("crm:stock_count"), data).status_code, 302)
+        self.assertEqual(stock(self.part), 4)
 
     def test_bulk_services_and_rounding(self):
         from .pricing import new_price

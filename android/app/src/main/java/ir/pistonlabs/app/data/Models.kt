@@ -106,7 +106,27 @@ data class StatusCount(val code: String, val label: String, val count: Int)
 
 @Serializable
 data class Appointment(val id: Int, val name: String = "", val phone: String = "", val time: String = "",
-                       val service: String = "", val bike: String = "")
+                       val service: String = "", val bike: String = "", val title: String = "", val date: DateFa? = null,
+                       val status: String = "") {
+    /** «آقای سعید مرادی»؛ مثل Appointment.formal_name سرور */
+    val display get() = CustomerBrief(0, name = name, title = title).formal.takeIf { name.isNotBlank() } ?: phone
+}
+
+/** موتور آماده‌ای که چند روز است مشتری نبرده */
+@Serializable
+data class LeftBehind(val job: JobBrief, val days: Int = 0, @SerialName("sms_ok") val smsOk: Boolean = true, val balance: Long = 0)
+
+/** پکیج آماده: چند اجرت و قطعه با یک ضربه. price بدون دسترسی «مبلغ‌ها» null است */
+@Serializable
+data class Pack(val id: Int, val name: String, val text: String = "", val price: Long? = null,
+                @SerialName("service_ids") val serviceIds: List<Int> = emptyList())
+
+/** «مثل دفعه قبل»: آخرین کار تحویل‌شده همین موتور */
+@Serializable
+data class LastJob(val no: Int, val date: DateFa? = null, val text: String = "")
+
+@Serializable
+data class Voice(val id: Int, val seconds: Int = 0, val by: String = "", val created: DateFa? = null, val url: String = "")
 
 @Serializable
 data class StartBonus(val jobs: Int, val days: Int, val count: Int, val left: Int)
@@ -121,6 +141,8 @@ data class Dashboard(
     val statuses: List<StatusCount> = emptyList(),
     @SerialName("open_jobs") val openJobs: List<JobBrief> = emptyList(),
     val appointments: List<Appointment> = emptyList(),
+    val requests: List<Appointment> = emptyList(),
+    @SerialName("left_behind") val leftBehind: List<LeftBehind> = emptyList(),
     @SerialName("recos_due") val recosDue: Int = 0,
     @SerialName("first_job") val firstJob: Boolean = false,
     @SerialName("start_bonus") val startBonus: StartBonus? = null,
@@ -143,6 +165,7 @@ data class CodeLabel(val code: String, val label: String, val open: Boolean = fa
 data class Catalog(
     val bikes: List<BrandCat> = emptyList(),
     val services: List<ServiceItem> = emptyList(),
+    val packages: List<Pack> = emptyList(),
     val technicians: List<Named> = emptyList(),
     val faults: List<String> = emptyList(),
     val checks: List<String> = emptyList(),
@@ -212,6 +235,8 @@ data class Job(
     val lines: List<Line> = emptyList(),
     val payments: List<PaymentRow> = emptyList(),
     val photos: List<Photo> = emptyList(),
+    val voices: List<Voice> = emptyList(),
+    val repeat: LastJob? = null,
     val checklist: List<CheckRow> = emptyList(),
     @SerialName("items_received") val itemsReceived: List<String> = emptyList(),
     val timeline: List<TimelineRow> = emptyList(),
@@ -260,7 +285,7 @@ data class CustomerRow(
 
 @Serializable
 data class Bike(val id: Int, val title: String = "", val brand: String = "", val model: String = "", val plate: String = "",
-                val km: Long? = null, @SerialName("daily_km") val dailyKm: Int? = null)
+                val km: Long? = null, @SerialName("daily_km") val dailyKm: Int? = null, val last: LastJob? = null)
 
 @Serializable
 data class CustomerDetail(
@@ -283,7 +308,33 @@ data class LookupCustomer(val id: Int, val name: String = "", val title: String 
 
 @Serializable
 data class Lookup(val found: Boolean = false, val valid: Boolean = false, val customer: LookupCustomer? = null,
-                  val bikes: List<Bike> = emptyList())
+                  val bikes: List<Bike> = emptyList(), val plates: List<PlateHit> = emptyList())
+
+/** نتیجه جستجو با پلاک */
+@Serializable
+data class PlateHit(val bike: Bike, val customer: CustomerBrief)
+
+/** جواب اسکن: برچسب موتور، رسید پذیرش یا بارکد قطعه (crm/scan.py) */
+@Serializable
+data class Scanned(
+    val type: String = "none",
+    val id: Int = 0,
+    val title: String = "",
+    val url: String = "",
+    val message: String = "",
+    val code: String = "",
+    val bike: Bike? = null,
+    val customer: CustomerBrief? = null,
+    val last: LastJob? = null,
+    @SerialName("open_job") val openJob: Int? = null,
+)
+
+/** نتیجه تأیید یا رد درخواست نوبت؛ sms == "phone" یعنی متن را از همین گوشی بفرستید */
+@Serializable
+data class Decision(val sms: String = "", val error: String = "", val text: String = "", val phone: String = "")
+
+@Serializable
+data class Evening(val text: String = "", @SerialName("web_url") val webUrl: String = "/evening/", val quiet: Boolean = false)
 
 @Serializable
 data class Part(val id: Int, val name: String, val code: String = "", val price: Long? = null, val stock: Double = 0.0,
@@ -339,7 +390,8 @@ data class Approval(
 )
 
 @Serializable
-data class Events(val now: String = "", val approvals: List<Approval> = emptyList())
+data class Events(val now: String = "", val approvals: List<Approval> = emptyList(),
+                  val requests: List<Appointment> = emptyList())
 
 @Serializable
 data class DeviceRow(val id: Int, val user: String = "", val device: String = "", val created: DateFa? = null,

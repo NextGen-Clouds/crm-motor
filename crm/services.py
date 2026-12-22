@@ -543,6 +543,8 @@ def package_info(package, prices=True):
             "items": [{"name": i.name, "qty": float(i.qty), "kind": "labor" if i.service_type_id else "part"}
                       for i in items],
             "text": "، ".join(i.name for i in items),
+            # خدمتی که هم جدا تیک خورده و هم در پکیج است، در جمع یک بار حساب می‌شود
+            "service_ids": [i.service_type_id for i in items if i.service_type_id],
             "price": sum(i.amount for i in items) if prices else None}
 
 

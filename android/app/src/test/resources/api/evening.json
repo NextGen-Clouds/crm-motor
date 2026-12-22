@@ -1,0 +1,21 @@
+{
+ "day": {
+  "iso": "2026-12-22",
+  "fa": "۱۴۰۵/۱۰/۰۱"
+ },
+ "text": "۳ موتور آمد · ۰ تومان دریافت شد · صندوق هنوز بسته نشده",
+ "web_url": "/evening/",
+ "intakes": 3,
+ "delivered": 0,
+ "received": 0,
+ "unpaid_total": 0,
+ "debtors": 6,
+ "debt_total": 3530000,
+ "cash_closed": false,
+ "inside": 8,
+ "left_behind": 1,
+ "tomorrow": 2,
+ "requests": 2,
+ "unpaid": 0,
+ "quiet": false
+}

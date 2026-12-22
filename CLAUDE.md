@@ -18,7 +18,9 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   (`crm/tenancy.py`); `demo.pistonlabs.ir` = demo. Unknown subdomains get a 404 page, never the main shop.
 - Multi-shop rule: never use `settings.DATABASES`/`MEDIA_ROOT` paths directly or cache model data at module level;
   one shop's data must never reach another (see `TenancyTests`).
-- Uploaded photos are served by Django with permission checks (`views_extra.private_image` / `public_image`),
+- Public pages of a shop without login: `/j/<token>/` (job), `/book/` (online booking, `crm/booking.py`), `/b/<tag>/` (bike label).
+  They never show other customers' data.
+- Uploaded photos and voice notes are served by Django with permission checks (`views_extra.private_image` / `public_image`),
   never by an nginx `/media` alias. Backups go through `deploy/snapshot.py`.
 - SMS: always through `crm/sms.py` (Farapayamak account set in `/panel/sms/`, each shop pays from its own
   `ShopAccount.sms_credit`; main shop unlimited, demo never sends). Credentials stay in `site.json` on the server, never in git.

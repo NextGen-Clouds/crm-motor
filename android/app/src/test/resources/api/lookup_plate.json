@@ -1,0 +1,24 @@
+{
+ "found": true,
+ "valid": true,
+ "plates": [
+  {
+   "bike": {
+    "id": 1,
+    "title": "Yamaha NMAX 155",
+    "brand": "Yamaha",
+    "model": "NMAX 155",
+    "plate": "686-51123",
+    "km": 30323,
+    "daily_km": 50
+   },
+   "customer": {
+    "id": 1,
+    "name": "علی رضایی",
+    "title": "",
+    "phone": "09121000000",
+    "sms_consent": true
+   }
+  }
+ ]
+}

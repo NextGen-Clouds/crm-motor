@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
@@ -115,6 +116,7 @@ import ir.pistonlabs.app.ui.components.asApi
 import ir.pistonlabs.app.ui.theme.Brand
 import ir.pistonlabs.app.ui.theme.LocalExtra
 import ir.pistonlabs.app.ui.theme.statusColor
+import ir.pistonlabs.app.util.CodeReader
 import ir.pistonlabs.app.util.Fa
 import ir.pistonlabs.app.util.Images
 import ir.pistonlabs.app.util.Intents
@@ -142,6 +144,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
     var sheet by remember { mutableStateOf<String?>(null) }      // status | line | pay | photo
     var cancelAsk by remember { mutableStateOf<ApiException?>(null) }
     var confirmDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var againPack by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var photoStage by remember { mutableStateOf("before") }
     var captureUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -279,12 +282,29 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
                         LinesCard(j, onDelete = { lineId, text ->
                             confirmDelete = { act("«$text» حذف شد.") { c.api.deleteLine(id, lineId) } }
                         })
+                        if (j.can.edit) QuickAddRow(j.repeat, catalog?.packages.orEmpty(),
+                            onRepeat = { if (!busy) act("کارهای دفعه قبل اضافه شد.") { c.api.repeatLast(id) } },
+                            onPack = { p ->
+                                val add = { act("پکیج «${p.name}» اضافه شد.") { c.api.addPackage(id, p.id) } }
+                                // خدمت‌های این پکیج از قبل روی کار است: اشتباهی دو بار اضافه نشود
+                                if (!busy) {
+                                    if (p.serviceIds.isNotEmpty() && j.lines.mapNotNull { it.serviceId }.containsAll(p.serviceIds)) againPack = p.name to add
+                                    else add()
+                                }
+                            })
                     }
                     if (j.can.prices) item {
                         SectionTitle("پرداخت‌ها", action = if (j.can.pay) "+ دریافت" else null, onAction = { sheet = "pay" })
                         PaymentsCard(j, onDelete = { pid ->
                             confirmDelete = { act("پرداخت حذف شد.") { c.api.deletePayment(id, pid) } }
                         })
+                    }
+                    item {
+                        SectionTitle("یادداشت صوتی")
+                        VoiceCard(c, j.voices, busy,
+                            onDelete = { v -> confirmDelete = { act("صدا حذف شد.") { c.api.deleteVoice(v.id) } } },
+                            onRecorded = { file, seconds -> act("یادداشت صوتی ذخیره شد.") { c.api.uploadVoice(id, file, seconds) } },
+                            onProblem = { text -> scope.launch { snack.showSnackbar(text) } })
                     }
                     item {
                         SectionTitle("عکس‌ها", action = "+ عکس", onAction = { sheet = "photo" })
@@ -328,6 +348,15 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
             cancelAsk = null
             act("کار لغو شد.") { c.api.setStatus(id, "cancelled", parts, paid) }
         }
+    }
+    againPack?.let { (name, add) ->
+        AlertDialog(
+            onDismissRequest = { againPack = null },
+            title = { Text("دوباره اضافه شود؟") },
+            text = { Text("کارهای پکیج «$name» از قبل روی این کارت هست.") },
+            confirmButton = { TextButton(onClick = { againPack = null; add() }) { Text("اضافه کن") } },
+            dismissButton = { TextButton(onClick = { againPack = null }) { Text("نه") } },
+        )
     }
     confirmDelete?.let { run ->
         AlertDialog(
@@ -622,6 +651,16 @@ private fun AddLineSheet(c: Container, catalog: Catalog?, prices: Boolean, onDis
     var price by remember { mutableStateOf("") }
     var partQuery by remember { mutableStateOf("") }
     var parts by remember { mutableStateOf<List<Part>>(emptyList()) }
+    var scanning by remember { mutableStateOf(false) }
+
+    fun pick(p: Part) { part = p; description = p.name; price = p.price?.let { Fa.money(it) }.orEmpty() }
+
+    if (scanning) ScanDialog("بارکد قطعه", onDismiss = { scanning = false }) { code ->
+        // UPC دوازده‌رقمی را دوربین گاهی با صفر اول (EAN-13) می‌خواند
+        val tries = listOf(code) + if (code.length == 13 && code.startsWith("0")) listOf(code.drop(1)) else emptyList()
+        val hit = tries.firstNotNullOfOrNull { q -> c.api.parts(q).firstOrNull { CodeReader.same(it.code, code) } }
+        if (hit == null) "قطعه‌ای با این بارکد ثبت نشده ($code)" else { pick(hit); partQuery = hit.name; null }
+    }
 
     LaunchedEffect(kind, partQuery) {
         if (kind == "part") {
@@ -651,13 +690,15 @@ private fun AddLineSheet(c: Container, catalog: Catalog?, prices: Boolean, onDis
                 }
                 "part" -> {
                     OutlinedTextField(partQuery, { partQuery = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("جستجوی قطعه (نام یا کد)") }, shape = RoundedCornerShape(14.dp))
+                        label = { Text("جستجوی قطعه (نام یا کد)") }, shape = RoundedCornerShape(14.dp),
+                        trailingIcon = { IconButton(onClick = { scanning = true }) {
+                            Icon(Icons.Rounded.QrCodeScanner, "اسکن بارکد", tint = MaterialTheme.colorScheme.primary) } })
                     Spacer(Modifier.height(8.dp))
                     Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                         parts.forEach { p ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(if (part?.id == p.id) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .clickable { part = p; description = p.name; price = p.price?.let { Fa.money(it) }.orEmpty() }.padding(10.dp),
+                                .clickable { pick(p) }.padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(p.name, style = MaterialTheme.typography.bodyMedium)
