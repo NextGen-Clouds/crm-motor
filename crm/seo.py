@@ -16,6 +16,10 @@ from django.utils.safestring import mark_safe
 # مسیرهای سایت معرفی که نباید در گوگل بیایند
 PRIVATE_SITE_PATHS = ("/panel/", "/pay/", "/register/done/", "/register/check/", "/j/")
 
+# فایل تأیید مالکیت در Google Search Console (روش «HTML file»). گوگل هر چند وقت یک بار دوباره می‌خواندش؛ پاک نشود.
+# این کد مخفی نیست (خود گوگل روی سایت می‌خواندش) و فقط همین نام دقیق جواب می‌گیرد، نه هر google*.html.
+GOOGLE_FILES = ("googleb578323c416a17cf.html",)
+
 SHOP_ROBOTS = "User-agent: *\nDisallow: /\n"
 
 
@@ -163,6 +167,10 @@ def sitemap(request):
     body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(rows) + "\n</urlset>\n")
     return HttpResponse(body, content_type="application/xml")
+
+
+def google_file(request, name):
+    return HttpResponse(f"google-site-verification: {name}", content_type="text/html")
 
 
 def robots(request):

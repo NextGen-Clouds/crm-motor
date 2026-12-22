@@ -603,6 +603,8 @@ tech company. Zero starting capital, very small team.
       through `_render` and set `nav`. Home = income of the Jalali month (approved `RenewalRequest`), «کارهای امروز» (`_todo`),
       a compact shop list with filters/sorting in the browser, and a log without logins. Disable/delete are folded at the end of the shop page.
     - `services.sms_signature` drops the hyphen in a phone number: «021-12345678» was displayed reversed inside Persian SMS text.
+46. **Google Search Console file (Dec 2026).** `pistonlabs.ir/googleb578323c416a17cf.html` is served by `seo.google_file`
+    (`seo.GOOGLE_FILES`). Do not remove it: Google re-reads it and the site would lose its verification.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).

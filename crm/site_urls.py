@@ -1,12 +1,13 @@
 from django.urls import path, re_path
 
-from . import views_panel, views_site
+from . import seo, views_panel, views_site
 from .api import site as api_site, views as api_views
 
 urlpatterns = [
     path("", views_site.home, name="site_home"),
     path("robots.txt", views_site.robots),
     path("sitemap.xml", views_site.sitemap),
+    *[path(name, seo.google_file, {"name": name}) for name in seo.GOOGLE_FILES],
     path("api/v1/find-shop/", api_site.find_shop, name="site_api_find_shop"),
     path("api/v1/app/", api_views.app_info, name="site_api_app"),
     path("api/v1/crash/", api_site.crash_report, name="site_api_crash"),

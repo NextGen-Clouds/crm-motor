@@ -3690,6 +3690,16 @@ class SeoTests(PlatformBase):
         slash = self.client.get("/guide", HTTP_HOST="pistonlabs.ir")
         self.assertEqual((slash.status_code, slash["Location"]), (301, "/guide/"))
 
+    def test_google_verification_file_only_on_the_site(self):
+        name = "googleb578323c416a17cf.html"
+        page = self.client.get(f"/{name}", HTTP_HOST="pistonlabs.ir")
+        self.assertEqual((page.status_code, page.content.decode()), (200, f"google-site-verification: {name}"))
+        self.assertNotIn("X-Robots-Tag", page)
+        # کد کس دیگری تأیید نمی‌شود، و زیردامنه تعمیرگاه‌ها هم جواب نمی‌دهد
+        for path, host in (("/google0000000000000000.html", "pistonlabs.ir"), (f"/{name}", "shop2.pistonlabs.ir")):
+            self.assertNotContains(self.client.get(path, HTTP_HOST=host, follow=False), "google-site-verification",
+                                   status_code=self.client.get(path, HTTP_HOST=host).status_code)
+
     def test_shops_and_panel_are_never_indexed(self):
         shop_robots = self.client.get("/robots.txt", HTTP_HOST="shop2.pistonlabs.ir")
         self.assertEqual(shop_robots.content.decode(), "User-agent: *\nDisallow: /\n")
