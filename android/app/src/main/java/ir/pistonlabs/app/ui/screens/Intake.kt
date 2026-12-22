@@ -102,6 +102,7 @@ import ir.pistonlabs.app.ui.components.Pill
 import ir.pistonlabs.app.ui.components.PistonTopBar
 import ir.pistonlabs.app.ui.components.PrimaryButton
 import ir.pistonlabs.app.ui.components.asApi
+import ir.pistonlabs.app.ui.components.rememberPhotoCamera
 import ir.pistonlabs.app.ui.theme.Brand
 import ir.pistonlabs.app.ui.theme.LocalExtra
 import ir.pistonlabs.app.util.Fa
@@ -183,13 +184,10 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
     val photos = remember { mutableStateListOf<Uri>() }
     val submissionId = rememberSaveable { java.util.UUID.randomUUID().toString() }
     val showingCached by c.api.showingCached.collectAsState()
-    var captureUri by remember { mutableStateOf<Uri?>(null) }
     var saving by remember { mutableStateOf(false) }
     var errors by remember { mutableStateOf<ApiException?>(null) }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) captureUri?.let { photos.add(it) }
-    }
+    val takePhoto = rememberPhotoCamera { photos.add(it) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris -> photos.addAll(uris) }
 
     LaunchedEffect(Unit) {
@@ -618,9 +616,7 @@ fun IntakeScreen(c: Container, startQuick: Boolean, startPhone: String, onBack: 
                         Text("عکس موتور", style = MaterialTheme.typography.titleSmall)
                         Text("از چهار طرف؛ بهترین مدرک وضعیت بدنه", style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
                     }
-                    IconButton(onClick = {
-                        val uri = Images.newCaptureUri(context); captureUri = uri; camera.launch(uri)
-                    }) { Icon(Icons.Rounded.AddAPhoto, "دوربین", tint = MaterialTheme.colorScheme.primary) }
+                    IconButton(onClick = takePhoto) { Icon(Icons.Rounded.AddAPhoto, "دوربین", tint = MaterialTheme.colorScheme.primary) }
                     IconButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                         Icon(Icons.Rounded.PhotoLibrary, "گالری", tint = MaterialTheme.colorScheme.primary)
                     }

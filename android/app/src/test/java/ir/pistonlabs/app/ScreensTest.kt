@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
@@ -200,6 +201,22 @@ class ScreensTest {
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/23-intake-plate.png")
         rule.onNode(hasText("NMAX", substring = true)).performClick()
         rule.waitUntil(8_000) { rule.onAllNodes(hasText("مشتری قدیمی", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** اجازه CAMERA اعلام شده؛ بدون گرفتنش، باز کردن دوربین گوشی برنامه را می‌بندد */
+    @Test
+    fun photoButtonAsksForCameraFirst() {
+        val app = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
+        app.denyPermissions(android.Manifest.permission.CAMERA)
+        shot("26-intake-photo", "موبایل مشتری") { IntakeScreen(c, false, "", onBack = {}, onDone = { _, _ -> }) }
+        rule.onNodeWithContentDescription("دوربین").performScrollTo().performClick()
+        rule.waitForIdle()
+        fun opened() = generateSequence { app.nextStartedActivity }.mapNotNull { it.action }.toList()
+        org.junit.Assert.assertFalse(android.provider.MediaStore.ACTION_IMAGE_CAPTURE in opened())
+        app.grantPermissions(android.Manifest.permission.CAMERA)
+        rule.onNodeWithContentDescription("دوربین").performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(android.provider.MediaStore.ACTION_IMAGE_CAPTURE in opened())
     }
 
     @Test

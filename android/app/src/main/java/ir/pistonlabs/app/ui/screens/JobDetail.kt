@@ -113,6 +113,7 @@ import ir.pistonlabs.app.ui.components.PrimaryButton
 import ir.pistonlabs.app.ui.components.SectionTitle
 import ir.pistonlabs.app.ui.components.StatusPill
 import ir.pistonlabs.app.ui.components.asApi
+import ir.pistonlabs.app.ui.components.rememberPhotoCamera
 import ir.pistonlabs.app.ui.theme.Brand
 import ir.pistonlabs.app.ui.theme.LocalExtra
 import ir.pistonlabs.app.ui.theme.statusColor
@@ -146,7 +147,6 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
     var confirmDelete by remember { mutableStateOf<(() -> Unit)?>(null) }
     var againPack by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var photoStage by remember { mutableStateOf("before") }
-    var captureUri by remember { mutableStateOf<Uri?>(null) }
 
     fun load(pull: Boolean = false) {
         val cur = state
@@ -196,9 +196,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
         }
     }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) captureUri?.let(::upload)
-    }
+    val takePhoto = rememberPhotoCamera(::upload)
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::upload) }
 
     // پیام صفحه قبل (مثلاً «پذیرش ثبت شد») فقط یک بار
@@ -335,7 +333,7 @@ fun JobDetailScreen(c: Container, account: Account, id: Int, nav: Nav, onBack: (
         "photo" -> PhotoSheet(photoStage, { photoStage = it }, onDismiss = { sheet = null },
             onCamera = {
                 sheet = null
-                val uri = Images.newCaptureUri(context); captureUri = uri; camera.launch(uri)
+                takePhoto()
             },
             onGallery = {
                 sheet = null
