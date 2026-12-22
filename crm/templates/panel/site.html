@@ -2,13 +2,15 @@
 {% block title %}سایت{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{% icon "message" %}راه‌های تماس سایت</h1>
+  <h1>{% icon "sliders" %}تنظیمات سایت</h1>
   <a class="btn" href="/#contact" target="_blank" rel="noopener">{% icon "eye" %}دیدن سایت</a>
 </div>
-<div class="card" style="max-width:640px">
+<div class="panel-cols">
+<div class="card" id="contact">
+  <div class="card-head"><h3>{% icon "phone" %}راه‌های تماس</h3></div>
   {% if saved == "contact" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد؛ همین حالا روی سایت دیده می‌شود.</li></ul>{% endif %}
   {% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
-  <form method="post" class="form-grid">
+  <form method="post" class="form-grid two tight">
     {% csrf_token %}
     <div class="field"><label for="instagram">آیدی اینستاگرام</label>
       <div class="addr-input"><span>@</span><input type="text" id="instagram" name="instagram" value="{{ v.instagram }}" placeholder="piston.labs" autocapitalize="none" spellcheck="false"></div></div>
@@ -23,14 +25,14 @@
       <input type="tel" id="phone" name="phone" value="{{ v.phone }}" placeholder="02112345678" class="ltr"></div>
     <div class="field"><label for="email">ایمیل</label>
       <input type="text" id="email" name="email" value="{{ v.email }}" placeholder="hello@pistonlabs.ir" class="ltr" autocapitalize="none"></div>
-    <div class="field"><label for="address">نشانی کسب‌وکار</label>
+    <div class="field span-all"><label for="address">نشانی کسب‌وکار</label>
       <input type="text" id="address" name="address" value="{{ v.address }}" placeholder="شهر، خیابان، پلاک" maxlength="200">
       <div class="help">در صفحه «تماس با ما» دیده می‌شود. همان نشانی ثبت‌شده در اینماد را بنویسید.</div></div>
-    <p class="muted small">خالی گذاشتن هر کدام، آن را از سایت برمی‌دارد.</p>
-    <button class="btn primary lg" type="submit">{% icon "check" %}ذخیره</button>
+    <p class="muted small span-all">خالی گذاشتن هر کدام، آن را از سایت برمی‌دارد.</p>
+    <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
 </div>
-<div class="card" style="max-width:640px;margin-top:1rem" id="billing">
+<div class="card" id="billing">
   <div class="card-head"><h3>{% icon "card" %}ثبت‌نام و تمدید</h3></div>
   {% if saved == "billing" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد.</li></ul>{% endif %}
   {% if b_errors %}<ul class="messages">{% for e in b_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
@@ -42,26 +44,28 @@
     {% if b.verify_phone and not otp_ready %}<p class="note warn">الگوی «کد تأیید» در <a href="/panel/sms/">پنل پیامک</a> تنظیم نیست؛ تا تنظیم نشود، کسی نمی‌تواند ثبت‌نام کند.</p>{% endif %}
     <div class="field"><label for="trial_days">روزهای رایگان بعد از ثبت‌نام</label><input type="text" id="trial_days" name="trial_days" value="{{ b.trial_days|fa }}" inputmode="numeric"></div>
     <div class="section-title" style="margin-top:.4rem">کارت Piston Labs برای واریز تمدید</div>
-    <div class="field"><label for="card_number">شماره کارت</label><input type="text" id="card_number" name="card_number" value="{{ b.card_number }}" inputmode="numeric" class="ltr"></div>
+    <div class="form-grid two tight">
+    <div class="field span-all"><label for="card_number">شماره کارت</label><input type="text" id="card_number" name="card_number" value="{{ b.card_number }}" inputmode="numeric" class="ltr"></div>
     <div class="field"><label for="card_owner">به نام</label><input type="text" id="card_owner" name="card_owner" value="{{ b.card_owner }}"></div>
     <div class="field"><label for="bank_name">بانک</label><input type="text" id="bank_name" name="bank_name" value="{{ b.bank_name }}"></div>
+    </div>
     <p class="muted small">این کارت در صفحه «اشتراک» داخل هر تعمیرگاه نشان داده می‌شود.</p>
     <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
 </div>
-<div class="card" style="max-width:640px;margin-top:1rem" id="rewards">
+<div class="card" id="rewards">
   <div class="card-head"><h3>{% icon "star" %}هدیه‌ها</h3></div>
   {% if saved == "rewards" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد.</li></ul>{% endif %}
   {% if rw_errors %}<ul class="messages">{% for e in rw_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
   <form method="post" class="form-grid">{% csrf_token %}
     <input type="hidden" name="section" value="rewards">
     <div class="section-title">جایزه شروع</div>
-    <div class="form-grid two">
+    <div class="form-grid two tight">
       <div class="field"><label for="start_jobs">بعد از چند کار اول</label><input type="text" id="start_jobs" name="start_jobs" value="{{ rw.start_jobs|fa }}" inputmode="numeric"></div>
       <div class="field"><label for="start_days">چند روز هدیه</label><input type="text" id="start_days" name="start_days" value="{{ rw.start_days|fa }}" inputmode="numeric"></div>
     </div>
     <div class="section-title" style="margin-top:.4rem">معرفی به دوست</div>
-    <div class="form-grid two">
+    <div class="form-grid two tight">
       <div class="field"><label for="referrer_days">هدیه معرف (روز)</label><input type="text" id="referrer_days" name="referrer_days" value="{{ rw.referrer_days|fa }}" inputmode="numeric"></div>
       <div class="field"><label for="friend_days">روز رایگان بیشتر برای دوست</label><input type="text" id="friend_days" name="friend_days" value="{{ rw.friend_days|fa }}" inputmode="numeric"></div>
     </div>
@@ -69,7 +73,7 @@
     <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
 </div>
-<div class="card" style="max-width:640px;margin-top:1rem" id="seo">
+<div class="card" id="seo">
   <div class="card-head"><h3>{% icon "search" %}گوگل و بینگ</h3></div>
   {% if saved == "seo" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد. حالا در Search Console دکمه «تأیید» را بزنید.</li></ul>{% endif %}
   {% if s_errors %}<ul class="messages">{% for e in s_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
@@ -82,5 +86,6 @@
     <div class="field"><label for="bing">کد تأیید بینگ (msvalidate.01)</label><input type="text" id="bing" name="bing" value="{{ seo.bing }}" class="ltr" autocapitalize="none" spellcheck="false"></div>
     <button class="btn primary" type="submit">{% icon "check" %}ذخیره</button>
   </form>
+</div>
 </div>
 {% endblock %}

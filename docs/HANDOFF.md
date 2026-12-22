@@ -591,6 +591,19 @@ tech company. Zero starting capital, very small team.
     - App 1.3.0: native scanner (CameraX + zxing core), voice recorder, plate search, packages, booking approval on the home
       screen, evening notification. The WebView grants camera/mic only to the shop's own https address.
 
+45. **Home page and panel redesign (Dec 2026).** The user agreed to both after an opinion with proposals.
+    - Home page (`site/index.html`, `site/home.css`): on a phone 14.5 screens became about 10.5. Videos and ratings swipe sideways
+      (`.swipe`), steps and videos share one section (`#how`, `#learn` inside it), features are 12 small cards (8 + a button on
+      phones), new sections `#app` and `#price` (active plans from the platform DB; hidden when there is no plan).
+    - The SMS samples are built from `sms.PATTERNS` (`views_site._sms_samples`), so the site can never show an informal or outdated text.
+    - The phone "start" bar appears as soon as the hero buttons leave the screen and stays; the support button waits for it.
+    - Pictures: `tour-*.webp`, `hero-*.webp` are real pages of a freshly seeded demo shop at 360 px, `app-*.webp` come from the
+      Android screenshot tests. Retake them when the UI changes. `seed_demo` now has titles, today's income and no negative stock.
+    - Panel (`views_panel.NAV`): five groups (top menu on desktop, bottom bar on phones) with tabs per group. Every panel page must go
+      through `_render` and set `nav`. Home = income of the Jalali month (approved `RenewalRequest`), «کارهای امروز» (`_todo`),
+      a compact shop list with filters/sorting in the browser, and a log without logins. Disable/delete are folded at the end of the shop page.
+    - `services.sms_signature` drops the hyphen in a phone number: «021-12345678» was displayed reversed inside Persian SMS text.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).

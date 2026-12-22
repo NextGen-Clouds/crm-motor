@@ -1,79 +1,118 @@
 {% extends "panel/base.html" %}{% load crm_tags %}
-{% block title %}تعمیرگاه‌ها{% endblock %}
+{% block title %}خانه{% endblock %}
 {% block content %}
-<script>
-  document.addEventListener("DOMContentLoaded", () => {
-    const field = document.getElementById("find-shop");
-    const clean = s => s.toLowerCase().replace(/[۰-۹٠-٩]/g, c => c.charCodeAt(0) % 16)
-      .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\s‌\-()]/g, "");
-    const shops = Array.from(document.querySelectorAll("#shop-list tbody tr"), row => ({
-      row, text: clean(row.cells[0].textContent)
-    }));
-    document.getElementById("shop-search").hidden = false;
-    field.addEventListener("input", () => {
-      const query = clean(field.value).replace(/^(?:\+98|0098)(?=9)/, "0");
-      for (const shop of shops) shop.row.hidden = !shop.text.includes(query);
-      document.getElementById("no-shop").hidden = shops.some(shop => !shop.row.hidden);
-    });
-  });
-</script>
 <div class="page-head">
-  <h1>{% icon "store" %}تعمیرگاه‌ها</h1>
-  <div class="actions"><a class="btn" href="/panel/empty-shops/">{% icon "trash" %}تعمیرگاه‌های خالی</a>
-  <a class="btn primary" href="/panel/shops/new/">{% icon "plus" %}تعمیرگاه تازه</a></div>
+  <h1>امروز در پیستون</h1>
+  <div class="actions"><a class="btn primary" href="/panel/shops/new/">{% icon "plus" %}تعمیرگاه تازه</a></div>
 </div>
 <div class="tiles">
-  <div class="tile"><div class="label">تعمیرگاه فعال</div><div class="value">{{ totals.active|fa }} <small>از {{ totals.shops|fa }}</small></div></div>
-  <div class="tile"><div class="label">مشتری‌ها (همه تعمیرگاه‌ها)</div><div class="value">{{ totals.customers|fa }}</div></div>
-  <div class="tile"><div class="label">کار در ۳۰ روز اخیر</div><div class="value">{{ totals.jobs_month|fa }}</div></div>
-  <a class="tile" href="/panel/renewals/"><div class="label">تمدید منتظر تأیید</div><div class="value">{{ pending_count|default:0|fa }}</div><div class="hint">ثبت‌نام ۷ روز اخیر: {{ signups_week|fa }} · نسخه <span class="ltr">{{ version|default:"—" }}</span></div></a>
+  <a class="tile solid" href="/panel/renewals/"><div class="label">درآمد {{ income.label|fa }}</div><div class="value money">{{ income.now|money }} <small>تومان</small></div><div class="hint">ماه قبل: {{ income.before|money }}</div></a>
+  <div class="tile"><div class="label">تعمیرگاه فعال</div><div class="value">{{ totals.active|fa }} <small>از {{ totals.shops|fa }}</small></div><div class="hint">{% if totals.ending %}{{ totals.ending|fa }} اشتراک رو به پایان{% else %}اشتراک رو به پایان نداریم{% endif %}</div></div>
+  <div class="tile"><div class="label">کار در ۳۰ روز اخیر</div><div class="value">{{ totals.jobs_month|fa }}</div><div class="hint">{{ totals.customers|fa }} مشتری در همه تعمیرگاه‌ها</div></div>
+  <a class="tile" href="/panel/activation/?f=all"><div class="label">ثبت‌نام ۷ روز اخیر</div><div class="value">{{ totals.fresh|fa }}</div><div class="hint">مسیر ثبت‌نام تا کار واقعی</div></a>
 </div>
 {% if not wildcard %}
 <p class="note warn" style="margin-bottom:1rem">گواهی همه زیرآدرس‌ها (deploy/https-arvan.sh) هنوز نصب نیست؛ تعمیرگاه تازه بعد از ساخت، با یک بار اجرای نصب روی سرور فعال می‌شود.</p>
 {% endif %}
-<div class="card">
-  <div class="field" id="shop-search" hidden style="margin-bottom:1rem">
-    <label for="find-shop">پیدا کردن تعمیرگاه</label>
-    <input type="search" id="find-shop" placeholder="نام تعمیرگاه، آدرس یا موبایل" autocomplete="off">
-    <span class="muted small" role="status" id="no-shop" hidden>موردی پیدا نشد.</span>
+
+<section class="card" id="todo">
+  <div class="card-head"><h3><span class="h-ico c-amber">{% icon "zap" %}</span>کارهای امروز</h3>{% if todo.rows %}<span class="pill c-amber">{{ todo.rows|length|fa }}</span>{% endif %}</div>
+  {% if todo.rows %}
+  <ul class="todo">
+    {% for t in todo.rows %}
+    <li>
+      <span class="h-ico c-{{ t.tone }}">{% icon t.icon %}</span>
+      <a class="grow" href="{{ t.url }}"><b>{{ t.title }}</b><small>{{ t.text }}</small></a>
+      <span class="todo-act">
+        {% if t.tel %}<a class="icon-act" href="tel:{{ t.tel }}" aria-label="تماس با {{ t.title }}" title="تماس">{% icon "phone" %}</a>
+        <a class="icon-act wa" href="{{ t.wa }}" target="_blank" rel="noopener" aria-label="واتساپ به {{ t.title }}" title="واتساپ">{% icon "message" %}</a>
+        {% else %}<a class="btn sm" href="{{ t.url }}">{{ t.go|default:"دیدن" }}</a>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if todo.more_ending or todo.more_stuck %}<p class="muted small" style="margin:.6rem 0 0">{% if todo.more_ending %}{{ todo.more_ending|fa }} اشتراک رو به پایان دیگر در فهرست پایین است. {% endif %}{% if todo.more_stuck %}{{ todo.more_stuck|fa }} ثبت‌نام بی‌کار دیگر در <a href="/panel/activation/">پیگیری</a> است.{% endif %}</p>{% endif %}
+  {% else %}<p class="empty">{% icon "check-circle" %}امروز کاری نمانده.</p>{% endif %}
+</section>
+
+<section class="card" id="shops">
+  <div class="card-head"><h3><span class="h-ico c-brand">{% icon "store" %}</span>تعمیرگاه‌ها</h3></div>
+  <div class="shop-tools" id="shop-tools" hidden>
+    <div class="searchbar">{% icon "search" %}<input type="search" id="find-shop" placeholder="نام، آدرس، شهر یا موبایل" aria-label="پیدا کردن تعمیرگاه" autocomplete="off"></div>
+    <select id="sort-shop" aria-label="ترتیب فهرست">
+      <option value="last">آخرین کار</option><option value="until">پایان اشتراک</option><option value="created">تازه‌ترین ثبت‌نام</option><option value="jobs">پرکارترین</option>
+    </select>
+    <div class="chip-tabs" role="group" aria-label="فیلتر فهرست">
+      {% for code, label, n in filters %}{% if n or not code %}<button type="button" data-f="{{ code }}" aria-pressed="{% if code %}false{% else %}true{% endif %}">{{ label }} <b>{{ n|fa }}</b></button>{% endif %}{% endfor %}
+    </div>
   </div>
-  <div class="table-wrap">
-    <table class="data stack" id="shop-list">
-      <thead><tr><th>تعمیرگاه</th><th>اشتراک</th><th class="num">مشتری</th><th class="num">کار ۳۰ روز</th><th>آخرین کار</th><th>آخرین ورود</th><th class="num">حجم</th><th>وضعیت</th></tr></thead>
-      <tbody>
-      {% for s in shops %}
-        <tr>
-          <td class="full"><a class="shop-row-name" href="/panel/shops/{{ s.key }}/">{{ s.name|default:s.key }}<small>{{ s.address|default:"—" }}</small></a>{% if s.account.phone %}<div class="muted small ltr" style="text-align:right">{{ s.account.phone|fa }}</div>{% endif %}
-            {% if not s.error and not s.demo %}<a class="btn sm" href="/panel/shops/{{ s.key }}/#login-help">{% icon "lock" %}ورود و رمز</a>{% endif %}
-          </td>
-          <td data-l="اشتراک">{% include "panel/_sub_pill.html" with sub=s.sub %}</td>
-          {% if s.error %}
-            <td colspan="5" class="muted full">خطا در خواندن دیتابیس: {{ s.error }}</td>
-          {% else %}
-            <td class="num" data-l="مشتری">{{ s.customers|fa }}</td>
-            <td class="num" data-l="کار ۳۰ روز">{{ s.jobs_month|fa }}</td>
-            <td data-l="آخرین کار">{% if s.last_job %}{{ s.last_job|jdate }}{% else %}—{% endif %}</td>
-            <td data-l="آخرین ورود">{% if s.last_login %}{{ s.last_login|jdate }}{% else %}—{% endif %}</td>
-            <td class="num hide-s">{{ s.size_mb|fa }} MB</td>
-          {% endif %}
-          <td data-l="وضعیت">
-            {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>
-            {% elif s.main %}<span class="pill c-blue">اصلی</span>
-            {% elif s.demo %}<span class="pill c-violet">دمو</span>
-            {% else %}<span class="pill c-green">فعال</span>{% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-<div class="card" style="margin-top:1rem">
-  <div class="card-head"><h3>{% icon "history" %}گزارش پنل</h3></div>
+  <ul class="shops" id="shop-list">
+    {% for s in shops %}
+    <li class="shop" data-tags="{{ s.tags|join:' ' }}" data-group="{% if s.main %}0{% elif s.demo %}2{% else %}1{% endif %}" data-last="{{ s.last_job|date:'Ymd' }}" data-until="{% if s.sub %}{{ s.sub.until|date:'Ymd' }}{% endif %}" data-created="{{ s.account.created_at|date:'YmdHis' }}" data-jobs="{{ s.jobs_month|default:0 }}" data-text="{{ s.name }} {{ s.address }} {{ s.account.phone }} {{ s.account.city }} {{ s.account.owner_name }}">
+      <a class="shop-main" href="/panel/shops/{{ s.key }}/">
+        <span class="avatar av-{{ s.key|avatar }}">{{ s.short|default:s.key|initial }}</span>
+        <span class="shop-name"><b>{{ s.name|default:s.key }}</b><small dir="ltr">{{ s.address|default:"—" }}</small></span>
+      </a>
+      <span class="shop-state">
+        {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>
+        {% elif s.main %}<span class="pill c-blue">اصلی</span>
+        {% elif s.demo %}<span class="pill c-violet">دمو</span>
+        {% else %}{% include "panel/_sub_pill.html" with sub=s.sub %}{% endif %}
+        {% if "fresh" in s.tags %}<span class="pill c-green">تازه</span>{% endif %}
+      </span>
+      {% if s.error %}<span class="shop-facts">خطا در خواندن دیتابیس: {{ s.error }}</span>
+      {% else %}<span class="shop-facts">{% if s.last_job %}<span><b>{{ s.jobs_month|fa }}</b> کار در ۳۰ روز</span><span>آخرین کار {{ s.last_job|jdate }}</span>{% else %}<span>هنوز کاری ثبت نشده</span>{% endif %}</span>{% endif %}
+      <span class="shop-act">
+        {% if s.tel %}<a class="icon-act" href="tel:{{ s.tel }}" aria-label="تماس با {{ s.name }}" title="تماس">{% icon "phone" %}</a>
+        <a class="icon-act wa" href="{{ s.wa }}" target="_blank" rel="noopener" aria-label="واتساپ به {{ s.name }}" title="واتساپ">{% icon "message" %}</a>{% endif %}
+        {% if not s.error and not s.demo %}<a class="icon-act" href="/panel/shops/{{ s.key }}/#login-help" aria-label="ورود و رمز {{ s.name }}" title="ورود و رمز">{% icon "lock" %}</a>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="empty" role="status" id="no-shop" hidden>موردی پیدا نشد.</p>
+</section>
+
+<section class="card" id="log">
+  <div class="card-head"><h3><span class="h-ico c-slate">{% icon "history" %}</span>گزارش پنل</h3></div>
   {% if log %}
   <ul class="log-mini">
-    {% for row in log %}<li><time>{{ row.created_at|jdate }} {{ row.created_at|time:"H:i"|fa }}</time><span><b>{{ row.username|default:"—" }}</b> · {{ row.text }}</span></li>{% endfor %}
+    {% for row in log|slice:":6" %}<li><time>{{ row.created_at|jdate }} {{ row.created_at|time:"H:i"|fa }}</time><span>{{ row.text }}{% if row.username %} <small class="muted">· {{ row.username }}</small>{% endif %}</span></li>{% endfor %}
   </ul>
+  {% if log|length > 6 %}<details class="fold"><summary class="btn ghost sm">قدیمی‌ترها</summary>
+  <ul class="log-mini">
+    {% for row in log|slice:"6:" %}<li><time>{{ row.created_at|jdate }} {{ row.created_at|time:"H:i"|fa }}</time><span>{{ row.text }}{% if row.username %} <small class="muted">· {{ row.username }}</small>{% endif %}</span></li>{% endfor %}
+  </ul></details>{% endif %}
   {% else %}<p class="empty">هنوز چیزی ثبت نشده.</p>{% endif %}
-</div>
+  <p class="muted small panel-foot">{% if last_login %}ورود قبلی به پنل: {{ last_login.created_at|jdate }} ساعت {{ last_login.created_at|time:"H:i"|fa }} ({{ last_login.username }}) · {% endif %}نسخه <span class="ltr">{{ version|default:"—" }}</span></p>
+</section>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const field = document.getElementById("find-shop"), sort = document.getElementById("sort-shop"), list = document.getElementById("shop-list");
+  const clean = s => s.toLowerCase().replace(/[۰-۹٠-٩]/g, c => c.charCodeAt(0) % 16)
+    .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\s\u200c\-()]/g, "");
+  const shops = Array.from(list.children, row => ({ row, text: clean(row.dataset.text), tags: row.dataset.tags.split(" ") }));
+  const chips = Array.from(document.querySelectorAll("[data-f]"));
+  let filter = "";
+  document.getElementById("shop-tools").hidden = false;
+  function show() {
+    const query = clean(field.value).replace(/^(?:\+98|0098)(?=9)/, "0");
+    for (const s of shops) s.row.hidden = !s.text.includes(query) || Boolean(filter && !s.tags.includes(filter));
+    document.getElementById("no-shop").hidden = shops.some(s => !s.row.hidden);
+  }
+  field.addEventListener("input", show);
+  chips.forEach(chip => chip.addEventListener("click", () => {
+    filter = chip.dataset.f;
+    chips.forEach(c => c.setAttribute("aria-pressed", c === chip));
+    show();
+  }));
+  sort.addEventListener("change", () => {
+    const key = sort.value, up = key === "until";
+    // بدون تاریخ همیشه آخر؛ تعمیرگاه اصلی اول و دمو آخر می‌ماند
+    const value = s => s.row.dataset[key] ? Number(s.row.dataset[key]) : (up ? Infinity : -1);
+    shops.slice().sort((a, b) => a.row.dataset.group - b.row.dataset.group
+      || (value(a) === value(b) ? 0 : (up ? value(a) - value(b) : value(b) - value(a)))).forEach(s => list.append(s.row));
+  });
+});
+</script>
 {% endblock %}

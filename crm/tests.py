@@ -119,7 +119,7 @@ class ReminderFlowTests(Fixtures):
         self.assertIn("علی", reminder.message)
         self.assertIn("تعویض روغن موتور", reminder.message)
         self.assertIn(reminder.code, reminder.message)
-        self.assertIn("021-123", reminder.message)
+        self.assertIn("021123", reminder.message)  # بدون خط تیره؛ در متن فارسی برعکس دیده می‌شد
 
     def test_same_bike_services_share_one_message(self):
         chain = ServiceType.objects.get(name="روغن‌کاری و تنظیم زنجیر")

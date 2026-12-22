@@ -10,7 +10,7 @@
       {% if proof.shops %}<p class="proof-pill"><span class="live-dot" aria-hidden="true"></span>بیش از {{ proof.shops|fa }} تعمیرگاه در پیستون ثبت‌نام کرده‌اند</p>{% endif %}
       <p class="overline">نرم‌افزار تخصصی تعمیرگاه موتورسیکلت</p>
       <h1 id="headline">مدیریت تعمیرگاه،<br><span>از پذیرش تا تحویل</span></h1>
-      <p class="intro">روی گوشی کارت کار بسازید، اجرت و قطعه را ثبت کنید و یادآوری سرویس را به پیستون بسپارید.</p>
+      <p class="intro">کارت کار، نوبت آنلاین، پیامک به مشتری، انبار و صندوق؛ همه روی گوشی خودتان.</p>
       <div class="cta">
         <a class="btn primary" href="{% if signup_open %}/register/{% else %}#contact{% endif %}">
           {% if signup_open %}{% if trial_days %}شروع رایگان {{ trial_days|fa }} روزه{% else %}ثبت‌نام تعمیرگاه{% endif %}{% else %}درخواست راه‌اندازی{% endif %}
@@ -19,7 +19,7 @@
         {% if demo_url %}
         <a class="btn ghost-light" href="{{ demo_url }}" data-demo>
           {% icon "zap" %}
-          امتحان دمو، بدون ثبت‌نام
+          <span>امتحان دمو<span class="wide">، بدون ثبت‌نام</span></span>
         </a>
         {% else %}
         <a class="btn ghost-light" href="#learn" data-watch>
@@ -38,14 +38,15 @@
     <div class="workshop hero-visual">
       <span class="hv-glow" aria-hidden="true"></span>
       <div class="hv-phone phone">
-        <div class="hv-screen" role="img" aria-label="پیستون روی گوشی: داشبورد، تخته کارهای تعمیرگاه و بستن صندوق">
-          <img class="hv-shot" src="{% static 'site/img/hero-dashboard.webp' %}" width="600" height="2523" fetchpriority="high" alt="">
-          <img class="hv-shot" src="{% static 'site/img/hero-jobs.webp' %}" width="600" height="2523" loading="lazy" decoding="async" alt="">
-          <img class="hv-shot" src="{% static 'site/img/hero-close.webp' %}" width="600" height="1231" loading="lazy" decoding="async" alt="">
-          <img class="hv-top" src="{% static 'site/img/hero-topbar.webp' %}" width="600" height="94" alt="">
+        <div class="hv-screen" role="img" aria-label="پیستون روی گوشی: داشبورد، تخته کارهای تعمیرگاه و خلاصه شب">
+          <img class="hv-shot" src="{% static 'site/img/hero-dashboard.webp' %}" width="600" height="2400" fetchpriority="high" alt="">
+          <img class="hv-shot" src="{% static 'site/img/hero-jobs.webp' %}" width="600" height="2400" loading="lazy" decoding="async" alt="">
+          <img class="hv-shot" src="{% static 'site/img/hero-evening.webp' %}" width="600" height="1662" loading="lazy" decoding="async" alt="">
+          <img class="hv-top" src="{% static 'site/img/hero-topbar.webp' %}" width="600" height="95" alt="">
+          <img class="hv-nav" src="{% static 'site/img/hero-nav.webp' %}" width="600" height="140" alt="">
         </div>
       </div>
-      <div class="hv-chip hv-income" aria-hidden="true"><span class="hv-ic">{% icon "chart" %}</span><span><small>دریافتی امروز</small><b>۴٬۸۵۰٬۰۰۰ <i>تومان</i></b></span></div>
+      <div class="hv-chip hv-book" aria-hidden="true"><span class="hv-ic">{% icon "calendar" %}</span><span><small>نوبت آنلاین تازه</small><b>فردا، ساعت ۱۱</b></span></div>
       <div class="hv-chip hv-remind" aria-hidden="true"><span class="hv-ic">{% icon "bell" %}</span><span><small>یادآوری سرویس</small><b>۳ مشتری امروز</b></span></div>
       <a class="job-sample" href="#tour" data-screen="job" aria-label="دیدن نمونه کارت کار در پیستون">
         <span class="sample-top">
@@ -55,7 +56,7 @@
         </span>
         <span class="sample-bottom">تعویض روغن و تنظیم زنجیر{% icon "chev-left" %}</span>
       </a>
-      <div class="sample-sms" data-live-sms aria-hidden="true">{% icon "message" %}<span>پیامک «آماده تحویل» برای علی رفت</span>{% icon "check" %}</div>
+      <div class="sample-sms" data-live-sms aria-hidden="true">{% icon "message" %}<span>پیامک برای آقای علی جعفری رفت</span>{% icon "check" %}</div>
     </div>
   </div>
 </section>
@@ -66,7 +67,7 @@
       <span><b>پذیرش و کارت کار</b><span class="detail">سوابق هر موتور در یک نگاه</span></span>
     </a>
     <a href="#sms">{% icon "message" %}<span><b>پیامک خودکار</b><span class="detail">وضعیت تعمیر و سرویس بعدی</span></span></a>
-    <a href="#features">{% icon "box" %}<span><b>انبار قطعات</b><span class="detail">کنترل موجودی و فروش</span></span></a>
+    <a href="#tour" data-screen="booking">{% icon "calendar" %}<span><b>نوبت آنلاین</b><span class="detail">از لینک اینستاگرام شما</span></span></a>
     <a href="#tour" data-screen="close">{% icon "wallet" %}<span><b>صندوق و سود</b><span class="detail">دخل‌وخرج و گزارش ماهانه</span></span></a>
   </div>
 </nav>
@@ -85,7 +86,7 @@
       </div>
       {% for key, label, title, bullets in tour %}
       <div class="panel{% if forloop.first %} on{% endif %}" role="tabpanel" id="panel-{{ key }}" aria-labelledby="tab-{{ key }}">
-        <div class="panel-phone"><div class="phone"><img src="{% static 'site/img/'|add:key|add:'.jpg' %}" alt="{{ label }} در پیستون" loading="lazy" width="600" height="1350"></div></div>
+        <div class="panel-phone"><div class="phone"><img src="{% static 'site/img/tour-'|add:key|add:'.webp' %}" alt="{{ label }} در پیستون" loading="lazy" decoding="async" width="600" height="1298"></div></div>
         <div class="panel-text">
           <h3>{{ title }}</h3>
           <ul class="bul">{% for b in bullets %}<li>{% icon "check" %}{{ b }}</li>{% endfor %}</ul>
@@ -101,10 +102,34 @@
     <div class="head">
       <span class="kicker">امکانات پیستون</span>
       <h2>برای کارهای روزمرهٔ تعمیرگاه شما</h2>
+      <p class="lead">همهٔ این‌ها در یک اشتراک است؛ بستهٔ جدا ندارد.</p>
     </div>
     <div class="features">
-      {% for ic, title, text in features %}
-      <div class="feature"><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+      {% for ic, title, text, fresh in features %}
+      <div class="feature"><span class="ic">{% icon ic %}</span><h3>{{ title }}{% if fresh %} <span class="fresh">تازه</span>{% endif %}</h3><p>{{ text }}</p></div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn outline more-features" data-more hidden>{% icon "plus" %}همهٔ امکانات</button>
+  </div>
+</section>
+
+<section class="section dark" id="sms">
+  <div class="wrap sms-show">
+    <div class="sms-text">
+      <span class="kicker light">پیامک خودکار</span>
+      <h2>مشتری همیشه خبر دارد</h2>
+      <p class="lead">پیامک‌ها رسمی و با نام تعمیرگاه خودتان می‌روند. لازم نیست چیزی بنویسید.</p>
+      <ul class="bul">
+        <li>{% icon "check" %}پذیرش، با شماره کار و لینک پیگیری</li>
+        <li>{% icon "check" %}«آماده تحویل» با مبلغ و فاکتور آنلاین</li>
+        <li>{% icon "check" %}یادآوری سرویس بعدی و نوبت</li>
+        <li>{% icon "check" %}بدون اعتبار پیامک هم از گوشی خودتان بفرستید</li>
+      </ul>
+    </div>
+    <div class="sms-phone" role="group" aria-label="نمونه پیامک‌هایی که مشتری می‌گیرد">
+      <div class="sms-from"><span class="av">پ</span><div><b>تعمیرگاه نمونه</b><small>پیامک‌های یک مشتری</small></div></div>
+      {% for tag, at, text in sms_samples %}
+      <div class="bubble"><span class="tag">{{ tag }}</span>{{ text }}<small>{{ at }}</small></div>
       {% endfor %}
     </div>
   </div>
@@ -116,37 +141,14 @@
       <span class="kicker">چرا پیستون؟</span>
       <h2>یک روز کاری، با پیستون و بدون آن</h2>
     </div>
-    <div class="compare">
-      <div class="compare-col before">
-        <h3>{% icon "x" %}بدون پیستون</h3>
-        <ul>{% for before, after in compare %}<li>{{ before }}</li>{% endfor %}</ul>
+    <div class="vs">
+      <div class="vs-head" aria-hidden="true"><span>بدون پیستون</span><span>با پیستون</span></div>
+      {% for before, after in compare %}
+      <div class="vs-row">
+        <p class="no"><span class="mk">{% icon "x" %}</span><span class="sr-only">بدون پیستون:</span>{{ before }}</p>
+        <p class="yes"><span class="mk">{% icon "check" %}</span><span class="sr-only">با پیستون:</span>{{ after }}</p>
       </div>
-      <div class="compare-col after">
-        <h3>{% icon "check" %}با پیستون</h3>
-        <ul>{% for before, after in compare %}<li>{{ after }}</li>{% endfor %}</ul>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="section dark" id="sms">
-  <div class="wrap sms-show">
-    <div class="sms-text">
-      <span class="kicker light">پیامک خودکار</span>
-      <h2>پیگیری تعمیر با یک پیامک</h2>
-      <p class="lead">با شارژ کیف پول پیامک، پیستون خبرهای هر تعمیر را با نام تعمیرگاه شما برای مشتری می‌فرستد.</p>
-      <ul class="bul">
-        <li>{% icon "check" %}پیامک پذیرش با شماره کار و لینک پیگیری</li>
-        <li>{% icon "check" %}«آماده تحویل» با مبلغ و فاکتور آنلاین</li>
-        <li>{% icon "check" %}یادآوری سرویس بعدی بر اساس کیلومتر و تاریخ</li>
-        <li>{% icon "check" %}امکان ارسال از گوشی خودتان، بدون خرید اعتبار</li>
-      </ul>
-    </div>
-    <div class="sms-phone" aria-label="نمونه پیامک‌هایی که مشتری می‌گیرد">
-      <div class="sms-from"><span class="av">پ</span><div><b>تعمیرگاه نمونه</b><small>پیامک‌های یک مشتری</small></div></div>
-      <div class="bubble"><span class="tag">پذیرش</span>سلام علی<br>موتور هوندا ۱۲۵ در تعمیرگاه نمونه پذیرش شد.<br>شماره کار: ۱۲۴<br>پیگیری: <span class="lnk">pistonlabs.ir/j/…</span><small>۱۰:۱۲</small></div>
-      <div class="bubble"><span class="tag">آماده تحویل</span>سلام علی<br>هوندا ۱۲۵ شما آماده تحویل است.<br>مبلغ قابل پرداخت: ۸۵۰٬۰۰۰ تومان<small>۱۶:۴۰</small></div>
-      <div class="bubble"><span class="tag">یادآوری سرویس</span>سلام علی<br>وقت تعویض روغن موتور برای هوندا ۱۲۵ رسیده.<br>کد شما: ۴۸۲<small>۲ ماه بعد</small></div>
+      {% endfor %}
     </div>
   </div>
 </section>
@@ -157,59 +159,88 @@
       <span class="kicker">نحوهٔ کار</span>
       <h2>سه قدم، از پذیرش تا تحویل</h2>
     </div>
-    <ol class="steps">
-      {% for ic, title, text in steps %}
-      <li class="step"><span class="num">{{ forloop.counter|fa }}</span><span class="ic">{% icon ic %}</span><h3>{{ title }}</h3><p>{{ text }}</p></li>
-      {% endfor %}
-    </ol>
-  </div>
-</section>
-
-<section class="section soft" id="learn">
-  <div class="wrap">
-    <div class="head">
-      <h2>آموزش‌های کوتاه</h2>
-      <p class="lead">هر ویدیو کمتر از ۱۵ ثانیه است.</p>
-    </div>
-    <div class="lessons">
-      {% for file, title in lessons %}
-      <figure class="lesson">
-        <video aria-label="{{ title }}" controls muted playsinline preload="none" poster="{% static 'site/video/'|add:file|add:'.jpg' %}">
-          <source src="{% static 'site/video/'|add:file|add:'.mp4' %}" type="video/mp4">
-        </video>
-        <figcaption>{% icon "zap" %}{{ title }}</figcaption>
-      </figure>
-      {% endfor %}
+    <div class="how-grid">
+      <ol class="steps">
+        {% for ic, title, text in steps %}
+        <li class="step"><span class="ic">{% icon ic %}</span><h3><span class="num">{{ forloop.counter|fa }}.</span> {{ title }}</h3><p>{{ text }}</p></li>
+        {% endfor %}
+      </ol>
+      <div class="learn" id="learn">
+        <h3 class="learn-title">آموزش‌های کوتاه<small>هر ویدیو کمتر از ۱۵ ثانیه</small></h3>
+        <div class="lessons swipe" tabindex="0" role="group" aria-label="ویدیوهای آموزشی">
+          {% for file, title in lessons %}
+          <figure class="lesson">
+            <video aria-label="{{ title }}" controls muted playsinline preload="none" poster="{% static 'site/video/'|add:file|add:'.jpg' %}">
+              <source src="{% static 'site/video/'|add:file|add:'.mp4' %}" type="video/mp4">
+            </video>
+            <figcaption>{{ title }}</figcaption>
+          </figure>
+          {% endfor %}
+        </div>
+      </div>
     </div>
   </div>
 </section>
 
-{% if guides %}
-<section class="section" id="guides">
+<section class="section" id="app">
+  <div class="wrap">
+    <div class="app-band">
+      <div class="app-band-text">
+        <span class="kicker light">اپ اندروید{% if not app_published %} · به‌زودی{% endif %}</span>
+        <h2>تعمیرگاه، در جیب شما</h2>
+        <ul class="bul">
+          <li>{% icon "check" %}اسکن برچسب و بارکد با دوربین گوشی</li>
+          <li>{% icon "check" %}ویجت کارهای امروز روی صفحهٔ گوشی</li>
+          <li>{% icon "check" %}خلاصهٔ صبح و شب، بدون باز کردن برنامه</li>
+          <li>{% icon "check" %}قفل اثر انگشت برای حساب‌ها</li>
+        </ul>
+        <a class="btn white" href="/app/">{% if app_published %}{% icon "arrow-down" %}دانلود اپ اندروید{% else %}{% icon "phone" %}آشنایی با اپ{% endif %}</a>
+        <p class="app-band-note">روی آیفون و کامپیوتر، همان پیستون در مرورگر باز می‌شود.</p>
+      </div>
+      <div class="app-band-shots" aria-hidden="true">
+        <img src="{% static 'site/img/app-dashboard.webp' %}" alt="" width="540" height="1161" loading="lazy" decoding="async">
+        <img src="{% static 'site/img/app-job.webp' %}" alt="" width="540" height="1161" loading="lazy" decoding="async">
+      </div>
+    </div>
+  </div>
+</section>
+
+{% if plans %}
+<section class="section soft" id="price">
   <div class="wrap">
     <div class="head">
-      <span class="kicker">راهنمای تعمیرگاه</span>
-      <h2>مطالب کاربردی برای صاحبان تعمیرگاه</h2>
-      <p class="lead">فرم پذیرش چاپی، نمونه پیامک یادآوری، و روش ساده حساب و کتاب مغازه.</p>
+      <span class="kicker">تعرفه</span>
+      <h2>یک اشتراک، همهٔ امکانات</h2>
     </div>
-    <div class="guide-cards">
-      {% for g in guides %}{% include "site/_guide_card.html" %}{% endfor %}
+    <div class="price-box">
+      <ul class="price-rows">
+        {% for p in plans %}
+        <li{% if p.pk == best_plan_id %} class="best"{% endif %}>
+          <span class="pr-name"><b>{{ p.name }}</b>{% if p.pk == best_plan_id %}<span class="fresh">به‌صرفه‌تر</span>{% elif p.months > 1 %}<small>{{ p.days|fa }} روز</small>{% endif %}</span>
+          <span class="pr-price"><b>{{ p.price|money }}</b> تومان{% if p.months > 1 %}<small>ماهی {% if p.approximate %}حدود {% endif %}{{ p.per_month|money }}</small>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="price-side">
+        {% if signup_open and trial_days %}<h3>{{ trial_days|fa }} روز اول رایگان</h3><p>با همهٔ امکانات و بدون کارت بانکی.</p>{% else %}<h3>همهٔ امکانات باز است</h3><p>بدون محدودیت در تعداد کار، مشتری و کاربر.</p>{% endif %}
+        {% if signup_open %}<a class="btn primary" href="/register/">{% if trial_days %}شروع رایگان{% else %}ثبت‌نام تعمیرگاه{% endif %}</a>{% endif %}
+        <a class="price-more" href="/pricing/">جزئیات تعرفه{% if sms_unit %} و قیمت پیامک{% endif %}{% icon "chev-left" %}</a>
+      </div>
     </div>
-    <p class="guide-all"><a class="btn outline" href="/guide/">همه مطالب راهنما {% icon "chev-left" %}</a></p>
   </div>
 </section>
 {% endif %}
 
 {% if proof.avg or proof.featured %}
-<section class="section soft" id="reviews">
+<section class="section" id="reviews">
   <div class="wrap">
     <div class="head">
       <span class="kicker">نظر تعمیرکارها</span>
-      <h2>تعمیرگاه‌ها درباره پیستون چه می‌گویند</h2>
+      <h2>تعمیرگاه‌ها چه می‌گویند؟</h2>
       {% if proof.avg %}<p class="score-line"><b>{{ proof.avg|fa }}</b><span class="score-stars" aria-hidden="true">{% for i in "12345" %}<span class="{% if forloop.counter <= proof.stars %}on{% endif %}">★</span>{% endfor %}</span><span>از ۵، بر اساس {{ proof.votes|fa }} رأی صاحبان تعمیرگاه</span></p>{% endif %}
     </div>
     {% if proof.featured %}
-    <div class="t-grid">
+    <div class="t-grid swipe" tabindex="0" role="group" aria-label="نظر تعمیرگاه‌ها">
       {% for r in proof.featured %}
       <figure class="t-card">
         <div class="t-stars" aria-label="{{ r.score|fa }} از ۵">{% for i in "12345" %}<span class="{% if forloop.counter <= r.score %}on{% endif %}">★</span>{% endfor %}</div>
@@ -223,12 +254,27 @@
 </section>
 {% endif %}
 
+{% if guides %}
+<section class="section soft" id="guides">
+  <div class="wrap">
+    <div class="head">
+      <span class="kicker">راهنمای تعمیرگاه</span>
+      <h2>مطالب کاربردی برای صاحبان تعمیرگاه</h2>
+    </div>
+    <div class="guide-cards">
+      {% for g in guides %}{% include "site/_guide_card.html" %}{% endfor %}
+    </div>
+    <p class="guide-all"><a class="btn outline" href="/guide/">همه مطالب راهنما {% icon "chev-left" %}</a></p>
+  </div>
+</section>
+{% endif %}
+
 <section class="section" id="faq">
   <div class="wrap narrow">
     <div class="head"><h2>سؤال‌های رایج</h2></div>
     <div class="faq">
       {% for q, a in faq %}
-      <details class="qa"{% if forloop.first %} open{% endif %}><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>
+      <details class="qa"><summary>{{ q }}<span class="pm" aria-hidden="true"></span></summary><p>{{ a }}</p></details>
       {% endfor %}
       {% if signup_open and trial_days %}
       <details class="qa"><summary>می‌توانم قبل از خرید پیستون را امتحان کنم؟<span class="pm" aria-hidden="true"></span></summary>

@@ -21,7 +21,7 @@
   </div>
 </div>
 
-<div class="card" style="margin-top:1rem" id="followup">
+<div class="card" id="followup">
   <div class="card-head" style="flex-wrap:wrap;gap:.6rem"><h3>{% icon "message" %}پیامک پیگیری خودکار</h3>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="auto">
       {% if fu.enabled %}<span class="pill c-green">روشن</span> <button class="btn sm" name="enabled" value="0">خاموش کن</button>
@@ -47,7 +47,7 @@
   {% if fu.queued %}<p class="small muted">{{ fu.queued|fa }} پیامک در صف ارسال است.</p>{% endif %}
 </div>
 
-<div class="card" style="margin-top:1rem">
+<div class="card">
   <div class="card-head" style="flex-wrap:wrap;gap:.6rem"><h3>{% icon "phone" %}برای پیگیری</h3>
     <nav class="seg-links">{% for f in filters %}<a href="?f={{ f.code }}" class="{% if f.on %}on{% endif %}">{{ f.label }} <b>{{ f.count|fa }}</b></a>{% endfor %}</nav>
   </div>

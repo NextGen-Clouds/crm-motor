@@ -1,5 +1,5 @@
 {% load crm_tags %}{% if not sub %}<span class="muted small">بدون محدودیت</span>
 {% elif sub.status == "ok" %}<span class="pill c-green">تا {{ sub.until|jdate }}</span>
-{% elif sub.status == "warn" %}<span class="pill c-amber">{{ sub.days_left|fa }} روز مانده</span>
+{% elif sub.status == "warn" %}<span class="pill c-amber">{% if sub.days_left %}{{ sub.days_left|fa }} روز مانده{% else %}امروز تمام می‌شود{% endif %}</span>
 {% elif sub.status == "grace" %}<span class="pill c-rose">تمام شده (مهلت)</span>
 {% else %}<span class="pill c-rose">بسته · از {{ sub.until|jdate }}</span>{% endif %}

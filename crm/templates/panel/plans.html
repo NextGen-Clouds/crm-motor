@@ -7,6 +7,7 @@
 
 <div class="card">
   <div class="card-head"><h3>{% icon "card" %}پلن‌های اشتراک</h3></div>
+  {% if plans %}<div class="plan-row plan-heads" aria-hidden="true"><span>نام</span><span>ماه</span><span>قیمت (تومان)</span><span>توضیح</span></div>{% endif %}
   {% for p in plans %}
   <form method="post" class="plan-row{% if not p.is_active %} off{% endif %}">{% csrf_token %}
     <input type="hidden" name="id" value="{{ p.pk }}"><input type="hidden" name="action" value="edit">
@@ -18,11 +19,11 @@
     <button class="btn ghost sm" type="submit" name="action" value="toggle">{% if p.is_active %}غیرفعال{% else %}فعال کن{% endif %}</button>
   </form>
   {% empty %}<p class="empty">هنوز پلنی نیست. صفحه تعرفه «قیمت‌ها به‌زودی» نشان می‌دهد.</p>{% endfor %}
-  {% if plans %}<p class="muted small">ستون دوم: مدت به ماه.</p>{% endif %}
 </div>
 
-<div class="card" style="margin-top:1rem">
+<div class="card">
   <div class="card-head"><h3>{% icon "message" %}بسته‌های پیامک</h3><a class="btn ghost sm" href="/panel/sms/">تنظیم پنل پیامک</a></div>
+  {% if packs %}<div class="plan-row plan-heads" aria-hidden="true"><span>نام</span><span>تعداد</span><span>قیمت (تومان)</span><span>توضیح</span></div>{% endif %}
   {% for p in packs %}
   <form method="post" class="plan-row{% if not p.is_active %} off{% endif %}">{% csrf_token %}
     <input type="hidden" name="id" value="{{ p.pk }}"><input type="hidden" name="action" value="edit">
@@ -34,11 +35,11 @@
     <button class="btn ghost sm" type="submit" name="action" value="toggle">{% if p.is_active %}غیرفعال{% else %}فعال کن{% endif %}</button>
   </form>
   {% empty %}<p class="empty">هنوز بسته پیامکی نیست؛ تعمیرگاه‌ها فعلاً پیامک را از گوشی خودشان می‌فرستند.</p>{% endfor %}
-  {% if packs %}<p class="muted small">ستون دوم: تعداد پیامک (هر پیامک تا ۷۰ حرف یکی حساب می‌شود).</p>{% endif %}
+  {% if packs %}<p class="muted small">هر پیامک تا ۷۰ حرف یکی حساب می‌شود.</p>{% endif %}
 </div>
 
-<div class="card" style="margin-top:1rem;max-width:760px">
-  <div class="card-head"><h3>{% icon "plus" %}پلن یا بسته تازه</h3></div>
+<details class="card fold add-fold"{% if error or not plans %} open{% endif %}>
+  <summary><h3>{% icon "plus" %}پلن یا بسته تازه</h3></summary>
   <form method="post" class="form-grid two">{% csrf_token %}
     <input type="hidden" name="action" value="add">
     <div class="field span-all"><label for="k">نوع</label>
@@ -49,7 +50,7 @@
     <div class="field"><label for="t">توضیح کوتاه (اختیاری)</label><input type="text" id="t" name="note" maxlength="120" placeholder="مثلاً ۱۰٪ تخفیف"></div>
     <button class="btn primary" type="submit">{% icon "check" %}افزودن</button>
   </form>
-</div>
+</details>
 <script>
 document.getElementById("k").addEventListener("change", (e) => {
   const sms = e.target.value === "sms";

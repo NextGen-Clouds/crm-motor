@@ -9,7 +9,8 @@
 {% if errors %}<ul class="messages">{% for e in errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
 <p class="muted">همه تعمیرگاه‌ها با همین حساب پیامک می‌فرستند و از «اعتبار پیامک» خودشان کم می‌شود (تعمیرگاه اصلی بی‌محدودیت، دمو هیچ‌وقت). اعتبار هر تعمیرگاه را از صفحه همان تعمیرگاه یا با تأیید «بسته پیامک» در تمدیدها اضافه کنید.</p>
 
-<div class="card" id="price" style="margin-bottom:1rem;max-width:760px">
+<div class="panel-cols">
+<div class="card" id="price">
   <div class="card-head"><h3>{% icon "tag" %}قیمت پیامک برای تعمیرگاه‌ها</h3>{% if price.unit %}<span class="pill c-green">هر پیامک {{ price.unit|money }} تومان</span>{% else %}<span class="pill c-gray">تعیین نشده</span>{% endif %}</div>
   {% if saved == "price" %}<ul class="messages"><li>{% icon "check" %}ذخیره شد؛ از همین حالا شارژها با این قیمت حساب می‌شود.</li></ul>{% endif %}
   {% if price_errors %}<ul class="messages">{% for e in price_errors.values %}<li class="error">{% icon "alert" %}{{ e }}</li>{% endfor %}</ul>{% endif %}
@@ -21,8 +22,21 @@
     <button class="btn primary" type="submit">{% icon "check" %}ذخیره قیمت</button>
   </form>
 </div>
+<div class="card" id="test">
+  <div class="card-head"><h3>{% icon "send" %}پیامک آزمایشی</h3></div>
+  {% if test %}<ul class="messages">{% if test.ok %}<li>{% icon "check" %}پیامک به {{ test.phone|fa }} فرستاده شد.</li>{% else %}<li class="error">{% icon "alert" %}نرفت: {{ test.error }}</li>{% endif %}</ul>{% endif %}
+  <form method="post" class="form-grid two">{% csrf_token %}
+    <input type="hidden" name="action" value="test">
+    <div class="field"><label for="tphone">موبایل</label><input type="tel" id="tphone" name="phone" class="ltr" placeholder="09121234567" value="{{ test.phone|default:'' }}"></div>
+    <div class="field"><label for="tkind">با الگوی</label><select id="tkind" name="kind"><option value="">متن ساده از شماره خط</option>
+      {% for r in rows %}{% if r.code %}<option value="{{ r.kind }}" {% if test.kind == r.kind %}selected{% endif %}>{{ r.label }}</option>{% endif %}{% endfor %}</select></div>
+    <button class="btn" type="submit">{% icon "send" %}بفرست</button>
+  </form>
+  <p class="muted small">پیامک آزمایشی از اعتبار هیچ تعمیرگاهی کم نمی‌شود (از حساب فراپیامک کم می‌شود).</p>
+</div>
+</div>
 
-<form method="post" class="form-grid">{% csrf_token %}
+<form method="post">{% csrf_token %}
 <div class="grid-2 even">
   <div class="card">
     <div class="card-head"><h3>{% icon "lock" %}حساب فراپیامک</h3></div>
@@ -40,16 +54,17 @@
     {% if balance is not None %}<p>اعتبار حساب فراپیامک: <b class="ltr">{{ balance|floatformat:"-2" }}</b></p>
     {% elif balance_error %}<p class="note warn">{{ balance_error }}</p>{% endif %}
     <a class="btn sm" href="?credit=1">{% icon "eye" %}اعتبار حساب فراپیامک</a>
-    <div class="section-title" style="margin-top:1rem">اعتبار تعمیرگاه‌ها (تعداد پیامک)</div>
-    <ul class="list">
-      {% for a in accounts %}<li class="row" style="justify-content:space-between"><a href="/panel/shops/{{ a.slug }}/">{{ a.shop_name }} <span class="muted small ltr">{{ a.slug }}</span></a><b>{{ a.sms_credit|fa }}</b></li>
+    <div class="section-title" style="margin-top:1rem">اعتبار تعمیرگاه‌ها</div>
+    <p class="small" style="margin:.2rem 0 .6rem"><b>{{ credit_total|fa }}</b> پیامک مانده در {{ with_credit|fa }} تعمیرگاه</p>
+    <ul class="list credit-list">
+      {% for a in accounts %}{% if a.sms_credit %}<li class="row" style="justify-content:space-between"><a href="/panel/shops/{{ a.slug }}/">{{ a.shop_name }} <span class="muted small ltr">{{ a.slug }}</span></a><b>{{ a.sms_credit|fa }}</b></li>{% endif %}
       {% empty %}<li class="muted">هنوز تعمیرگاهی با اشتراک نیست.</li>{% endfor %}
     </ul>
   </div>
 </div>
 
-<div class="card" style="margin-top:1rem">
-  <div class="card-head"><h3>{% icon "file" %}الگوها (وب‌سرویس خدماتی)</h3></div>
+<details class="card fold add-fold"{% if missing_codes %} open{% endif %}>
+  <summary><h3>{% icon "file" %}الگوها (وب‌سرویس خدماتی)</h3>{% if missing_codes %}<span class="pill c-amber">{{ missing_codes|fa }} الگو بدون کد</span>{% else %}<span class="pill c-green">همه کد دارند</span>{% endif %}</summary>
   <p class="muted small">هر متن را عیناً در فراپیامک «الگوی جدید» بسازید، بعد از تأیید، کد الگو (bodyId) را این‌جا بنویسید. ترتیب {0}، {1}، ... باید همین باشد. الگویی که کد ندارد ارسال نمی‌شود (مگر شماره خط داشته باشید).
     قانون فراپیامک: آخر متن باید فعل باشد؛ چیزی (مثل نام سایت) به آخرش اضافه نکنید.</p>
   <div class="sms-patterns">
@@ -62,20 +77,7 @@
     </div>
   {% endfor %}
   </div>
-</div>
+</details>
 <button class="btn primary lg" type="submit">{% icon "check" %}ذخیره تنظیمات پیامک</button>
 </form>
-
-<div class="card" style="margin-top:1rem;max-width:640px" id="test">
-  <div class="card-head"><h3>{% icon "send" %}پیامک آزمایشی</h3></div>
-  {% if test %}<ul class="messages">{% if test.ok %}<li>{% icon "check" %}پیامک به {{ test.phone|fa }} فرستاده شد.</li>{% else %}<li class="error">{% icon "alert" %}نرفت: {{ test.error }}</li>{% endif %}</ul>{% endif %}
-  <form method="post" class="form-grid two">{% csrf_token %}
-    <input type="hidden" name="action" value="test">
-    <div class="field"><label for="tphone">موبایل</label><input type="tel" id="tphone" name="phone" class="ltr" placeholder="09121234567" value="{{ test.phone|default:'' }}"></div>
-    <div class="field"><label for="tkind">با الگوی</label><select id="tkind" name="kind"><option value="">متن ساده از شماره خط</option>
-      {% for r in rows %}{% if r.code %}<option value="{{ r.kind }}" {% if test.kind == r.kind %}selected{% endif %}>{{ r.label }}</option>{% endif %}{% endfor %}</select></div>
-    <button class="btn" type="submit">{% icon "send" %}بفرست</button>
-  </form>
-  <p class="muted small">پیامک آزمایشی از اعتبار هیچ تعمیرگاهی کم نمی‌شود (از حساب فراپیامک کم می‌شود).</p>
-</div>
 {% endblock %}

@@ -99,7 +99,7 @@ def software(request, plans=(), proof=None):
     app = {
         "@context": "https://schema.org", "@type": "SoftwareApplication", "@id": absolute(request, "/#app"),
         "name": settings.BRAND_NAME, "alternateName": settings.BRAND_NAME_EN,
-        "description": "نرم‌افزار تعمیرگاه موتورسیکلت روی گوشی و کامپیوتر: پذیرش و کارت کار، پیامک یادآوری سرویس، "
+        "description": "نرم‌افزار تعمیرگاه موتورسیکلت روی گوشی و کامپیوتر: پذیرش و کارت کار، نوبت آنلاین، پیامک یادآوری سرویس، "
                        "انبار قطعه، صندوق، بدهکاران و سود ماهانه.",
         "applicationCategory": "BusinessApplication", "applicationSubCategory": "نرم‌افزار تعمیرگاه موتور",
         "operatingSystem": "Web, Android, iOS, Windows", "inLanguage": "fa", "url": absolute(request, "/"),

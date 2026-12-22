@@ -37,17 +37,43 @@ from .auth import ThrottledLoginView, check_password_edges
 from .forms import JalaliDateField
 from .models import (
     ActivityLog, Appointment, CashClosing, CashMove, Customer, Expense, Part, Plan, PurchaseInvoice,
-    RenewalRequest, Sale, ShopAccount, ShopSettings, ShortLink, Supplier, Technician, Visit,
+    RenewalRequest, Sale, ShopAccount, ShopSettings, ShortLink, StaffProfile, Supplier, Technician, Visit,
 )
+from .permissions import ROLE_LABELS, ROLE_OWNER, ROLE_RECEPTION
 from .sitecfg import PERSIAN_DIGITS
+from .utils import to_fa_digits
 from .version import app_version
 
 log = logging.getLogger("crm.panel")
 MAIN = "_main"  # کلید تعمیرگاه اصلی در آدرس پنل؛ «_» در نام تعمیرگاه‌ها مجاز نیست
 
 
+# منوی پنل: پنج گروه (روی گوشی نوار پایین)؛ بخش‌های هر گروه بالای صفحه تب می‌شوند. (کلید، عنوان، آیکون، بخش‌ها)
+NAV = (
+    ("خانه", "home", (("shops", "/panel/", "همه تعمیرگاه‌ها"), ("new", "/panel/shops/new/", "تعمیرگاه تازه"),
+                      ("empty", "/panel/empty-shops/", "خالی‌ها"))),
+    ("پیگیری", "trending", (("activation", "/panel/activation/", "فعال‌شدن"), ("ratings", "/panel/ratings/", "نظرها"))),
+    ("پول", "wallet", (("renewals", "/panel/renewals/", "تمدیدها"), ("plans", "/panel/plans/", "پلن‌ها"),
+                       ("payment", "/panel/payment/", "درگاه پرداخت"))),
+    ("پیامک", "message", (("sms", "/panel/sms/", "پنل پیامک"),)),
+    ("سایت و اپ", "sliders", (("site", "/panel/site/", "سایت"), ("app", "/panel/app/", "اپ اندروید"))),
+)
+
+
+def _menu(current, pending):
+    groups = []
+    for label, icon, tabs in NAV:
+        rows = [{"url": url, "label": text, "on": key == current, "badge": pending if key == "renewals" else 0}
+                for key, url, text in tabs]
+        groups.append({"label": label, "icon": icon, "url": rows[0]["url"], "tabs": rows,
+                       "on": any(r["on"] for r in rows), "badge": sum(r["badge"] for r in rows)})
+    return groups
+
+
 def _render(request, template, ctx, **kwargs):
     ctx.setdefault("pending_count", RenewalRequest.objects.filter(status=RenewalRequest.PENDING).count())
+    ctx["menu"] = _menu(ctx.get("nav"), ctx["pending_count"])
+    ctx["tabs"] = next((g["tabs"] for g in ctx["menu"] if g["on"] and len(g["tabs"]) > 1), [])
     return render(request, template, ctx, **kwargs)
 
 
@@ -165,14 +191,18 @@ def shop_info(request, slug, users=False, account=_UNSET, check_empty=False):
             info["can_remove"] = bool(candidate and not info["customers"] and not info["jobs"] and _unused_shop(slug))
             if users:
                 info["users"] = []
+                roles = dict(StaffProfile.objects.values_list("user_id", "role"))
                 for row in User.objects.order_by("-is_superuser", "-is_staff", "username").values(
                     "id", "username", "first_name", "last_name", "is_staff", "is_superuser",
                     "is_active", "last_login", "password",
                 ):
                     row["target"] = _reset_signature(info["key"], row["id"], row["username"], row.pop("password"))
+                    row["role"] = ROLE_LABELS[ROLE_OWNER if row["is_staff"] else roles.get(row["id"], ROLE_RECEPTION)]
                     info["users"].append(row)
     except Exception as exc:  # noqa: BLE001
         info["error"] = str(exc)[:200]
+    # حرف آواتار: «تعمیرگاه علی موتور» ← «ع»، نه «ت» برای همه
+    info["short"] = (info.get("name") or slug or "").removeprefix("تعمیرگاه").strip() or slug or ""
     return info
 
 
@@ -185,21 +215,120 @@ def _shops(request):
     return shops
 
 
+RENEW_TEXT = "سلام، از پیستون پیام می‌دهم. اشتراک تعمیرگاه شما رو به پایان است؛ برای تمدید کمکی لازم دارید؟"
+FOLLOWUP_TEXT = "سلام، از پیستون پیام می‌دهم. ثبت‌نام تعمیرگاه‌تان را دیدیم؛ برای اولین پذیرش موتور کمکی لازم دارید؟"
+TODO_MAX = 5  # از هر دسته چند تعمیرگاه در «کارهای امروز» بیاید؛ بقیه با فیلتر فهرست
+
+
+def _reach(acc, text=""):
+    """لینک تماس و واتساپ صاحب تعمیرگاه (خالی اگر موبایل درست ندارد)."""
+    phone = (acc.phone if acc else "") or ""
+    if not (len(phone) == 11 and phone.startswith("09")):
+        return {}
+    return {"tel": phone, "wa": f"https://wa.me/98{phone[1:]}" + (f"?text={quote(text)}" if text else "")}
+
+
+def _tag_shop(shop, week_ago):
+    """برچسب‌های فهرست: رو به پایان، تازه، ساکت (۳۰ روز بی‌کار)، غیرفعال؛ و متن وضعیت اشتراک."""
+    acc, sub, tags = shop["account"], shop["sub"], []
+    fresh = bool(acc and acc.created_at >= week_ago)
+    if not shop["demo"]:
+        if sub and sub["status"] != "ok":
+            tags.append("ending")
+        if fresh:
+            tags.append("fresh")
+        elif not shop.get("error") and not shop["disabled"] and not shop.get("jobs_month"):
+            tags.append("quiet")
+        if shop["disabled"]:
+            tags.append("off")
+    shop["tags"] = tags
+    shop.update(_reach(acc, RENEW_TEXT if "ending" in tags else ""))
+
+
+def _ending_text(sub):
+    left = sub["days_left"]
+    if left > 0:
+        return f"اشتراک {to_fa_digits(left)} روز دیگر تمام می‌شود"
+    if left == 0:
+        return "اشتراک امروز تمام می‌شود"
+    return f"اشتراک {to_fa_digits(-left)} روز پیش تمام شده"
+
+
+def _todo(shops, pending):
+    """«کارهای امروز» پنل: چیزهایی که همین حالا یک تصمیم یا تماس می‌خواهند."""
+    now, out = timezone.now(), []
+    if pending:
+        out.append({"icon": "card", "tone": "amber", "title": f"{to_fa_digits(pending)} درخواست منتظر تأیید",
+                    "text": "تمدید یا خرید پیامک با کارت‌به‌کارت", "url": "/panel/renewals/", "go": "بررسی"})
+    alerts = []
+    if sitecfg.billing()["verify_phone"] and not sms.signup_code_ready():
+        alerts.append(("message", "کد ثبت‌نام فرستاده نمی‌شود", "الگوی «کد تأیید» تنظیم نیست؛ کسی نمی‌تواند ثبت‌نام کند",
+                       "/panel/sms/"))
+    crashes = len(sitecfg.crashes())
+    if crashes:
+        alerts.append(("alert", f"{to_fa_digits(crashes)} نوع خرابی در اپ گزارش شده", "گوشی‌های کاربران گزارش داده‌اند",
+                       "/panel/app/#crashes"))
+    out += [{"icon": icon, "tone": "rose", "title": title, "text": text, "url": url, "go": "دیدن"}
+            for icon, title, text, url in alerts]
+    real = [s for s in shops if not s["demo"] and not s["disabled"]]
+    # تا دو هفته بعد از پایان هم یک تماس می‌ارزد؛ قدیمی‌ترها با فیلتر «رو به پایان»
+    ending = sorted((s for s in real if "ending" in s["tags"] and s["sub"]["days_left"] >= -14),
+                    key=lambda s: s["sub"]["days_left"])
+    stuck = [s for s in real if "fresh" in s["tags"] and not s.get("error") and not s.get("jobs")
+             and "ending" not in s["tags"]]
+    stuck.sort(key=lambda s: s["account"].created_at, reverse=True)
+    for s in ending[:TODO_MAX]:
+        out.append({"icon": "clock", "tone": "rose" if s["sub"]["days_left"] < 0 else "amber", "title": s.get("name") or s["key"],
+                    "text": _ending_text(s["sub"]), "url": f"/panel/shops/{s['key']}/", **_reach(s["account"], RENEW_TEXT)})
+    for s in stuck[:TODO_MAX]:
+        days = max(0, (now - s["account"].created_at).days)
+        when = f"{to_fa_digits(days)} روز پیش" if days else "امروز"
+        out.append({"icon": "user", "tone": "blue", "title": s.get("name") or s["key"],
+                    "text": f"{when} ثبت‌نام کرد، هنوز کاری ثبت نکرده", "url": f"/panel/shops/{s['key']}/",
+                    **_reach(s["account"], FOLLOWUP_TEXT)})
+    return {"rows": out, "more_ending": max(0, len(ending) - TODO_MAX), "more_stuck": max(0, len(stuck) - TODO_MAX)}
+
+
+def _income():
+    """درآمد پیستون در ماه شمسی جاری و ماه قبل: تمدیدها و خریدهای پیامک تأییدشده (کارت‌به‌کارت و درگاه)."""
+    from django.db.models import Sum
+
+    from . import services
+
+    start, end, jmonth = services.month_bounds()
+    before = services.shift_month(jmonth, -1).togregorian()
+    paid = RenewalRequest.objects.filter(status=RenewalRequest.APPROVED)
+    total = lambda a, b: paid.filter(decided_at__date__gte=a, decided_at__date__lte=b).aggregate(s=Sum("amount"))["s"] or 0
+    return {"now": total(start, end), "before": total(before, start - datetime.timedelta(days=1)),
+            "label": services.jdatetime_month_name(jmonth)}
+
+
 @panel_required
 def home(request):
     shops = _shops(request)
-    real = [s for s in shops if not s["demo"]]
     week_ago = timezone.now() - datetime.timedelta(days=7)
+    for shop in shops:
+        _tag_shop(shop, week_ago)
+    # اصلی اول، دمو آخر؛ بقیه: هر کس تازه‌تر کار کرده بالاتر
+    shops.sort(key=lambda s: s["last_job"].toordinal() if s.get("last_job") else 0, reverse=True)
+    shops.sort(key=lambda s: 0 if s["main"] else 2 if s["demo"] else 1)
+    real = [s for s in shops if not s["demo"]]
+    count = lambda tag: sum(1 for s in real if tag in s["tags"])
+    pending = RenewalRequest.objects.filter(status=RenewalRequest.PENDING).count()
+    events = ActivityLog.objects.exclude(area=activity.LOGIN).order_by("-created_at")
     return _render(request, "panel/home.html", {
-        "shops": shops,
-        "signups_week": ShopAccount.objects.filter(source=ShopAccount.SOURCE_SIGNUP, created_at__gte=week_ago).count(),
+        "shops": shops, "pending_count": pending, "todo": _todo(shops, pending), "income": _income(),
         "totals": {
             "shops": len(real),
             "active": sum(1 for s in real if not s["disabled"]),
             "customers": sum(s.get("customers", 0) for s in real),
             "jobs_month": sum(s.get("jobs_month", 0) for s in real),
+            "ending": count("ending"), "fresh": count("fresh"),
         },
-        "log": ActivityLog.objects.order_by("-created_at")[:15],
+        "filters": [("", "همه", len(shops)), ("ending", "رو به پایان", count("ending")), ("fresh", "تازه", count("fresh")),
+                    ("quiet", "ساکت", count("quiet")), ("off", "غیرفعال", count("off"))],
+        "log": events[:20],
+        "last_login": ActivityLog.objects.filter(area=activity.LOGIN).order_by("-created_at")[1:2].first(),
         "version": app_version(),
         "wildcard": settings.WILDCARD_HOSTS,
         "nav": "shops",
@@ -214,8 +343,10 @@ def _log(request, text):
 @never_cache
 def shop_detail(request, key):
     slug = _slug_from_key(key)
+    info = shop_info(request, slug, users=True)
+    info.update(_reach(info["account"], RENEW_TEXT if info["sub"] and info["sub"]["status"] != "ok" else ""))
     return _render(request, "panel/shop.html", {
-        "s": shop_info(request, slug, users=True), "nav": "shops", "trial_days": sitecfg.billing()["trial_days"],
+        "s": info, "nav": "shops", "trial_days": sitecfg.billing()["trial_days"],
         "login_url": _url(request, slug, "/login/"), "lock_minutes": settings.LOGIN_LOCK_SECONDS // 60,
         "max_failures": settings.LOGIN_MAX_FAILURES,
     })
@@ -323,7 +454,7 @@ def shop_new(request):
                 # نیمه‌کاره نماند؛ آدرس دوباره قابل استفاده باشد
                 log.exception("ساخت تعمیرگاه %s نشد", slug)
                 error = "ساخت تعمیرگاه نشد. چند دقیقه بعد دوباره امتحان کنید؛ اگر باز نشد، گزارش سرور را ببینید."
-                return render(request, "panel/shop_new.html", {
+                return _render(request, "panel/shop_new.html", {
                     "data": data, "error": error, "domain": settings.TENANT_DOMAIN, "nav": "new",
                 })
             until = timezone.localdate() + datetime.timedelta(days=sitecfg.billing()["trial_days"])
@@ -459,7 +590,7 @@ def empty_shops(request):
         if phone:
             seen.add(phone)
     rows.sort(key=lambda r: (r["who"], r["created"] or timezone.now()))
-    return _render(request, "panel/empty_shops.html", {"rows": rows, "nav": "shops",
+    return _render(request, "panel/empty_shops.html", {"rows": rows, "nav": "empty",
                                                          "dupes": sum(r["duplicate"] for r in rows)})
 
 
@@ -662,7 +793,7 @@ def ratings_list(request):
             ShopRating.objects.filter(pk=rating.pk).update(featured=show)
             _log(request, f"نظر «{rating.account.slug}» {'روی سایت رفت' if show else 'از سایت برداشته شد'}")
         return redirect("/panel/ratings/")
-    rows = list(ShopRating.objects.select_related("account"))
+    rows = sorted(ShopRating.objects.select_related("account"), key=lambda r: not r.comment)  # نظرهای متنی اول
     agg = ShopRating.objects.aggregate(n=Count("id"), avg=Avg("score"))
     spread = {n: 0 for n in range(5, 0, -1)}
     for r in rows:
@@ -683,7 +814,6 @@ ACTIVATION_STAGES = (
     ("active", "در ۷ روز اخیر کار ثبت کرد"),
 )
 ACTIVATION_FILTERS = {"stuck": "بدون کار", "quiet": "کار داشته، ساکت شده", "all": "همه"}
-FOLLOWUP_TEXT = "سلام، از پیستون پیام می‌دهم. ثبت‌نام تعمیرگاه‌تان را دیدیم؛ برای اولین پذیرش موتور کمکی لازم دارید؟"
 
 
 def _activation_row(acc, week_ago):
@@ -721,10 +851,7 @@ def _activation_row(acc, week_ago):
         row["stage"], row["tone"] = "شروع کرده", "blue"
     else:
         row["stage"], row["tone"] = "فعال", "green"
-    phone = acc.phone or ""
-    if len(phone) == 11 and phone.startswith("09"):
-        row["tel"] = phone
-        row["wa"] = f"https://wa.me/98{phone[1:]}?text={quote(FOLLOWUP_TEXT)}"
+    row.update(_reach(acc, FOLLOWUP_TEXT))
     return row
 
 
@@ -878,11 +1005,13 @@ def sms_settings(request):
         balance, balance_error = sms.fara_credit(cfg)
     rows = [{"kind": k, "label": label, "text": sms.pattern_text(k), "code": cfg["bodies"].get(k, ""),
              "vars": sms.var_count(k)} for k, (label, _text) in sms.PATTERNS.items()]
+    accounts = list(ShopAccount.objects.order_by("-sms_credit", "slug"))
     return _render(request, "panel/sms.html", {
         "c": {k: v for k, v in cfg.items() if k != "password"}, "has_password": bool(cfg.get("password")),
         "errors": errors, "rows": rows, "test": test, "saved": request.GET.get("saved"),
         "balance": balance, "balance_error": balance_error, "nav": "sms",
-        "accounts": ShopAccount.objects.order_by("-sms_credit", "slug"),
+        "accounts": accounts, "credit_total": sum(a.sms_credit for a in accounts),
+        "with_credit": sum(1 for a in accounts if a.sms_credit), "missing_codes": sum(1 for r in rows if not r["code"]),
         "ready": sms._panel(cfg) is not None,
         "price": price, "price_errors": price_errors,
     })

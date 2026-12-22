@@ -9,18 +9,22 @@
 
   const nav = document.getElementById('nav');
   const bar = document.getElementById('mobile-bar');
-  const hero = document.querySelector('.hero, .pricing-intro');
+  // نوار «شروع رایگان» پایین گوشی: همین که دکمه‌های بالای صفحه از دید رفتند می‌آید و تا آخر می‌ماند.
+  const cta = document.querySelector('.hero .cta');
+  if (bar) document.body.classList.add('has-bar');
   function onScroll() {
     const y = window.scrollY;
     nav.classList.toggle('scrolled', y > 10);
     if (!bar) return;
-    const show = y > (hero ? hero.offsetHeight * .7 : 200) && window.innerHeight + y < document.body.scrollHeight - 120;
+    const show = cta ? cta.getBoundingClientRect().bottom < nav.offsetHeight : y > 200;
+    if (bar.classList.contains('show') === show) return;
     bar.classList.toggle('show', show);
     document.body.classList.toggle('bar-up', show);
     bar.toggleAttribute('inert', !show);
     bar.setAttribute('aria-hidden', !show);
   }
   window.addEventListener('scroll', onScroll, { passive: true });
+  if (bar) bar.setAttribute('aria-hidden', 'true');
   onScroll();
 
   const menu = document.querySelector('.menu-toggle');
@@ -81,9 +85,18 @@
     }, 2600);
   }
 
+  // روی گوشی اول هشت امکان دیده می‌شود؛ بقیه با یک دکمه.
+  const more = document.querySelector('[data-more]');
+  if (more) {
+    const list = more.previousElementSibling;
+    list.classList.add('short');
+    more.hidden = false;
+    more.addEventListener('click', () => { list.classList.remove('short'); more.hidden = true; });
+  }
+
   // بخش‌ها هنگام پیمایش آرام ظاهر می‌شوند (بدون جاوااسکریپت یا با «کاهش حرکت»، همه از اول پیداست).
   if (!calm && 'IntersectionObserver' in window) {
-    const items = document.querySelectorAll('.feature, .step, .lesson, .compare-col, .t-card, .help-banner, .final-card');
+    const items = document.querySelectorAll('.feature, .step, .lessons, .vs-row, .app-band, .price-box, .t-grid, .help-banner, .final-card');
     if (items.length) {
       document.documentElement.classList.add('rv-on');
       const show = new IntersectionObserver(entries => entries.forEach(entry => {
@@ -127,7 +140,11 @@
   }
   function takeOver() { auto = false; play(); }
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(entries => { seen = entries[0].isIntersecting; play(); }, { threshold: .35 }).observe(tour);
+    new IntersectionObserver(entries => {
+      seen = entries[0].isIntersecting;
+      if (seen) tour.querySelectorAll('img').forEach(img => { img.loading = 'eager'; });  // عوض کردن تب معطل عکس نماند
+      play();
+    }, { threshold: .35 }).observe(tour);
   }
   tour.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') { hovering = true; play(); } });
   tour.addEventListener('pointerleave', () => { hovering = false; play(); });

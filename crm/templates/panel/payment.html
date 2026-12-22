@@ -36,19 +36,19 @@
   </div>
 </div>
 
-<div class="card" style="margin-top:1rem">
+<div class="card">
   <div class="card-head"><h3>{% icon "history" %}پرداخت‌های آنلاین</h3><span class="muted small">۶۰ مورد آخر</span></div>
   {% if payments %}
-  <div class="table-wrap"><table class="data">
+  <div class="table-wrap"><table class="data stack" style="--sc:2">
     <thead><tr><th>زمان</th><th>تعمیرگاه</th><th>خرید</th><th class="num">مبلغ</th><th>وضعیت</th><th>کد پیگیری / خطا</th></tr></thead>
     <tbody>{% for p in payments %}
       <tr>
-        <td>{{ p.created_at|jdate }} <span class="muted small">{{ p.created_at|time:"H:i"|fa }}</span></td>
-        <td>{% if p.account %}<a href="/panel/shops/{{ p.account.slug }}/">{{ p.account.shop_name }}</a>{% else %}<span class="muted">آزمایش پنل</span>{% endif %}</td>
-        <td>{{ p.plan_name }}{% if p.sandbox %} <span class="pill c-amber">آزمایشی</span>{% endif %}</td>
-        <td class="num">{{ p.amount|money }}</td>
-        <td><span class="pill {% if p.status == 'paid' %}c-green{% elif p.status == 'failed' %}c-rose{% else %}c-amber{% endif %}">{{ p.get_status_display }}</span></td>
-        <td class="small">{% if p.ref_id %}<span class="ltr">{{ p.ref_id }}</span>{% if p.card %} · <span class="ltr">{{ p.card }}</span>{% endif %}{% elif p.error %}<span class="muted">{{ p.error }}</span>{% endif %}</td>
+        <td data-l="زمان">{{ p.created_at|jdate }} <span class="muted small">{{ p.created_at|time:"H:i"|fa }}</span></td>
+        <td data-l="تعمیرگاه">{% if p.account %}<a href="/panel/shops/{{ p.account.slug }}/">{{ p.account.shop_name }}</a>{% else %}<span class="muted">آزمایش پنل</span>{% endif %}</td>
+        <td data-l="خرید">{{ p.plan_name }}{% if p.sandbox %} <span class="pill c-amber">آزمایشی</span>{% endif %}</td>
+        <td class="num" data-l="مبلغ">{{ p.amount|money }}</td>
+        <td data-l="وضعیت"><span class="pill {% if p.status == 'paid' %}c-green{% elif p.status == 'failed' %}c-rose{% else %}c-amber{% endif %}">{{ p.get_status_display }}</span></td>
+        <td class="small" data-l="پیگیری">{% if p.ref_id %}<span class="ltr">{{ p.ref_id }}</span>{% if p.card %} · <span class="ltr">{{ p.card }}</span>{% endif %}{% elif p.error %}<span class="muted">{{ p.error }}</span>{% endif %}</td>
       </tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<p class="empty">هنوز پرداخت آنلاینی نشده.</p>{% endif %}

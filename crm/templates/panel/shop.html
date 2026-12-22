@@ -1,68 +1,49 @@
 {% extends "panel/base.html" %}{% load crm_tags %}
 {% block title %}{{ s.name }}{% endblock %}
 {% block content %}
-<p class="crumb"><a href="/panel/">تعمیرگاه‌ها</a></p>
-<div class="page-head">
-  <h1>{{ s.name|default:s.key }}
-    {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>{% elif s.main %}<span class="pill c-blue">اصلی</span>{% elif s.demo %}<span class="pill c-violet">دمو</span>{% else %}<span class="pill c-green">فعال</span>{% endif %}
-  </h1>
-  {% if s.users %}<a class="btn primary" href="#login-help">{% icon "lock" %}ورود و رمز کاربران</a>{% endif %}
-  {% if s.url %}<a class="btn" href="{{ s.url }}" target="_blank" rel="noopener">{% icon "link" %}باز کردن</a>{% endif %}
-</div>
+<p class="crumb"><a href="/panel/">خانه</a> {% icon "chev-left" "sm" %} تعمیرگاه</p>
+<section class="card shop-hero">
+  <span class="avatar lg av-{{ s.key|avatar }}">{{ s.short|default:s.key|initial }}</span>
+  <div class="grow">
+    <h1>{{ s.name|default:s.key }}
+      {% if s.disabled %}<span class="pill c-rose">غیرفعال</span>{% elif s.main %}<span class="pill c-blue">اصلی</span>{% elif s.demo %}<span class="pill c-violet">دمو</span>{% else %}<span class="pill c-green">فعال</span>{% endif %}
+    </h1>
+    <p class="muted small">{% if s.account.owner_name %}{{ s.account.owner_name }} · {% endif %}{% if s.account.city %}{{ s.account.city }} · {% endif %}<bdi dir="ltr">{{ s.address|default:"—" }}</bdi></p>
+  </div>
+  <div class="shop-hero-act">
+    {% if s.tel %}<a class="btn" href="tel:{{ s.tel }}">{% icon "phone" %}تماس</a>
+    <a class="btn" href="{{ s.wa }}" target="_blank" rel="noopener">{% icon "message" %}واتساپ</a>{% endif %}
+    {% if s.users %}<a class="btn" href="#login-help">{% icon "lock" %}ورود و رمز</a>{% endif %}
+    {% if s.url %}<a class="btn" href="{{ s.url }}" target="_blank" rel="noopener">{% icon "link" %}باز کردن</a>{% endif %}
+  </div>
+</section>
 {% if s.error %}<ul class="messages"><li class="error">{% icon "alert" %}خطا در خواندن دیتابیس: {{ s.error }}</li></ul>{% endif %}
-<div class="grid-2">
-  <div class="card">
-    <div class="card-head"><h3>{% icon "chart" %}خلاصه</h3></div>
-    <dl class="kv">
-      <dt>آدرس</dt><dd class="ltr" style="text-align:right">{{ s.address|default:"—" }}</dd>
-      <dt>مشتری‌ها</dt><dd>{{ s.customers|default:0|fa }}</dd>
-      <dt>همه کارها</dt><dd>{{ s.jobs|default:0|fa }}</dd>
-      <dt>کار در ۳۰ روز اخیر</dt><dd>{{ s.jobs_month|default:0|fa }}</dd>
-      <dt>آخرین کار</dt><dd>{% if s.last_job %}{{ s.last_job|jdate }}{% else %}—{% endif %}</dd>
-      <dt>آخرین ورود</dt><dd>{% if s.last_login %}{{ s.last_login|jdate }}{% else %}—{% endif %}</dd>
-      <dt>حجم دیتابیس</dt><dd>{{ s.size_mb|default:0|fa }} MB</dd>
-    </dl>
-  </div>
-  {% if not s.main %}
-  <div class="card">
-    <div class="card-head"><h3>{% icon "lock" %}وضعیت حساب</h3></div>
-    {% if s.disabled %}
-      <p class="note warn">غیرفعال است. پیامی که تعمیرگاه می‌بیند: {{ s.reason }}</p>
-      <form method="post" action="/panel/shops/{{ s.key }}/toggle/" style="margin-top:.8rem">{% csrf_token %}
-        <input type="hidden" name="action" value="enable">
-        <button class="btn primary" type="submit">{% icon "check" %}فعال کردن دوباره</button>
-      </form>
-    {% else %}
-      <p class="muted small">با غیرفعال کردن، هیچ‌کس (حتی مشتری با لینک کارت کار) وارد این تعمیرگاه نمی‌شود. اطلاعات پاک نمی‌شود.</p>
-      <form method="post" action="/panel/shops/{{ s.key }}/toggle/" class="form-grid" data-confirm="این تعمیرگاه غیرفعال شود؟">{% csrf_token %}
-        <input type="hidden" name="action" value="disable">
-        <div class="field"><label for="reason">پیامی که تعمیرگاه می‌بیند (اختیاری)</label>
-          <input type="text" id="reason" name="reason" maxlength="300" placeholder="مثلاً: مهلت اشتراک تمام شده؛ برای تمدید تماس بگیرید."></div>
-        <button class="btn danger" type="submit">غیرفعال کردن</button>
-      </form>
-    {% endif %}
-  </div>
-  {% endif %}
+{% if s.disabled %}
+<div class="card" style="border-color:var(--rose-100)">
+  <p class="note warn" style="margin-top:0">این تعمیرگاه غیرفعال است. پیامی که می‌بیند: {{ s.reason }}</p>
+  <form method="post" action="/panel/shops/{{ s.key }}/toggle/">{% csrf_token %}
+    <input type="hidden" name="action" value="enable">
+    <button class="btn primary" type="submit">{% icon "check" %}فعال کردن دوباره</button>
+  </form>
 </div>
-{% if not s.main and not s.demo %}
-<div class="card" style="margin-top:1rem">
-  <div class="card-head"><h3>{% icon "card" %}اشتراک</h3>{% include "panel/_sub_pill.html" with sub=s.sub %}</div>
-  {% if s.account %}
-    <dl class="kv" style="margin-bottom:1rem">
-      {% if s.account.owner_name %}<dt>صاحب</dt><dd>{{ s.account.owner_name }}</dd>{% endif %}
-      {% if s.account.phone %}<dt>موبایل</dt><dd><span class="ltr">{{ s.account.phone|fa }}</span>{% if s.account.phone_verified_at %} <span class="pill c-green">تأیید با کد ✓</span>{% elif s.account.source == "signup" %} <span class="pill c-gray">تأیید نشده</span>{% endif %}</dd>{% endif %}
-      {% if s.account.terms_version %}<dt>قرارداد</dt><dd>نسخه {{ s.account.terms_version|fa }} · پذیرش {{ s.account.terms_accepted_at|jdate }}</dd>{% endif %}
-      {% if s.account.city %}<dt>شهر</dt><dd>{{ s.account.city }}</dd>{% endif %}
-      <dt>از</dt><dd>{{ s.account.created_at|jdate }} ({% if s.account.source == "signup" %}ثبت‌نام آنلاین{% else %}ساخت در پنل{% endif %})</dd>
-      <dt>اعتبار تا</dt><dd class="strong">{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% else %}بدون محدودیت{% endif %}</dd>
-      {% if s.account.referred_by %}<dt>معرف</dt><dd><a href="/panel/shops/{{ s.account.referred_by.slug }}/">{{ s.account.referred_by.shop_name }}</a>{% if s.account.referral_rewarded_at %} · هدیه معرف {{ s.account.referral_rewarded_at|jdate }} داده شد{% endif %}</dd>{% endif %}
-      {% with n=s.account.referrals.count %}{% if n %}<dt>معرفی کرده</dt><dd>{{ n|fa }} تعمیرگاه</dd>{% endif %}{% endwith %}
-      {% if s.account.start_bonus_at %}<dt>جایزه شروع</dt><dd>{{ s.account.start_bonus_at|jdate }} داده شد</dd>{% endif %}
-    </dl>
+{% endif %}
+<div class="tiles">
+  <div class="tile"><div class="label">اشتراک</div><div class="value txt">{% if s.sub %}{% if s.sub.days_left >= 0 %}{{ s.sub.days_left|fa }} <small>روز مانده</small>{% else %}تمام شده{% endif %}{% else %}بدون محدودیت{% endif %}</div>{% if s.sub %}<div class="hint">تا {{ s.sub.until|jdate }}</div>{% endif %}</div>
+  <div class="tile"><div class="label">اعتبار پیامک</div><div class="value{% if s.main or s.demo %} txt{% endif %}">{% if s.main %}بی‌محدودیت{% elif s.demo %}نمی‌فرستد{% else %}{{ s.account.sms_credit|default:0|fa }}{% endif %}</div>{% if s.account %}<div class="hint">پیامک مانده</div>{% endif %}</div>
+  <div class="tile"><div class="label">کار در ۳۰ روز اخیر</div><div class="value">{{ s.jobs_month|default:0|fa }}</div><div class="hint">{% if s.last_job %}آخرین کار {{ s.last_job|jdate }}{% else %}هنوز کاری ثبت نشده{% endif %}</div></div>
+  <div class="tile"><div class="label">مشتری‌ها</div><div class="value">{{ s.customers|default:0|fa }}</div><div class="hint">{% if s.last_login %}آخرین ورود {{ s.last_login|jdate }}{% else %}هنوز وارد نشده{% endif %}</div></div>
+</div>
+
+<div class="grid-2">
+  <div>
+    {% if not s.main and not s.demo %}
+    <div class="card">
+      <div class="card-head"><h3><span class="h-ico c-brand">{% icon "card" %}</span>تمدید اشتراک</h3>{% include "panel/_sub_pill.html" with sub=s.sub %}</div>
+      {% if s.account %}
     <div class="form-grid two">
       <form method="post" action="/panel/shops/{{ s.key }}/subscription/" class="inline-form">{% csrf_token %}
         <input type="hidden" name="action" value="extend">
-        <select name="months"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
+        <select name="months" aria-label="مدت تمدید"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
         <button class="btn primary" type="submit">{% icon "plus" %}تمدید</button>
       </form>
       <form method="post" action="/panel/shops/{{ s.key }}/subscription/" class="inline-form">{% csrf_token %}
@@ -73,27 +54,60 @@
     </div>
     {% if s.account.paid_until %}<form method="post" action="/panel/shops/{{ s.key }}/subscription/" style="margin-top:.6rem" data-confirm="اشتراک این تعمیرگاه بدون محدودیت شود؟">{% csrf_token %}
       <input type="hidden" name="action" value="unlimited"><button class="btn ghost sm" type="submit">بدون محدودیت کن</button></form>{% endif %}
-    <div class="section-title" style="margin-top:1.2rem">{% icon "message" "sm" %}اعتبار پیامک: <b>{{ s.account.sms_credit|fa }}</b> پیامک</div>
-    <form method="post" action="/panel/shops/{{ s.key }}/sms/" class="inline-form">{% csrf_token %}
-      <input type="text" name="count" inputmode="numeric" class="ltr" placeholder="۵۰۰ (یا ۵۰- برای کم کردن)" aria-label="تعداد پیامک">
-      <button class="btn" type="submit">{% icon "plus" %}ثبت</button>
-    </form>
-  {% else %}
-    <p class="muted">این تعمیرگاه هنوز اشتراک ندارد و محدودیتی هم ندارد.</p>
-    <form method="post" action="/panel/shops/{{ s.key }}/subscription/">{% csrf_token %}
-      <input type="hidden" name="action" value="start"><button class="btn" type="submit">{% icon "plus" %}شروع اشتراک ({{ trial_days|fa }} روز رایگان)</button></form>
-  {% endif %}
+      {% else %}
+      <p class="muted">این تعمیرگاه هنوز اشتراک ندارد و محدودیتی هم ندارد.</p>
+      <form method="post" action="/panel/shops/{{ s.key }}/subscription/">{% csrf_token %}
+        <input type="hidden" name="action" value="start"><button class="btn" type="submit">{% icon "plus" %}شروع اشتراک ({{ trial_days|fa }} روز رایگان)</button></form>
+      {% endif %}
+    </div>
+    {% if s.account %}
+    <div class="card">
+      <div class="card-head"><h3><span class="h-ico c-violet">{% icon "message" %}</span>اعتبار پیامک</h3><span class="pill">{{ s.account.sms_credit|fa }} پیامک</span></div>
+      <form method="post" action="/panel/shops/{{ s.key }}/sms/" class="inline-form" style="margin-top:0">{% csrf_token %}
+        <input type="text" name="count" inputmode="text" placeholder="مثلاً ۵۰۰؛ برای کم کردن ۵۰-" aria-label="تعداد پیامک">
+        <button class="btn" type="submit">{% icon "plus" %}ثبت</button>
+      </form>
+    </div>
+    {% endif %}
+    {% endif %}
+    {% include "panel/_login_help.html" %}
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-head"><h3><span class="h-ico c-slate">{% icon "file" %}</span>مشخصات</h3></div>
+      <dl class="kv">
+        {% if s.account.phone %}<dt>موبایل</dt><dd><span class="ltr">{{ s.account.phone|fa }}</span>{% if s.account.phone_verified_at %} <span class="pill c-green">تأیید با کد ✓</span>{% elif s.account.source == "signup" %} <span class="pill c-gray">تأیید نشده</span>{% endif %}</dd>{% endif %}
+        {% if s.account %}<dt>عضو از</dt><dd>{{ s.account.created_at|jdate }} <span class="muted small">({% if s.account.source == "signup" %}ثبت‌نام آنلاین{% else %}ساخت در پنل{% endif %})</span></dd>
+        <dt>اعتبار تا</dt><dd>{% if s.account.paid_until %}{{ s.account.paid_until|jdate }}{% else %}بدون محدودیت{% endif %}</dd>{% endif %}
+        {% if s.account.terms_version %}<dt>قرارداد</dt><dd>نسخه {{ s.account.terms_version|fa }} · پذیرش {{ s.account.terms_accepted_at|jdate }}</dd>{% endif %}
+        {% if s.account.referred_by %}<dt>معرف</dt><dd><a href="/panel/shops/{{ s.account.referred_by.slug }}/">{{ s.account.referred_by.shop_name }}</a>{% if s.account.referral_rewarded_at %} · هدیه معرف {{ s.account.referral_rewarded_at|jdate }} داده شد{% endif %}</dd>{% endif %}
+        {% with n=s.account.referrals.count %}{% if n %}<dt>معرفی کرده</dt><dd>{{ n|fa }} تعمیرگاه</dd>{% endif %}{% endwith %}
+        {% if s.account.start_bonus_at %}<dt>جایزه شروع</dt><dd>{{ s.account.start_bonus_at|jdate }} داده شد</dd>{% endif %}
+        <dt>همه کارها</dt><dd>{{ s.jobs|default:0|fa }}</dd>
+        <dt>حجم دیتابیس</dt><dd>{{ s.size_mb|default:0|fa }} MB</dd>
+      </dl>
+    </div>
+  </div>
 </div>
-{% endif %}
 
-{% include "panel/_login_help.html" %}
-{% if s.can_remove and not s.error %}
-<div class="card" style="margin-top:1rem;border-color:var(--rose-100)">
-  <div class="card-head"><h3>{% icon "trash" %}حذف تعمیرگاه خالی</h3></div>
-  <p class="muted small">قبل از حذف، آدرس و نام صاحب تعمیرگاه را دوباره بررسی کنید. با حذف، آدرسش آزاد می‌شود و پوشه‌اش برای احتیاط در data/deleted روی سرور می‌ماند.</p>
-  <form method="post" action="/panel/shops/{{ s.key }}/delete/" data-confirm="تعمیرگاه «{{ s.slug }}» حذف شود؟">{% csrf_token %}
-    <button class="btn danger" type="submit">{% icon "trash" %}حذف این تعمیرگاه</button>
+{% if not s.main and not s.disabled or s.can_remove and not s.error %}
+<details class="fold danger-zone">
+  <summary>{% icon "alert" "sm" %}غیرفعال کردن{% if s.can_remove and not s.error %} یا حذف{% endif %} این تعمیرگاه{% icon "chev-left" "sm" %}</summary>
+  {% if not s.main and not s.disabled %}
+  <form method="post" action="/panel/shops/{{ s.key }}/toggle/" class="form-grid" data-confirm="این تعمیرگاه غیرفعال شود؟">{% csrf_token %}
+    <input type="hidden" name="action" value="disable">
+    <p class="muted small" style="margin:0">با غیرفعال کردن، هیچ‌کس (حتی مشتری با لینک کارت کار) وارد این تعمیرگاه نمی‌شود. اطلاعات پاک نمی‌شود.</p>
+    <div class="field"><label for="reason">پیامی که تعمیرگاه می‌بیند (اختیاری)</label>
+      <input type="text" id="reason" name="reason" maxlength="300" placeholder="مثلاً: مهلت اشتراک تمام شده؛ برای تمدید تماس بگیرید."></div>
+    <button class="btn danger sm" type="submit">غیرفعال کردن</button>
   </form>
-</div>
+  {% endif %}
+  {% if s.can_remove and not s.error %}
+  <form method="post" action="/panel/shops/{{ s.key }}/delete/" class="form-grid" data-confirm="تعمیرگاه «{{ s.slug }}» حذف شود؟">{% csrf_token %}
+    <p class="muted small" style="margin:0"><b>حذف تعمیرگاه خالی:</b> آدرس و نام صاحب را دوباره بررسی کنید. آدرسش آزاد می‌شود و پوشه‌اش برای احتیاط در data/deleted روی سرور می‌ماند.</p>
+    <button class="btn danger sm" type="submit">{% icon "trash" %}حذف این تعمیرگاه</button>
+  </form>
+  {% endif %}
+</details>
 {% endif %}
 {% endblock %}

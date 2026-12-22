@@ -91,7 +91,7 @@ class Command(BaseCommand):
         for i, (first, last) in enumerate(NAMES):
             customer, _ = Customer.objects.get_or_create(
                 phone=f"0912{1000000 + i * 7919:07d}",
-                defaults={"first_name": first, "last_name": last},
+                defaults={"title": Customer.TITLE_MR, "first_name": first, "last_name": last},
             )
             brand, model = rnd.choice(MODELS)
             bike = Motorcycle.objects.create(
@@ -169,7 +169,25 @@ class Command(BaseCommand):
                 customer=c, name=c.full_name, phone=c.phone, bike=bike.title if bike else "", service=service,
             )
         self._new_tools(today, customers, techs)
+        self._today(today, services, techs)
+        for part in parts:  # مصرف تصادفی بالا نباید موجودی منفی نشان بدهد
+            if part.stock < 0:
+                StockMove.objects.create(part=part, qty=1 - part.stock, kind="purchase", unit_cost=part.buy_price, note="خرید")
         self.stdout.write(self.style.SUCCESS("demo data created"))
+
+    @staticmethod
+    def _today(today, services, techs):
+        """چند کار تحویل‌شده و پول‌گرفته‌ی امروز، تا داشبورد و خلاصه شب دمو خالی نباشد."""
+        bikes = Motorcycle.objects.exclude(visits__status__in=Visit.OPEN_STATUSES).order_by("-pk")[:3]
+        for i, (bike, method) in enumerate(zip(bikes, ("cash", "pos", "transfer"))):
+            visit = Visit.objects.create(
+                motorcycle=bike, date=today, km=(bike.current_km or 10000) + 900, status=Visit.STATUS_DELIVERED,
+                technician=techs[i % len(techs)], complaint=COMPLAINTS[i], delivered_at=timezone.now(),
+            )
+            for st in services[i:i + 3]:
+                JobLine.objects.create(visit=visit, kind="labor", service_type=st, description=st.name, unit_price=st.default_price)
+            visit.recalc()
+            Payment.objects.create(visit=visit, amount=visit.total_price, date=today, method=method)
 
     @staticmethod
     def _new_tools(today, customers, techs):

@@ -1,5 +1,6 @@
 """منطق اصلی: ساخت یادآوری‌ها، ارسال، و نسبت دادن برگشت مشتری به یادآوری."""
 import datetime
+import re
 
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -264,8 +265,12 @@ def _first_name(customer):
 
 
 def sms_signature(shop):
-    """امضای آخر پیامک‌های الگو: نام و تلفن تعمیرگاه."""
-    return " ".join(x for x in (shop.name, shop.phone) if x) or "-"
+    """امضای آخر پیامک‌های الگو: نام و تلفن تعمیرگاه.
+
+    خط تیره و فاصله وسط شماره برداشته می‌شود؛ «۰۲۱-۱۲۳۴۵۶۷۸» در متن فارسی پیامک برعکس دیده می‌شد (۱۲۳۴۵۶۷۸-۰۲۱).
+    """
+    phone = re.sub(r"(?<=\d)[\s\-–]+(?=\d)", "", shop.phone or "")
+    return " ".join(x for x in (shop.name, phone) if x) or "-"
 
 
 def job_sms_args(visit, kind, code, shop=None):

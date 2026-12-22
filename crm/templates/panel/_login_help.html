@@ -1,6 +1,6 @@
 {% load crm_tags %}
-<section class="card" id="login-help" style="margin-top:1rem;scroll-margin-top:11rem;overflow-wrap:anywhere">
-  <div class="card-head"><h3>{% icon "users" %}ورود و رمز کاربران</h3></div>
+<section class="card" id="login-help" style="scroll-margin-top:5rem;overflow-wrap:anywhere">
+  <div class="card-head"><h3><span class="h-ico c-blue">{% icon "users" %}</span>ورود و رمز کاربران</h3></div>
   {% if login_url %}
     <div class="actions">
       <bdi dir="ltr" id="shop-login-url">{{ login_url }}</bdi>
@@ -16,7 +16,7 @@
     <div style="padding:1rem 0;border-top:1px solid var(--line)">
       <div class="actions">
         <strong><bdi dir="ltr" id="login-{{ u.id }}">{{ u.username }}</bdi></strong>
-        {% if u.is_staff %}<span class="pill c-amber">مدیر</span>{% else %}<span class="pill">شاگرد</span>{% endif %}
+        <span class="pill{% if u.is_staff %} c-amber{% endif %}">{{ u.role }}</span>
         {% if not u.is_active %}<span class="pill c-rose">غیرفعال</span>{% endif %}
         <span>{{ u.first_name }} {{ u.last_name }}</span>
       </div>

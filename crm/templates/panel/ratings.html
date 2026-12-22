@@ -21,17 +21,17 @@
   </div>
 </div>
 
-<div class="card" style="margin-top:1rem">
+<div class="card">
   <div class="card-head"><h3>{% icon "message" %}همه نظرها</h3></div>
   {% if rows %}
-  <div class="table-wrap"><table class="data">
+  <div class="table-wrap"><table class="data stack" style="--sc:2">
     <thead><tr><th>تعمیرگاه</th><th>امتیاز</th><th>نظر</th><th>سایت</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr>
-        <td><a href="/panel/shops/{{ r.account.slug }}/">{{ r.account.shop_name }}</a><div class="muted small">{{ r.account.city|default:"" }} · {{ r.updated_at|jdate }}</div></td>
-        <td><b style="color:#d97706">{% for i in "12345" %}{% if forloop.counter <= r.score %}★{% else %}☆{% endif %}{% endfor %}</b></td>
-        <td class="small">{{ r.comment|default:"—" }}{% if r.comment and not r.public_ok %}<div class="muted">اجازه نمایش نداده</div>{% endif %}</td>
-        <td>{% if r.public_ok and r.comment %}
+        <td class="full"><a href="/panel/shops/{{ r.account.slug }}/">{{ r.account.shop_name }}</a><div class="muted small">{{ r.account.city|default:"" }} · {{ r.updated_at|jdate }}</div></td>
+        <td data-l="امتیاز"><b style="color:#d97706">{% for i in "12345" %}{% if forloop.counter <= r.score %}★{% else %}☆{% endif %}{% endfor %}</b></td>
+        <td class="small{% if r.comment %} full{% else %} hide-s{% endif %}" data-l="نظر">{{ r.comment|default:"—" }}{% if r.comment and not r.public_ok %}<div class="muted">اجازه نمایش نداده</div>{% endif %}</td>
+        <td class="{% if not r.public_ok or not r.comment %}hide-s{% endif %}" data-l="سایت">{% if r.public_ok and r.comment %}
           <form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ r.pk }}">
             {% if r.featured %}<button class="btn sm" name="action" value="hide">برداشتن</button><span class="pill c-green">روی سایت</span>
             {% else %}<button class="btn sm primary" name="action" value="feature">روی سایت</button>{% endif %}

@@ -9,30 +9,29 @@
   <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
 </head>
-<body class="panel" style="padding:0">
+<body class="panel">
 <header class="topbar">
   <a class="brand-mark" href="/panel/">
     <img src="{% static 'crm/logo.svg' %}" alt="">
     <span class="names"><strong>پنل پیستون</strong><small>{{ brand.company }} · {{ user.username }}</small></span>
   </a>
   <nav class="panel-nav" aria-label="بخش‌های پنل">
-    <a href="/panel/" class="{% if nav == 'shops' %}on{% endif %}">تعمیرگاه‌ها</a>
-    <a href="/panel/shops/new/" class="{% if nav == 'new' %}on{% endif %}">تعمیرگاه تازه</a>
-    <a href="/panel/activation/" class="{% if nav == 'activation' %}on{% endif %}">فعال‌شدن</a>
-    <a href="/panel/renewals/" class="{% if nav == 'renewals' %}on{% endif %}">تمدیدها{% if pending_count %} <span class="nav-badge">{{ pending_count|fa }}</span>{% endif %}</a>
-    <a href="/panel/plans/" class="{% if nav == 'plans' %}on{% endif %}">پلن‌ها</a>
-    <a href="/panel/sms/" class="{% if nav == 'sms' %}on{% endif %}">پیامک</a>
-    <a href="/panel/payment/" class="{% if nav == 'payment' %}on{% endif %}">درگاه</a>
-    <a href="/panel/ratings/" class="{% if nav == 'ratings' %}on{% endif %}">نظرها</a>
-    <a href="/panel/app/" class="{% if nav == 'app' %}on{% endif %}">اپ</a>
-    <a href="/panel/site/" class="{% if nav == 'site' %}on{% endif %}">سایت</a>
-    <form method="post" action="/panel/logout/">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج" aria-label="خروج">{% icon "logout" %}</button></form>
+    {% for g in menu %}<a href="{{ g.url }}"{% if g.on %} class="on"{% endif %}>{% icon g.icon "sm" %}{{ g.label }}{% if g.badge %} <span class="nav-badge">{{ g.badge|fa }}</span>{% endif %}</a>{% endfor %}
   </nav>
+  <form method="post" action="/panel/logout/">{% csrf_token %}<button class="icon-btn" type="submit" title="خروج" aria-label="خروج">{% icon "logout" %}</button></form>
 </header>
-<main class="container">
+<main class="container" id="main">
+{% if tabs %}
+<nav class="panel-tabs" aria-label="بخش‌های این گروه">
+  {% for t in tabs %}<a href="{{ t.url }}"{% if t.on %} class="on" aria-current="page"{% endif %}>{{ t.label }}{% if t.badge %} <span class="nav-badge">{{ t.badge|fa }}</span>{% endif %}</a>{% endfor %}
+</nav>
+{% endif %}
 {% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="{{ m.tags }}">{% if m.tags == "error" %}{% icon "alert" %}{% else %}{% icon "check" %}{% endif %}{{ m }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </main>
+<nav class="bottom-nav" aria-label="منوی پایین">
+  {% for g in menu %}<a href="{{ g.url }}"{% if g.on %} class="active"{% endif %}>{% icon g.icon %}{{ g.label }}{% if g.badge %}<span class="badge">{{ g.badge|fa }}</span>{% endif %}</a>{% endfor %}
+</nav>
 <script>
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
@@ -48,9 +47,5 @@ document.addEventListener("submit", (e) => {
 </script>
 <script src="{% static 'crm/jdatepicker.js' %}" defer></script>
 <script src="{% static 'crm/ui.js' %}" defer></script>
-<script>
-/* روی گوشی منو یک ردیف است؛ بخش فعلی خودش دیده شود */
-(function () { var on = document.querySelector(".panel-nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" }); })();
-</script>
 </body>
 </html>

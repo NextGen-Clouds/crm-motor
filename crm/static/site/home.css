@@ -43,8 +43,6 @@ body.home .nav { background: #fff; color: var(--night); border-bottom: 1px solid
   padding-block: clamp(54px, 5vw, 78px) clamp(72px, 6.4vw, 94px);
 }
 .workshop { position: relative; }
-.garage { display: block; overflow: hidden; border-radius: 24px; aspect-ratio: 1.21; }
-.garage img { width: 100%; height: 100%; object-fit: cover; object-position: 54% center; }
 .job-sample {
   position: absolute; bottom: -30px; left: -28px; width: min(292px, 64%); padding: 17px 19px 13px;
   color: var(--night); background: #fff; border: 1px solid #121b2812; border-radius: 17px;
@@ -94,7 +92,7 @@ body.home .nav { background: #fff; color: var(--night); border-bottom: 1px solid
 .highlights a:hover b, .highlights a:focus-visible b { color: var(--accent); }
 
 /* پیش‌نمایش و جزئیات */
-.home .section { padding-block: clamp(58px, 5.6vw, 90px); }
+.home .section { padding-block: clamp(52px, 5vw, 74px); }
 .home .kicker { color: var(--brand-600); font-size: .88rem; }
 .home .kicker::before { width: 17px; height: 12px; background-size: 7px; background-image: linear-gradient(90deg, currentColor 0 3px, transparent 3px); }
 .home .section h2 { line-height: 1.5; letter-spacing: -.8px; }
@@ -107,21 +105,28 @@ body.home .nav { background: #fff; color: var(--night); border-bottom: 1px solid
 .home .phone { padding: 6px; border-radius: 32px; background: #202124; box-shadow: 0 16px 35px #18192022, inset 0 0 0 2px #4e5053; }
 .home .phone img { border-radius: 26px; }
 .home .bul .i { background: #fff1e9; color: #be470c; }
-.home .features, .home .steps { gap: 24px 36px; }
-.home .feature, .home .step { transform: none; padding: 20px 0 8px; border: 0; border-top: 1px solid #d6d7da; border-radius: 0; background: none; box-shadow: none; }
-.home .feature::after, .home .step::after { display: none; }
 .home .ic { width: 40px; height: 40px; background: none; color: #d05413; box-shadow: none; justify-content: start; }
 .home .ic .i { width: 30px; height: 30px; stroke-width: 1.7; }
-.home .feature h3, .home .step h3 { font-size: 1.2rem; }
-.home .step .num { left: 0; color: #676b73; font-size: 2rem; }
+.how-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.home .steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.home .step { transform: none; padding: 20px 62px 20px 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.home .step + .step { border-top: 1px solid #dcdde0; }
+.home .step::after { display: none; }
+.home .step .ic { position: absolute; right: 0; top: 20px; width: 44px; height: 44px; margin: 0; border-radius: 13px; background: #fff1e7; justify-content: center; }
+.home .step .ic .i { width: 23px; height: 23px; }
+.home .step h3 { font-size: 1.15rem; margin-bottom: 2px; }
+.home .step .num { position: static; font-size: inherit; color: var(--brand-600); }
+.learn-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; font-size: 1.1rem; }
+.learn-title small { color: #656a73; font-size: .84rem; font-weight: 400; }
+.home .lessons { gap: 16px; }
+.home .lesson { width: 100%; }
+.home .lesson figcaption { font-size: .88rem; margin-top: .5rem; }
 .home #sms { background: var(--surface); }
 .home #sms .kicker, .home #sms .bul .i { color: var(--accent); }
 .home #sms .bul .i { background: #ffffff10; }
 .home .sms-phone { border-color: #343539; }
 .home .sms-phone::before { background: #343539; }
 .home .sms-from .av { background: var(--brand-600); }
-.home #learn { padding-top: 12px; }
-.home .lesson { max-width: 100%; }
 .home .lesson video { border-radius: 16px; border: 1px solid #dcdee3; box-shadow: 0 10px 24px #0001; }
 .home .qa { border-radius: 12px; box-shadow: none; }
 .home .final { padding-top: 0; }
@@ -157,7 +162,6 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 }
 @media (min-width: 760px) and (max-width: 1080px) {
   .hero-in { padding-block: 42px 62px; }
-  .garage { aspect-ratio: 1.03; }
   .job-sample { width: 252px; left: -12px; padding: 12px 14px; }
   .sample-top { gap: 8px; }
   .sample-icon { width: 36px; height: 36px; }
@@ -174,7 +178,6 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .home .links a { padding-block: 10px; }
   .hero h1 { font-size: 5.28vw; }
   .hero-in { grid-template-columns: 50% 46%; }
-  .garage { aspect-ratio: .9; }
   .cta .btn { font-size: .94rem; padding: 0 13px; gap: 8px; min-height: 50px; }
   .cta .btn.primary { gap: 10px; }
   .assurances { font-size: .8rem; column-gap: 13px; }
@@ -192,13 +195,15 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .hero h1 { font-size: clamp(2.17rem, 10.4vw, 3.25rem); margin-block: 12px; letter-spacing: -1px; }
   .intro { font-size: .98rem; line-height: 1.85; max-width: 380px; margin-inline: auto; text-wrap: balance; }
   .cta, .assurances { justify-content: center; }
-  .cta { margin-top: 21px; gap: 10px; }
-  .assurances { margin-top: 8px; }
-  .assurances a { min-height: 44px; }
+  .cta { display: grid; grid-template-columns: 1fr 1fr; margin-top: 18px; gap: 10px; }
+  .cta .btn { min-width: 0; padding-inline: 8px; }
+  .cta .btn.primary { gap: 6px; }
+  .cta .btn.primary .i, .cta .wide { display: none; }
+  .assurances { display: grid; grid-template-columns: auto auto; justify-content: center; margin-top: 12px; gap: 0 22px; font-size: .86rem; }
+  .assurances > * { min-height: 34px; }
   .assurances > * { gap: 4px; }
   .assurances .i { width: 15px; height: 15px; }
   .workshop { width: 100%; max-width: 510px; margin: auto; }
-  .garage { aspect-ratio: 1.4; border-radius: 18px; }
   .job-sample { width: min(232px, 80%); left: -6px; bottom: -40px; padding: 10px 12px; border-radius: 13px; }
   .sample-top { gap: 8px; }
   .sample-top small { font-size: .68rem; }
@@ -214,21 +219,35 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .highlights a { min-height: 44px; }
   .highlights .wrap { gap: 10px 0; padding-block: 14px; }
   .highlights .i { width: 27px; height: 27px; }
-  .home .head { margin-bottom: 24px; }
-  .home .tabs { flex-wrap: nowrap; gap: 3px; margin-bottom: 26px; }
-  .home .tabs button { font-size: .86rem; padding: 6px 10px; }
-  .home .panel-text h3 { text-align: center; }
-  .home .features, .home .steps { gap: 23px; }
-  .home .feature, .home .step { padding: 18px 46px 0 0; }
-  .home .feature .ic, .home .step .ic { position: absolute; right: 0; top: 12px; }
-  .home .step .num { font-size: 1.35rem; }
-  .home .step h3 { padding-left: 26px; }
-  .home .lesson { width: min(260px, 80vw); }
+  .home .head { margin-bottom: 18px; }
+  .home .tabs { flex-wrap: nowrap; justify-content: start; gap: 3px; margin-bottom: 20px; overflow-x: auto; scrollbar-width: none; }
+  .home .tabs::-webkit-scrollbar { display: none; }
+  .home .tabs button { flex: 1 0 auto; font-size: .84rem; padding: 6px 9px; white-space: nowrap; }
+  .home .panel-text h3 { text-align: center; font-size: 1.2rem; margin-bottom: .7rem; }
+  .home .panel { gap: 1.1rem; }
+  .home .panel-phone .phone { max-height: 430px; overflow: hidden; border-radius: 32px 32px 0 0; padding-bottom: 0; box-shadow: none;
+    -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+  .home .panel .bul { gap: .4rem; font-size: .95rem; }
+  .how-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .home .step { padding: 11px 50px 11px 0; }
+  .home .step:first-child { padding-top: 0; }
+  .home .step .ic { top: 14px; width: 36px; height: 36px; border-radius: 11px; }
+  .home .step:first-child .ic { top: 3px; }
+  .home .step .ic .i { width: 19px; height: 19px; }
+  .home .step h3 { font-size: 1rem; }
+  .home .step p { font-size: .88rem; line-height: 1.75; }
+  .home .section { padding-block: 40px; }
+  .home .section .head .kicker, .sms-text .kicker, .highlights { display: none !important; }  /* روی گوشی کوتاه‌تر؛ همین بخش‌ها بلافاصله پایین‌ترند */
+  .home .section h2 { font-size: 1.42rem; }
+  .home .head .lead { margin-top: .2rem; font-size: .94rem; }
+  .home .final { padding-top: 0; }
   .home .final-card { padding: 32px 16px; }
   .home .final-card .btn { font-size: .92rem; padding: 10px 14px; }
   .home .final-card .contacts { gap: 8px; }
 }
 @media (max-width: 374px) {
+  .home .nav-in { gap: 2px; padding-inline-end: 4px; }
+  .home .nav-actions .btn { padding-inline: 10px; }
   .home .wrap:not(.narrow) { padding-inline: 14px; }
   .cta .btn { font-size: .86rem; padding-inline: 8px; gap: 5px; }
   .cta .btn.primary { gap: 5px; }
@@ -244,6 +263,7 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 
 
 /* ---- پیش‌نمایش زنده ---- */
+.sample-status, .sample-top b, .sample-top small { white-space: nowrap; }
 .sample-status { transition: background .3s, color .3s; }
 .sample-status.st-received { color: #475569; background: #f1f5f9; }
 .sample-status.st-received::before { background: #94a3b8; }
@@ -310,20 +330,24 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 .t-card figcaption b { display: block; font-size: .92rem; } .t-card figcaption small { display: block; color: #6b7280; font-size: .8rem; }
 .t-ava { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff1e7; color: var(--orange); font-weight: 800; }
 
-/* ---- بدون پیستون / با پیستون ---- */
-.compare { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; max-width: 920px; margin: 0 auto; }
-.compare-col { padding: 24px; border-radius: 22px; }
-.compare-col h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 1.1rem; }
-.compare-col h3 .i { width: 26px; height: 26px; padding: 4px; border-radius: 50%; stroke-width: 3; }
-.compare-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.compare-col li { padding: 12px 14px; border-radius: 14px; font-size: .95rem; line-height: 1.8; }
-.compare-col.before { background: #f6f6f8; color: #5b616b; }
-.compare-col.before h3 .i { background: #e5e7eb; color: #6b7280; }
-.compare-col.before li { background: #fff; }
-.compare-col.after { background: linear-gradient(160deg, #1b1d22, #262a31); color: #fff; box-shadow: 0 24px 50px -24px #0f172a88; }
-.compare-col.after h3 .i { background: var(--orange); color: #fff; }
-.compare-col.after li { background: #ffffff10; border: 1px solid #ffffff14; font-weight: 700; }
-@media (max-width: 700px) { .compare { grid-template-columns: 1fr; } }
+/* ---- بدون پیستون / با پیستون: هر ردیف یک موقعیت ---- */
+.vs { max-width: 940px; margin: 0 auto; display: grid; gap: 10px; }
+.vs-head, .vs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vs-head span { font-weight: 700; font-size: .92rem; padding-inline: 18px; color: #5b616b; }
+.vs-head span + span { color: var(--brand-600); }
+.vs-row p { display: flex; align-items: center; gap: 12px; padding: 15px 18px; border-radius: 16px; line-height: 1.75; font-size: .98rem; }
+.vs-row .no { background: #f4f4f6; color: #565c66; }
+.vs-row .yes { background: #fff6ef; color: var(--night); font-weight: 700; border: 1px solid #ffdcc2; }
+.mk { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none; background: #e3e5e9; color: #6b7280; }
+.mk .i { width: 14px; height: 14px; stroke-width: 3; }
+.yes .mk { background: var(--orange); color: #fff; }
+@media (max-width: 759px) {
+  .vs-head { display: none; }
+  .vs { gap: 12px; }
+  .vs-row { grid-template-columns: 1fr; gap: 0; border: 1px solid #ececf0; border-radius: 18px; overflow: hidden; }
+  .vs-row p { border: 0; border-radius: 0; padding: 11px 14px; font-size: .93rem; }
+  .vs-row .no { padding-bottom: 9px; }
+}
 
 /* ---- نمایان شدن آرام بخش‌ها هنگام پیمایش ---- */
 .rv-on .rv { opacity: 0; transform: translateY(16px); transition: opacity .55s ease, transform .55s ease; }
@@ -341,11 +365,12 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 }
 .hv-phone { width: 272px; height: 560px; padding: 7px; border-radius: 40px; animation: floaty 7s ease-in-out infinite; }
 /* صفحه گوشی مثل یک فیلم کوتاه: هر صفحه برنامه آرام تا پایین پیمایش می‌شود و صفحه بعد می‌آید (۱۸ ثانیه، بی‌پایان) */
-.hv-screen { --vh: 546px; position: relative; height: 100%; overflow: hidden; border-radius: 33px; background: #f3f5fa; }
+.hv-screen { --vh: 546px; position: relative; isolation: isolate; height: 100%; overflow: hidden; border-radius: 33px; background: #f3f5fa; }
 .hv-shot { position: absolute; inset: 0 0 auto; width: 100%; height: auto; opacity: 0; animation: hvshot 18s ease-in-out infinite; }
 .hv-shot:nth-child(2) { animation-delay: 6s; }
 .hv-shot:nth-child(3) { animation-delay: 12s; }
 .hv-top { position: absolute; inset: 0 0 auto; width: 100%; height: auto; z-index: 2; box-shadow: 0 4px 12px #0f172a22; }
+.hv-nav { position: absolute; inset: auto 0 0; width: 100%; height: auto; z-index: 2; }
 @keyframes hvshot {
   0% { opacity: 0; transform: translateY(0); }
   3% { opacity: 1; transform: translateY(0); }
@@ -364,8 +389,8 @@ html:has(#walkthrough[open]) { overflow: hidden; }
 .hv-chip b i { font-style: normal; font-size: .74rem; color: #656a73; font-weight: 600; }
 .hv-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; flex: none; }
 .hv-ic .i { width: 19px; height: 19px; }
-.hv-income { top: 74px; right: 2%; animation-delay: -2s; }
-.hv-income .hv-ic { background: #e7f8f0; color: #059669; }
+.hv-book { top: 74px; right: 0; animation-delay: -2s; }
+.hv-book .hv-ic { background: #e7f8f0; color: #059669; }
 .hv-remind { top: 47%; left: 0; animation-delay: -4s; }
 .hv-remind .hv-ic { background: #fff1e7; color: var(--orange); }
 .hero-visual .job-sample { left: auto; right: 0; bottom: 36px; width: min(282px, 58%); }
@@ -374,23 +399,143 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .hero-visual { min-height: 540px; }
   .hv-phone { width: 240px; height: 500px; }
   .hv-screen { --vh: 486px; }
-  .hv-income { right: -2%; } .hv-remind { left: -3%; }
-  .hero-visual .job-sample { width: min(252px, 62%); right: -4%; }
+  .hv-book { right: -3%; } .hv-remind { left: -3%; }
+  .hero-visual .job-sample { width: min(268px, 78%); right: -4%; }
 }
 @media (max-width: 759px) {
-  .hero-visual { min-height: 470px; max-width: 420px; margin: 6px auto 0; }
-  .hv-glow { inset: 2% 3% 4%; border-radius: 32px; }
-  .hv-phone { width: 210px; height: 430px; border-radius: 32px; padding: 6px; }
+  .hero-visual { min-height: 0; max-width: 420px; margin: 10px auto 0; padding: 18px 0 40px; }
+  .hv-glow { inset: 0 3% 22px; border-radius: 32px; }
+  .hv-phone { width: 224px; height: 430px; border-radius: 32px; padding: 6px; }
   .hv-screen { --vh: 418px; border-radius: 27px; }
   .hv-chip { padding: 7px 10px; gap: 7px; border-radius: 13px; }
   .hv-chip b { font-size: .84rem; } .hv-chip small { font-size: .66rem; }
   .hv-ic { width: 28px; height: 28px; border-radius: 9px; } .hv-ic .i { width: 15px; height: 15px; }
-  .hv-income { top: 46px; right: 0; } .hv-remind { display: none; }
-  .hero-visual .job-sample { right: 0; bottom: 10px; width: min(226px, 62%); }
-  .hero-visual .sample-sms { top: 6px; left: 2%; }
+  .hv-book, .hv-remind { display: none; }  /* روی گوشی خود برنامه دیده شود، نه کارت‌های روی آن */
+  .hero-visual .job-sample { right: 50%; bottom: 0; width: min(272px, 84%); transform: translateX(50%); }
+  .hero-visual .sample-sms { top: auto; bottom: 104px; left: 50%; white-space: nowrap; transform: translate(-50%, 10px) scale(.96); }
+  .hero-visual .sample-sms.show { transform: translate(-50%, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .hv-phone, .hv-chip { animation: none; }
   .hv-shot { animation: none; } .hv-shot:first-child { opacity: 1; }
 }
 .hv-screen img { border-radius: 0; }
+
+/* ---- امکانات: کارت‌های جمع‌وجور ---- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.home .features { gap: 14px; }
+@media (min-width: 1080px) { .home .features { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
+.home .feature { padding: 20px 20px 18px; border: 1px solid #e9e9ec; border-radius: 18px; background: #fff; box-shadow: none; }
+.home .feature::after { display: none; }
+.home .feature .ic { width: 44px; height: 44px; border-radius: 13px; background: #fff1e7; justify-content: center; margin-bottom: 14px; }
+.home .feature .ic .i { width: 23px; height: 23px; stroke-width: 1.9; }
+.home .feature h3 { font-size: 1.06rem; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.home .feature p { font-size: .92rem; line-height: 1.85; color: #565c66; }
+.more-features { display: none; }
+.fresh { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #e7f8f0; color: #047857; font-size: .72rem; font-weight: 700; line-height: 1.8; }
+@media (max-width: 759px) {
+  .home .features { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .home .feature { padding: 14px 13px 12px; border-radius: 16px; }
+  .home .feature .ic { width: 36px; height: 36px; border-radius: 11px; margin-bottom: 9px; }
+  .home .feature .ic .i { width: 19px; height: 19px; }
+  .home .feature h3 { font-size: .93rem; margin-bottom: 2px; }
+  .home .feature p { font-size: .8rem; line-height: 1.75; }
+  .fresh { font-size: .66rem; padding: 0 7px; }
+  .home .features.short .feature:nth-child(n+9) { display: none; }
+  .more-features:not([hidden]) { display: flex; width: 100%; margin-top: 12px; }
+}
+
+/* ---- روی گوشی، ردیف‌های بلند کنار هم ورق می‌خورند ---- */
+@media (max-width: 759px) {
+  .home .swipe {
+    display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -20px;
+    padding: 2px 20px 12px; scroll-padding-inline: 20px; overscroll-behavior-x: contain;
+  }
+  .home .swipe::-webkit-scrollbar { display: none; }
+  .home .swipe > * { flex: none; scroll-snap-align: start; }
+  .home .swipe > .lesson { width: 178px; }
+  .home .sms-phone { padding: .9rem .8rem .5rem; }
+  .home .bubble:first-of-type, .home .sms-from + .bubble { display: none; }  /* دو نمونه کافی است */
+  .home .help-banner { display: none; }  /* دکمه شناور پشتیبانی همین کار را می‌کند */
+  .home .swipe > .t-card { width: min(290px, 80vw); padding: 18px; }
+  .home .swipe > :only-child { width: 100%; }
+  .home #guides .guide-cards { gap: 8px; }
+  .home #guides .guide-card { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 2px 12px; padding: 12px 14px; }
+  .home #guides .guide-card .muted, .home #guides .guide-more { display: none; }
+  .home #guides .guide-card strong { font-size: .92rem; }
+  .home .sms-text .bul { display: none; }  /* همین‌ها در نمونه پیامک‌ها دیده می‌شود */
+  .home .sms-show { gap: 1.5rem; }
+  .home .sms-text { text-align: center; }
+}
+
+@media (min-width: 760px) { .home #guides .guide-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.home h2 { text-wrap: balance; }
+.home .section.soft .lead { color: #565c66; }
+
+@media (max-width: 374px) { .home .swipe { margin-inline: -14px; padding-inline: 14px; scroll-padding-inline: 14px; } }
+
+/* ---- اپ اندروید ---- */
+.app-band {
+  display: grid; grid-template-columns: 1fr minmax(0, 460px); gap: 24px; align-items: center; overflow: hidden; padding: 0 clamp(20px, 5vw, 64px);
+  border-radius: 26px; color: #fff; background: radial-gradient(560px 380px at 12% 100%, #ff782c40, transparent 65%), var(--surface);
+}
+.app-band-text { padding-block: 48px; }
+.app-band h2 { margin-top: 8px; }
+.app-band .kicker { color: var(--accent); }
+.app-band .bul { margin: 20px 0 26px; }
+.app-band .bul li { color: #dfe3ea; }
+.app-band .bul .i { background: #ffffff14; color: var(--accent); }
+.home .app-band .btn.white { background: var(--accent); color: #19120e; box-shadow: none; }
+.app-band-note { margin-top: 14px; font-size: .86rem; color: #a9afb9; }
+.app-band-shots { display: flex; justify-content: center; gap: 18px; align-self: end; height: 380px; }
+.app-band-shots img { width: 208px; height: auto; align-self: start; margin-top: 44px; border-radius: 26px; border: 5px solid #2a313c; box-shadow: 0 24px 50px -18px #000c; }
+.app-band-shots img + img { margin-top: 92px; }
+@media (max-width: 959px) {
+  .hv-book { display: none; }
+  .app-band { grid-template-columns: 1fr minmax(0, 320px); padding-inline: 32px; }
+  .app-band-shots { gap: 12px; }
+  .app-band-shots img { width: 150px; }
+}
+@media (max-width: 759px) {
+  .home #app.section { padding-block: 24px 40px; }
+  .app-band { grid-template-columns: 1fr; gap: 0; padding-inline: 20px; }
+  .app-band-text { padding-block: 28px 8px; }
+  .app-band .bul { margin: 14px 0 18px; gap: .45rem; font-size: .94rem; }
+  .app-band .btn { width: 100%; }
+  .app-band-shots { height: 196px; }
+  .app-band-shots img { width: 142px; margin-top: 18px; border-radius: 20px; border-width: 4px; }
+  .app-band-shots img + img { margin-top: 48px; }
+}
+
+/* ---- تعرفه ---- */
+.price-box { display: grid; grid-template-columns: 1.5fr 1fr; max-width: 940px; margin: 0 auto; border-radius: 22px; overflow: hidden; background: #fff; border: 1px solid #e6e6ea; }
+.price-rows { list-style: none; margin: 0; padding: 10px 26px; }
+.price-rows li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 0; }
+.price-rows li + li { border-top: 1px solid #eeeef1; }
+.pr-name { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; }
+.pr-name b { font-size: 1.06rem; }
+.pr-name small, .pr-price small { color: #656a73; font-size: .82rem; }
+.pr-price { text-align: left; white-space: nowrap; font-size: .9rem; color: #494e56; }
+.pr-price b { font-size: 1.3rem; color: var(--night); }
+.pr-price small { display: block; line-height: 1.6; }
+.price-side { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 26px; background: #fff6ef; border-inline-start: 1px solid #ffe4cf; text-align: center; }
+.price-side h3 { font-size: 1.35rem; }
+.price-side p { color: #565c66; font-size: .95rem; margin-bottom: 8px; }
+.price-more { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; color: var(--brand-600); font-weight: 700; font-size: .92rem; }
+.price-more .i { width: 16px; height: 16px; }
+@media (max-width: 759px) {
+  .price-box { grid-template-columns: 1fr; }
+  .price-rows { padding: 4px 16px; }
+  .price-rows li { padding: 12px 0; }
+  .pr-price b { font-size: 1.15rem; }
+  .price-side { padding: 20px 18px 14px; border-inline-start: 0; border-top: 1px solid #ffe4cf; }
+}
+
+/* ---- گوشی: «شروع رایگان» همیشه دم دست؛ دکمه پشتیبانی تا وقتی بالای صفحه‌ایم روی عکس نمی‌آید ---- */
+.support { transition: bottom .3s, opacity .25s, visibility .25s; }
+@media (max-width: 759px) {
+  .has-bar .foot { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .home .foot { padding-top: 2.2rem; }
+  .home .foot-trust { grid-column: auto; }
+  .has-bar:not(.bar-up) .support { opacity: 0; visibility: hidden; }
+}

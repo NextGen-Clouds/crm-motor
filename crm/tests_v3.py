@@ -8,6 +8,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.contrib.staticfiles import finders
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -944,7 +945,7 @@ class LandingSiteTests(TestCase):
         self.assertNotIn("site/img/garage", html)
         self.assertIn('fetchpriority="high"', html)
         screens = re.findall(r'data-screen="([^"]+)"', html)
-        self.assertEqual(set(screens), {"job", "close"})
+        self.assertEqual(set(screens), {"job", "close", "booking"})
         self.assertIn('class="job-sample" href="#tour" data-screen="job"', html)
         for key in screens:
             self.assertIn(f'id="tab-{key}"', html)
@@ -952,6 +953,27 @@ class LandingSiteTests(TestCase):
         for url in re.findall(r'(?:srcset|src)="(https?://[^"]+)"', html):
             self.assertTrue(url.startswith("https://trustseal.enamad.ir/"), url)
         self.assertNotContains(self.client.get("/pricing/", HTTP_HOST="pistonlabs.ir"), "site/img/workshop")
+
+    def test_homepage_sms_samples_are_the_approved_formal_texts(self):
+        from . import sms
+
+        page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        html = page.content.decode()
+        self.assertNotIn("سلام علی", html)  # پیامک رسمی است: «آقای علی جعفری»، نه اسم کوچک
+        self.assertEqual(html.count("سلام آقای علی جعفری"), 3)
+        for (_tag, _at, shown), kind in zip(page.context["sms_samples"], ("intake", "ready", "reminder")):
+            plain = re.sub(r"<[^>]+>", "", shown.replace("<br>", "\n"))
+            pattern = re.escape(sms.pattern_text(kind))
+            self.assertRegex(plain, "^" + re.sub(r"\\\{\d+\\\}", ".+?", pattern) + "$")
+        self.assertIn('<bdi class="lnk" dir="ltr">', html)
+
+    def test_homepage_shows_new_features_and_app(self):
+        html = self.client.get("/", HTTP_HOST="pistonlabs.ir").content.decode()
+        for text in ("نوبت آنلاین", "اسکن با دوربین", "پکیج آماده", "یادداشت صوتی", "خلاصهٔ شب", 'id="app"', 'href="/app/"'):
+            self.assertIn(text, html)
+        for img in re.findall(r"site/img/[\w.-]+", html):  # هیچ عکسی جا نمانده باشد
+            self.assertIsNotNone(finders.find(re.sub(r"\.[0-9a-f]{12}(?=\.)", "", img)), img)
+        self.assertNotIn('id="price"', html)  # بدون پلن، بخش قیمت نیست
 
     def test_other_paths_on_site_go_to_app(self):
         # ورود مرکزی روی خود سایت است؛ بقیه آدرس‌ها (لینک مشتری در پیامک‌های قدیمی) مال تعمیرگاه اصلی
@@ -2871,6 +2893,10 @@ class LandingExtrasTests(PlatformBase):
         self.assertContains(home, "امتحان دمو")
         self.assertRedirects(self.client.get("/demo/", HTTP_HOST="pistonlabs.ir"), "http://demo.pistonlabs.ir/try/",
                              fetch_redirect_response=False)
+        with self.tenancy.using("demo"):  # دمو از همان اول زنده است: پول امروز دارد، انبار منفی ندارد، نام‌ها رسمی‌اند
+            self.assertEqual(Payment.objects.filter(date=timezone.localdate()).count(), 3)
+            self.assertFalse([p.name for p in Part.objects.all() if p.stock < 0])
+            self.assertTrue(Customer.objects.first().formal_name.startswith("آقای "))
         self.assertContains(self.client.get("/login/", HTTP_HOST="demo.pistonlabs.ir"), "ورود سریع به دمو")
         visitor = Client()
         self.assertRedirects(visitor.get("/try/", HTTP_HOST="demo.pistonlabs.ir"), "/", fetch_redirect_response=False)
@@ -3518,6 +3544,122 @@ class ActivationFunnelTests(PlatformBase):
         # دیتابیس یک تعمیرگاه به دیگری نشت نمی‌کند
         with self.tenancy.using("other"):
             self.assertFalse(Visit.objects.exists())
+
+
+class LandingPriceTests(PlatformBase):
+    def test_homepage_prices_are_the_active_plans(self):
+        from .models import Plan
+
+        with self.platform():
+            Plan.objects.all().delete()
+            Plan.objects.create(name="یک‌ماهه", price=300000, months=1)
+            Plan.objects.create(name="یک‌ساله", price=2400000, months=12)
+            Plan.objects.create(name="قدیمی", price=1, months=1, is_active=False)
+            Plan.objects.create(name="بسته پیامک", kind=Plan.KIND_SMS, months=0, sms_count=500, price=77000)
+        page = self.client.get("/", HTTP_HOST="pistonlabs.ir")
+        for text in ('id="price"', "۲٬۴۰۰٬۰۰۰", "ماهی ۲۰۰٬۰۰۰", "به‌صرفه‌تر"):
+            self.assertContains(page, text)
+        self.assertNotContains(page, "قدیمی</b>")
+        self.assertNotContains(page, "۷۷٬۰۰۰")
+        self.assertContains(page, "به‌صرفه‌تر", count=1)
+
+
+class PanelHomeTests(PlatformBase):
+    """خانه پنل: کارهای امروز، درآمد ماه، فیلترها و گزارش بدون ورودهای تکراری."""
+
+    host = "pistonlabs.ir"
+
+    def panel(self):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST=self.host)
+        return c
+
+    def test_todo_lists_ending_and_stuck_shops_with_contact(self):
+        from .models import RenewalRequest, ShopAccount
+
+        self.signup()
+        self.signup(slug="other", phone="09125556677", owner_name="سعید", shop_name="سعید موتور")
+        self.set_until("newshop", 2)
+        self.set_until("other", 30)
+        panel = self.panel()
+        page = panel.get("/panel/", HTTP_HOST=self.host)
+        rows = {r["title"]: r for r in page.context["todo"]["rows"]}
+        self.assertEqual(rows["رضا موتور"]["text"], "اشتراک ۲ روز دیگر تمام می‌شود")
+        self.assertEqual(rows["رضا موتور"]["tel"], "09121112233")
+        self.assertIn("هنوز کاری ثبت نکرده", rows["سعید موتور"]["text"])
+        self.assertContains(page, 'href="tel:09125556677"')
+        self.assertContains(page, "https://wa.me/989121112233?text=")
+        tags = {s["key"]: s["tags"] for s in page.context["shops"]}
+        self.assertEqual(tags["newshop"], ["ending", "fresh"])
+        self.assertEqual(tags["other"], ["fresh"])
+        self.assertEqual(tags["shop2"], ["quiet"])
+        # کاری که ثبت شد، از «کارهای امروز» بیرون می‌رود؛ درخواست تمدید تازه می‌آید
+        with self.tenancy.using("other"):
+            c = Customer.objects.create(phone="09124443322", first_name="مینا")
+            Visit.objects.create(motorcycle=Motorcycle.objects.create(customer=c, model="کلیک"), date=timezone.localdate())
+        with self.platform():
+            RenewalRequest.objects.create(account=ShopAccount.objects.get(slug="other"), plan_name="یک ماه", months=1,
+                                          amount=300000, paid_on=timezone.localdate(), ref_code="1")
+        page = panel.get("/panel/", HTTP_HOST=self.host)
+        titles = [r["title"] for r in page.context["todo"]["rows"]]
+        self.assertEqual(titles, ["۱ درخواست منتظر تأیید", "رضا موتور"])
+        self.assertEqual([g["badge"] for g in page.context["menu"]], [0, 0, 1, 0, 0])
+        # خیلی وقت پیش تمام شده: فقط در فیلتر، نه هر روز در «کارهای امروز»
+        self.set_until("newshop", -40)
+        page = panel.get("/panel/", HTTP_HOST=self.host)
+        self.assertNotIn("رضا موتور", [r["title"] for r in page.context["todo"]["rows"]])
+        self.assertIn("ending", next(s["tags"] for s in page.context["shops"] if s["key"] == "newshop"))
+
+    def test_income_counts_only_approved_money_of_this_jalali_month(self):
+        from . import services
+        from .models import RenewalRequest, ShopAccount
+
+        start, _end, jmonth = services.month_bounds()
+        noon = lambda d: timezone.make_aware(datetime.datetime.combine(d, datetime.time(12)))
+        with self.platform():
+            acc = ShopAccount.objects.create(slug="shop2", shop_name="تعمیرگاه دوم")
+            for amount, status, when in ((300000, "approved", start), (50000, "approved", timezone.localdate()),
+                                         (900000, "rejected", start), (700000, "pending", None),
+                                         (110000, "approved", start - datetime.timedelta(days=1)),
+                                         (220000, "approved", start - datetime.timedelta(days=70))):
+                RenewalRequest.objects.create(account=acc, plan_name="x", amount=amount, paid_on=start, ref_code="1", status=status,
+                                              decided_at=noon(when) if when else None)
+        income = self.panel().get("/panel/", HTTP_HOST=self.host).context["income"]
+        self.assertEqual((income["now"], income["before"]), (350000, 110000))
+        self.assertEqual(income["label"], services.jdatetime_month_name(jmonth))
+
+    def test_log_hides_logins_and_every_page_has_the_grouped_menu(self):
+        for _ in range(3):
+            panel = self.panel()
+        panel.post("/panel/activation/", {"action": "auto", "enabled": "1"}, HTTP_HOST=self.host)
+        page = panel.get("/panel/", HTTP_HOST=self.host)
+        self.assertEqual([r.text for r in page.context["log"]], ["پیامک پیگیری خودکار ثبت‌نامی‌ها روشن شد"])
+        self.assertContains(page, "ورود قبلی به پنل")
+        for url, group, tab in (("/panel/", "خانه", "همه تعمیرگاه‌ها"), ("/panel/shops/new/", "خانه", "تعمیرگاه تازه"),
+                                ("/panel/empty-shops/", "خانه", "خالی‌ها"), ("/panel/shops/shop2/", "خانه", "همه تعمیرگاه‌ها"),
+                                ("/panel/activation/", "پیگیری", "فعال‌شدن"), ("/panel/ratings/", "پیگیری", "نظرها"),
+                                ("/panel/renewals/", "پول", "تمدیدها"), ("/panel/plans/", "پول", "پلن‌ها"),
+                                ("/panel/payment/", "پول", "درگاه پرداخت"), ("/panel/sms/", "پیامک", None),
+                                ("/panel/site/", "سایت و اپ", "سایت"), ("/panel/app/", "سایت و اپ", "اپ اندروید")):
+            with self.subTest(url=url):
+                page = panel.get(url, HTTP_HOST=self.host)
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual([g["label"] for g in page.context["menu"] if g["on"]], [group])
+                self.assertEqual([t["label"] for t in page.context["tabs"] if t["on"]], [tab] if tab else [])
+                self.assertContains(page, 'class="bottom-nav"')
+
+    def test_shop_page_keeps_dangerous_buttons_folded_at_the_end(self):
+        from .models import StaffProfile
+
+        with self.tenancy.using("shop2"):
+            for name, role in (("shagerd", StaffProfile.ROLE_WORKER), ("paziresh", StaffProfile.ROLE_RECEPTION)):
+                StaffProfile.objects.create(user=User.objects.create_user(name), role=role)
+        page = self.panel().get("/panel/shops/shop2/", HTTP_HOST=self.host)
+        html = page.content.decode()
+        self.assertGreater(html.index("btn danger"), html.index('<details class="fold danger-zone">'))
+        self.assertGreater(html.index("danger-zone"), html.index('id="login-help"'))
+        self.assertEqual({u["username"]: u["role"] for u in page.context["s"]["users"]},
+                         {"admin": "مدیر", "shagerd": "تعمیرکار / شاگرد", "paziresh": "پذیرش"})
 
 
 class SeoTests(PlatformBase):
