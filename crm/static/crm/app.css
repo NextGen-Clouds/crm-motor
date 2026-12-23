@@ -826,6 +826,8 @@ details.fold > summary::-webkit-details-marker { display: none; }
   .shop-state { justify-content: flex-start; }
   .shop-facts { padding: 0; font-size: .84rem; display: grid; grid-template-columns: 1fr 1.2fr; }
 }
+.user-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
+.user-tools details[open] { flex: 1 1 100%; }
 .panel .log-mini + .fold { margin-top: .4rem; }
 .panel-foot { margin: .8rem 0 0; padding-top: .7rem; border-top: 1px solid var(--line); }
 

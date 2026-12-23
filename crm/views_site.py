@@ -212,8 +212,9 @@ def _shop_target(request, raw):
         return None
     if s == tenancy.main_slug() and settings.APP_URL:
         return settings.APP_URL + "/login/"
-    if domain and tenancy.exists(s):
-        return f"{request.scheme}://{tenancy.host_for(s)}/login/"
+    slug = tenancy.resolve(s) if domain else None
+    if slug:
+        return f"{request.scheme}://{tenancy.host_for(slug)}/login/"
     return None
 
 
@@ -267,6 +268,7 @@ def shop_login(request):
     if saved and not value:
         target = _shop_target(request, saved)
         if target:
+            saved = tenancy.resolve(saved) or saved
             remembered = {"slug": saved, "name": _shop_name(saved), "url": target,
                           "host": target.split("://", 1)[-1].split("/", 1)[0]}
     return render(request, "site/login.html", {

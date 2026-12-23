@@ -9,6 +9,7 @@ from django.db import transaction
 from django.forms import modelformset_factory
 from django.utils import timezone
 
+from .auth import clean_new_username
 from .booking import SLOT_CHOICES, WEEKDAYS
 from .forms import FlexibleIntegerField, parse_time
 from .models import BikeBrand, BikeModel, Customer, ExpenseCategory, Motorcycle, ServiceType, ShopSettings, Technician
@@ -251,12 +252,7 @@ class UserCreateForm(forms.Form):
         self.fields["technician"].queryset = Technician.objects.filter(is_active=True)
 
     def clean_username(self):
-        username = self.cleaned_data["username"].strip().lower()
-        if not username.replace("_", "").replace(".", "").isalnum() or not username.isascii():
-            raise forms.ValidationError("فقط حروف انگلیسی، عدد، نقطه و _")
-        if User.objects.filter(username__iexact=username).exists():
-            raise forms.ValidationError("این نام کاربری قبلاً ثبت شده.")
-        return username
+        return clean_new_username(self.cleaned_data["username"])
 
     def clean(self):
         d = super().clean()

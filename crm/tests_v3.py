@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import tempfile
+from contextlib import contextmanager
 from decimal import Decimal
 from unittest import mock
 
@@ -3544,6 +3545,231 @@ class ActivationFunnelTests(PlatformBase):
         # دیتابیس یک تعمیرگاه به دیگری نشت نمی‌کند
         with self.tenancy.using("other"):
             self.assertFalse(Visit.objects.exists())
+
+
+class ShopAddressTests(PlatformBase):
+    """پنل ← تغییر آدرس تعمیرگاه: همه‌چیز همراهش می‌رود، لینک قبلی کار می‌کند، و خطا چیزی را خراب نمی‌کند."""
+
+    host = "pistonlabs.ir"
+    browser = {"HTTP_ACCEPT": "text/html,application/xhtml+xml"}
+
+    def setUp(self):
+        super().setUp()
+        settle = mock.patch("crm.address.SETTLE_SECONDS", 0)
+        settle.start()
+        self.addCleanup(settle.stop)
+        self.panel = Client()
+        self.panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST=self.host)
+
+    def move(self, old, new):
+        return self.panel.post(f"/panel/shops/{old}/address/", {"slug": new}, HTTP_HOST=self.host, follow=True)
+
+    def test_everything_moves_and_the_old_address_keeps_working(self):
+        from . import address, sitecfg, subscription
+        from .models import ShopAccount, ShortLink
+
+        self.signup()
+        until = subscription.read_until("newshop")
+        with self.tenancy.using("newshop"):
+            c = Customer.objects.create(phone="09124443322", first_name="مینا")
+            visit = Visit.objects.create(motorcycle=Motorcycle.objects.create(customer=c, model="کلیک"), date=timezone.localdate())
+            token = visit.token.hex
+        photo = self.tenancy.media_root("newshop") / "jobs" / "a.jpg"
+        photo.parent.mkdir(parents=True)
+        photo.write_bytes(b"photo")
+        with self.platform():
+            ShopAccount.objects.filter(slug="newshop").update(sms_credit=70)
+            ShortLink.objects.create(code="Ab3dE9xQ", slug="newshop", token=token)
+
+        page = self.move("newshop", " https://Third.pistonlabs.ir/ ")
+        self.assertEqual(page.redirect_chain[-1][0], "/panel/shops/third/")
+        self.assertContains(page, "newshop.pistonlabs.ir")  # «آدرس قبلی» در مشخصات
+        self.assertEqual((self.tenancy.exists("third"), self.tenancy.exists("newshop")), (True, False))
+        self.assertFalse(self.tenancy.is_disabled("third"))
+        self.assertFalse(self.tenancy.db_path("newshop").parent.exists())
+        self.assertEqual((self.tenancy.media_root("third") / "jobs" / "a.jpg").read_bytes(), b"photo")
+        self.assertEqual(subscription.read_until("third"), until)
+        with self.platform():
+            self.assertEqual(ShopAccount.objects.get(slug="third").sms_credit, 70)
+        # همان حساب و رمز در آدرس تازه
+        shop = self.shop_client(host="third.pistonlabs.ir")
+        self.assertContains(shop.get("/customers/", HTTP_HOST="third.pistonlabs.ir"), "مینا")
+        # لینک پیامک‌های قبلی و لینک‌های آدرس قبلی
+        self.assertEqual(Client().get("/j/Ab3dE9xQ/", HTTP_HOST=self.host)["Location"], f"http://third.pistonlabs.ir/j/{token}/")
+        old = Client().get(f"/j/{visit.token}/?a=1", HTTP_HOST="newshop.pistonlabs.ir", **self.browser)
+        self.assertEqual((old.status_code, old["Location"]), (302, f"http://third.pistonlabs.ir/j/{visit.token}/?a=1"))
+        # اپ آدرس قبلی را ذخیره کرده: جواب می‌گیرد، نه انتقال
+        login = Client().post("/api/v1/auth/login/", {"username": "09121112233", "password": "Kavir-Motor-1405"},
+                              content_type="application/json", HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertEqual(login.status_code, 200, login.content[:200])
+        web = Client().get("/login/", HTTP_HOST="newshop.pistonlabs.ir", HTTP_USER_AGENT="Mozilla/5.0; wv PistonApp", **self.browser)
+        self.assertEqual(web.status_code, 200)
+        # ورود مرکزی، پیدا کردن در اپ و کد معرف با آدرس قبلی
+        self.assertRedirects(Client().get("/login/", {"shop": "newshop"}, HTTP_HOST=self.host),
+                             "http://third.pistonlabs.ir/login/", fetch_redirect_response=False)
+        found = Client().post("/api/v1/find-shop/", {"q": "newshop"}, content_type="application/json", HTTP_HOST=self.host)
+        self.assertEqual(found.json()["shops"][0]["host"], "third.pistonlabs.ir")
+        with self.platform():
+            from . import rewards
+            self.assertEqual(rewards.referrer_for("newshop").slug, "third")
+        # کس دیگری نمی‌تواند آدرس قبلی را بگیرد (لینک مشتری‌ها به تعمیرگاه غریبه نرسد)
+        check = Client().get("/register/check/", {"slug": "newshop"}, HTTP_HOST=self.host).json()
+        self.assertFalse(check["ok"])
+        new = self.panel.post("/panel/shops/new/", {"slug": "newshop", "name": "x"}, HTTP_HOST=self.host)
+        self.assertTrue(new.context["error"])
+        # صفحه قدیمی پنل، و برگشت به آدرس قبلی خودش
+        self.assertRedirects(self.panel.get("/panel/shops/newshop/", HTTP_HOST=self.host), "/panel/shops/third/",
+                             fetch_redirect_response=False)
+        self.move("third", "newshop")
+        self.assertTrue(self.tenancy.exists("newshop"))
+        self.assertEqual(sitecfg.moved(), {"third": "newshop"})
+        with self.platform():
+            address.forget("newshop")
+        self.assertEqual(sitecfg.moved(), {})
+        self.assertIsNone(self.tenancy.resolve("third"))
+
+    def test_refused_addresses_change_nothing(self):
+        self.signup()
+        for bad in ("shop2", "newshop", "kavir", "demo", "www", "test", "ab", "Bad Name", "", "رضا"):
+            with self.subTest(bad=bad):
+                self.assertContains(self.move("newshop", bad), "آدرس عوض نشد")
+                self.assertTrue(self.tenancy.exists("newshop"))
+                self.assertFalse(self.tenancy.is_disabled("newshop"))
+        self.assertContains(self.move("_main", "third"), "آدرس عوض نشد")
+        with self.settings(WILDCARD_HOSTS=False):
+            self.assertContains(self.move("newshop", "third"), "گواهی همه زیرآدرس‌ها")
+        self.assertEqual(Client().post("/panel/shops/newshop/address/", {"slug": "third"}, HTTP_HOST=self.host).status_code, 302)
+        self.assertEqual(self.panel.get("/panel/shops/newshop/address/", HTTP_HOST=self.host).status_code, 405)
+        self.assertFalse(self.tenancy.exists("third"))
+
+    def test_open_database_is_never_moved(self):
+        import sqlite3
+
+        from . import address
+
+        self.signup()
+        self.tenancy.set_disabled("newshop", "بدهی")
+        busy = sqlite3.connect(self.tenancy.db_path("newshop"))
+        self.addCleanup(busy.close)
+        busy.execute("PRAGMA journal_mode=WAL")
+        busy.execute("SELECT count(*) FROM crm_customer").fetchone()
+        with mock.patch.object(address, "DRAIN_SECONDS", 0.3):
+            self.assertContains(self.move("newshop", "third"), "کسی با این تعمیرگاه کار می‌کند")
+        self.assertTrue(self.tenancy.exists("newshop"))
+        self.assertEqual(self.tenancy.disabled_reason("newshop"), "بدهی")
+        busy.close()
+        self.move("newshop", "third")
+        self.assertEqual(self.tenancy.disabled_reason("third"), "بدهی")  # غیرفعال، غیرفعال می‌ماند
+
+    def test_request_in_flight_during_the_move_ends_in_the_new_place(self):
+        """درخواستی که وسطش به دیتابیس پلتفرم رفته، موقع برگشت آدرس تازه را پیدا می‌کند (نه خطا، نه پوشه خالی تازه)."""
+        from . import address
+
+        self.signup()
+        with self.tenancy.using("newshop"):
+            Customer.objects.create(phone="09124443322", first_name="مینا")
+            with self.platform():
+                address.change("newshop", "third")
+            self.assertEqual(self.tenancy.current(), "third")
+            self.assertTrue(Customer.objects.filter(phone="09124443322").exists())
+        self.assertFalse(self.tenancy.db_path("newshop").parent.exists())
+        from django.core.management.base import CommandError
+        with self.assertRaisesMessage(CommandError, "آدرس قبلی"):
+            self.call("create_tenant", "newshop")
+
+    def test_failure_in_the_middle_puts_everything_back(self):
+        from . import sitecfg
+        from .models import ShopAccount
+
+        self.signup()
+        (self.tenancy.media_root("newshop") / "a.txt").write_text("x")
+        @contextmanager
+        def commit_fails():
+            yield
+            raise OSError("disk")
+
+        for broken, how in (("sitecfg.save_moved", {"side_effect": OSError("disk")}), ("_move", {"side_effect": OSError("disk")}),
+                            ("ShortLink.objects.filter", {"side_effect": OSError("disk")}), ("transaction.atomic", {"new": commit_fails})):
+            with self.subTest(broken=broken), mock.patch("crm.address." + broken, **how), self.assertLogs("crm.address", "ERROR"):
+                self.assertContains(self.move("newshop", "third"), "همه‌چیز مثل قبل است")
+            self.assertEqual(sitecfg.moved(), {})
+            self.assertTrue(self.tenancy.exists("newshop"))
+            self.assertFalse(self.tenancy.is_disabled("newshop"))
+            self.assertTrue((self.tenancy.media_root("newshop") / "a.txt").exists())
+            self.assertFalse(self.tenancy.db_path("third").parent.exists())
+            with self.platform():
+                self.assertEqual(ShopAccount.objects.get().slug, "newshop")
+        self.shop_client()
+
+
+class ShopUsernameTests(PlatformBase):
+    host = "pistonlabs.ir"
+
+    def setUp(self):
+        super().setUp()
+        self.signup()
+        self.panel = Client()
+        self.panel.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST=self.host)
+
+    def rename(self, old, new, key="newshop", **extra):
+        page = self.panel.get(f"/panel/shops/{key}/", HTTP_HOST=self.host)
+        row = next(u for u in page.context["s"]["users"] if u["username"] == old)
+        data = {"user": row["id"], "target": row["target"], "username": new, **extra}
+        return self.panel.post(f"/panel/shops/{key}/username/", data, HTTP_HOST=self.host, follow=True), data
+
+    def test_login_moves_to_the_new_name_with_the_same_password(self):
+        from . import otp
+        from .models import ActivityLog
+
+        shop = self.shop_client()
+        page, data = self.rename("09121112233", "Reza.Nouri")
+        self.assertContains(page, "رمز همان رمز قبلی است")
+        self.shop_client(user="reza.nouri")
+        self.assertEqual(shop.get("/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)  # بیرون انداخته نمی‌شود
+        old = Client().post("/login/", {"username": "09121112233", "password": "Kavir-Motor-1405"}, HTTP_HOST="newshop.pistonlabs.ir")
+        self.assertEqual(old.status_code, 200)
+        with self.tenancy.using("newshop"):
+            self.assertIsNone(otp.find_user("09121112233"))  # کد پیامکی فقط برای نام کاربریِ موبایل
+            self.assertTrue(ActivityLog.objects.filter(text__contains="reza.nouri").exists())
+        # فرم قدیمی دیگر کار نمی‌کند
+        stale = self.panel.post("/panel/shops/newshop/username/", {**data, "username": "other"}, HTTP_HOST=self.host, follow=True)
+        self.assertContains(stale, "نام کاربری عوض نشد")
+        # موبایل با رقم فارسی استاندارد ذخیره می‌شود تا ورود با کد هم کار کند
+        self.rename("reza.nouri", "۰۹۱۲ ۵۵۵ ۶۶۷۷")
+        with self.tenancy.using("newshop"):
+            self.assertEqual(otp.find_user("09125556677").username, "09125556677")
+        self.shop_client(user="09125556677")
+
+    def test_bad_or_taken_names_are_refused(self):
+        with self.tenancy.using("newshop"):
+            User.objects.create_user("shagerd", password="Worker-Bike-83")
+        for bad in ("shagerd", "SHAGERD", "رضا", "a b", "", "09121112233"):
+            with self.subTest(bad=bad):
+                self.assertContains(self.rename("09121112233", bad)[0], "نام کاربری عوض نشد")
+        _page, data = self.rename("shagerd", "shagerd")
+        url = "/panel/shops/newshop/username/"
+        self.assertEqual(Client().post(url, data, HTTP_HOST=self.host).status_code, 302)
+        self.assertEqual(self.panel.get(url, HTTP_HOST=self.host).status_code, 405)
+        for bad in ({"user": "x"}, {"user": "99999"}):
+            self.assertEqual(self.panel.post(url, {**data, **bad}, HTTP_HOST=self.host).status_code, 404)
+        self.panel.post(url, {**data, "username": "ali", "target": "x"}, HTTP_HOST=self.host)
+        self.panel.post("/panel/shops/shop2/username/", {**data, "username": "ali"}, HTTP_HOST=self.host)
+        with self.tenancy.using("newshop"):
+            self.assertEqual(set(User.objects.values_list("username", flat=True)), {"09121112233", "shagerd"})
+        with self.tenancy.using("shop2"):
+            self.assertEqual(User.objects.get().username, "admin")
+
+    def test_code_sent_to_the_old_number_cannot_log_in_after_the_change(self):
+        from django.test import RequestFactory
+
+        from . import otp
+
+        request = RequestFactory().get("/", HTTP_HOST="newshop.pistonlabs.ir")
+        with self.tenancy.using("newshop"), mock.patch("crm.otp.sms.send", return_value=(True, "")) as send:
+            otp.send_code(request, "09121112233")
+            code = send.call_args.args[3][0]
+            User.objects.filter(username="09121112233").update(username="reza")
+            self.assertIsNone(otp.check_code(request, "09121112233", code)[0])
 
 
 class LandingPriceTests(PlatformBase):

@@ -22,7 +22,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.signing import Signer
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.db.models import Exists, Max
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -32,8 +32,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 
-from . import activity, sitecfg, sms, subscription, tenancy
-from .auth import ThrottledLoginView, check_password_edges
+from . import activity, address, sitecfg, sms, subscription, tenancy
+from .auth import ThrottledLoginView, check_password_edges, clean_new_username
 from .forms import JalaliDateField
 from .models import (
     ActivityLog, Appointment, CashClosing, CashMove, Customer, Expense, Part, Plan, PurchaseInvoice,
@@ -342,11 +342,15 @@ def _log(request, text):
 @panel_required
 @never_cache
 def shop_detail(request, key):
+    now = tenancy.resolve(key)
+    if now and now != key:  # لینک قدیمی پنل بعد از تغییر آدرس
+        return redirect("panel_shop", key=now)
     slug = _slug_from_key(key)
     info = shop_info(request, slug, users=True)
     info.update(_reach(info["account"], RENEW_TEXT if info["sub"] and info["sub"]["status"] != "ok" else ""))
     return _render(request, "panel/shop.html", {
-        "s": info, "nav": "shops", "trial_days": sitecfg.billing()["trial_days"],
+        "s": info, "nav": "shops", "domain": settings.TENANT_DOMAIN, "wildcard": settings.WILDCARD_HOSTS,
+        "old_addresses": [tenancy.host_for(old) for old in address.previous_addresses(slug)] if slug else [], "trial_days": sitecfg.billing()["trial_days"],
         "login_url": _url(request, slug, "/login/"), "lock_minutes": settings.LOGIN_LOCK_SECONDS // 60,
         "max_failures": settings.LOGIN_MAX_FAILURES,
     })
@@ -432,6 +436,65 @@ def shop_password(request, key):
 
 
 @panel_required
+@require_POST
+@never_cache
+def shop_username(request, key):
+    """تغییر نام کاربری یک کاربر تعمیرگاه؛ رمز، نقش، کارها و دستگاه‌های واردشده‌اش دست نمی‌خورد."""
+    slug = _slug_from_key(key)
+    if slug == tenancy.DEMO:
+        raise Http404
+    raw_id = request.POST.get("user", "")
+    if not raw_id.isascii() or not raw_id.isdecimal() or len(raw_id) > 18:
+        raise Http404
+    error = username = ""
+    with tenancy.using(slug):
+        user = User.objects.filter(pk=int(raw_id)).first()
+        if user is None:
+            raise Http404
+        previous = user.username
+        target = _reset_signature(key, user.pk, previous, user.password)
+        if not constant_time_compare(target, request.POST.get("target", "")):
+            error = "اطلاعات کاربر تغییر کرده یا فرم قدیمی است. صفحه را دوباره بررسی کنید."
+        else:
+            try:
+                username = clean_new_username(request.POST.get("username"), keep=user.pk)
+                if username == previous:
+                    error = "این همان نام کاربری فعلی است."
+                elif not User.objects.filter(pk=user.pk, username=previous).update(username=username):
+                    error = "نام کاربری هم‌زمان عوض شد. صفحه را دوباره بررسی کنید."
+            except ValidationError as exc:
+                error = " ".join(exc.messages)
+            except IntegrityError:
+                error = "این نام کاربری قبلاً ثبت شده."
+        if not error:
+            activity.record(None, activity.SETTINGS, f"نام کاربری «{previous}» را پشتیبانی پیستون به «{username}» تغییر داد")
+    if error:
+        messages.error(request, f"نام کاربری عوض نشد. {error}")
+    else:
+        _log(request, f"نام کاربری «{previous}» در تعمیرگاه «{slug or tenancy.main_host()}» شد «{username}»")
+        messages.success(request, f"نام کاربری «{previous}» شد «{username}». رمز همان رمز قبلی است.")
+    return redirect(f"/panel/shops/{key}/#login-help")
+
+
+@panel_required
+@require_POST
+def shop_address(request, key):
+    """تغییر آدرس تعمیرگاه؛ کار اصلی در crm/address.py."""
+    slug = _slug_from_key(key)
+    new = (request.POST.get("slug") or "").strip().lower().translate(PERSIAN_DIGITS)
+    new = new.split("://", 1)[-1].split("/", 1)[0].removesuffix("." + settings.TENANT_DOMAIN)
+    try:
+        address.change(slug, new)
+    except address.AddressError as exc:
+        messages.error(request, f"آدرس عوض نشد. {exc}")
+        return redirect("panel_shop", key=key)
+    _log(request, f"آدرس تعمیرگاه از «{tenancy.host_for(slug)}» به «{tenancy.host_for(new)}» عوض شد")
+    messages.success(request, f"آدرس شد {tenancy.host_for(new)}. لینک قبلی هم به همین‌جا می‌آید. "
+                              "کاربرها در آدرس تازه یک بار با همان نام کاربری و رمز وارد شوند.")
+    return redirect("panel_shop", key=new)
+
+
+@panel_required
 @never_cache
 def shop_new(request):
     data, error = {"slug": "", "name": ""}, ""
@@ -442,7 +505,7 @@ def shop_new(request):
             error = "دامنه سایت تنظیم نشده (SITE_DOMAIN در نصب)."
         elif not tenancy.valid_slug(slug):
             error = "آدرس فقط حروف کوچک انگلیسی، عدد و خط تیره؛ ۱ تا ۳۰ حرف (مثل rezamotor)."
-        elif slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.exists(slug) or ShopAccount.objects.filter(slug=slug).exists():
+        elif slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.resolve(slug) or ShopAccount.objects.filter(slug=slug).exists():
             error = "این آدرس قبلاً گرفته شده."
         elif not data["name"]:
             error = "نام تعمیرگاه را بنویسید."
@@ -539,6 +602,7 @@ def _archive_if_unused(request, slug):
         shutil.move(str(media), str(trash / "media"))
     if acc:
         acc.delete()
+    address.forget(slug)
     _log(request, f"تعمیرگاه خالی «{slug}» حذف شد (پوشه در {trash})")
     return True, f"«{slug}» حذف شد."
 

@@ -33,6 +33,8 @@ class Command(BaseCommand):
         slug = opts["slug"].strip().lower()
         if not tenancy.valid_slug(slug):
             raise CommandError("نام آدرس فقط حروف کوچک انگلیسی، عدد و خط تیره (۱ تا ۳۰ حرف)، و غیر از نام‌های رزرو.")
+        if not tenancy.exists(slug) and tenancy.resolve(slug):
+            raise CommandError(f"«{slug}» آدرس قبلی تعمیرگاه «{tenancy.resolve(slug)}» است و لینک‌هایش به آن می‌رود.")
         folder = tenancy.db_path(slug).parent
         media = tenancy.media_root(slug)
         # Exclusive mkdir is the reservation. Only its creator may clean it up.

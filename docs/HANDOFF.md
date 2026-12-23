@@ -605,6 +605,17 @@ tech company. Zero starting capital, very small team.
     - `services.sms_signature` drops the hyphen in a phone number: «021-12345678» was displayed reversed inside Persian SMS text.
 46. **Google Search Console file (Dec 2026).** `pistonlabs.ir/googleb578323c416a17cf.html` is served by `seo.google_file`
     (`seo.GOOGLE_FILES`). Do not remove it: Google re-reads it and the site would lose its verification.
+47. **Change a shop's address and a user's username from the panel (Dec 2026).** Reason: the brother signed up a second shop
+    (`testi`) and paid for it there; the user wants it at `kavirmotor`. The main shop (`kavir-javadieh`) needs no subscription and
+    its data is separate; nothing was merged.
+    - `crm/address.py`: closes the shop for about a second, waits until no SQLite connection is open (leaving WAL needs exclusive
+      access), renames the database and media folders, updates `ShopAccount` and `ShortLink`, and rolls everything back on error.
+      Rehearsed with gunicorn (2 workers) while three clients kept saving jobs: no confirmed save was lost.
+    - Old addresses are in `site.json` (`sitecfg.moved`), so they are in the nightly backup. `tenancy.resolve` maps them; browsers
+      are redirected (302), the app and forms are answered in place. An old address stays reserved. Backups made before a change
+      keep the old folder name.
+    - Username: `views_panel.shop_username`, one rule for all forms in `auth.clean_new_username`. SMS-code login only works while the
+      username is a mobile number, and a code sent to the old number is refused after the change.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).

@@ -78,6 +78,18 @@ def exists(slug):
     return valid_slug(slug) and db_path(slug).is_file() and not db_path(slug).with_name(".creating").exists()
 
 
+def resolve(slug):
+    """نام فعلی تعمیرگاه از روی نامی که کاربر دارد؛ آدرس قبلی یک تعمیرگاه هم قبول است. None اگر نیست."""
+    if exists(slug):
+        return slug
+    if not valid_slug(slug):
+        return None
+    from . import sitecfg
+
+    target = sitecfg.moved().get(slug)
+    return target if target and exists(target) else None
+
+
 def all_slugs():
     root = Path(settings.TENANTS_DIR)
     if not root.is_dir():
@@ -137,9 +149,7 @@ def slug_for_host(host):
     host = host.split(":")[0].lower()
     suffix = "." + domain
     if host.endswith(suffix):
-        slug = host[: -len(suffix)]
-        if exists(slug):
-            return slug
+        return resolve(host[: -len(suffix)])
     return None
 
 
@@ -150,6 +160,8 @@ def activate(slug):
         return
     if slug != PLATFORM and not valid_slug(slug):
         raise ValueError(f"invalid tenant: {slug!r}")
+    if slug != PLATFORM and not db_path(slug).is_file():
+        slug = resolve(slug) or slug  # آدرس وسط همین درخواست عوض شده (crm/address.py)
     if getattr(_local, "original", None) is None:
         _local.original = connections["default"]
     cache = _local.__dict__.setdefault("conns", {})
@@ -217,6 +229,11 @@ class TenantMiddleware:
             slug = slug_for_host(host) if settings.TENANT_DOMAIN else None
             if slug is None and self._unknown_subdomain(host):
                 return self._no_shop(request, host)
+            if slug and host != host_for(slug) and self._is_browser_page(request):
+                # آدرس قبلی: مرورگر به آدرس تازه می‌رود. اپ (که آدرس را ذخیره کرده) و فرم‌ها همین‌جا جواب می‌گیرند.
+                from django.http import HttpResponseRedirect
+
+                return HttpResponseRedirect(f"{request.scheme}://{host_for(slug)}{request.get_full_path()}")
             if slug and is_disabled(slug):
                 return self._disabled(request, slug)
             request.tenant = slug
@@ -241,6 +258,12 @@ class TenantMiddleware:
             return self.get_response(request)
         finally:
             deactivate()
+
+    @staticmethod
+    def _is_browser_page(request):
+        return (request.method in ("GET", "HEAD") and not request.path.startswith("/api/")
+                and "text/html" in request.headers.get("Accept", "")
+                and "PistonApp" not in request.headers.get("User-Agent", ""))
 
     @staticmethod
     def _unknown_subdomain(host):

@@ -83,10 +83,24 @@
         {% if s.account.referred_by %}<dt>معرف</dt><dd><a href="/panel/shops/{{ s.account.referred_by.slug }}/">{{ s.account.referred_by.shop_name }}</a>{% if s.account.referral_rewarded_at %} · هدیه معرف {{ s.account.referral_rewarded_at|jdate }} داده شد{% endif %}</dd>{% endif %}
         {% with n=s.account.referrals.count %}{% if n %}<dt>معرفی کرده</dt><dd>{{ n|fa }} تعمیرگاه</dd>{% endif %}{% endwith %}
         {% if s.account.start_bonus_at %}<dt>جایزه شروع</dt><dd>{{ s.account.start_bonus_at|jdate }} داده شد</dd>{% endif %}
+        {% if old_addresses %}<dt>آدرس قبلی</dt><dd>{% for a in old_addresses %}<bdi dir="ltr">{{ a }}</bdi>{% if not forloop.last %}، {% endif %}{% endfor %}</dd>{% endif %}
         <dt>همه کارها</dt><dd>{{ s.jobs|default:0|fa }}</dd>
         <dt>حجم دیتابیس</dt><dd>{{ s.size_mb|default:0|fa }} MB</dd>
       </dl>
     </div>
+    {% if not s.main and not s.demo and not s.error %}
+    <details class="card fold add-fold" id="address">
+      <summary><h3><span class="h-ico c-blue">{% icon "link" %}</span>تغییر آدرس</h3>{% icon "chev-left" "sm" %}</summary>
+      {% if wildcard %}
+      <form method="post" action="/panel/shops/{{ s.key }}/address/" class="form-grid" data-confirm="آدرس «{{ s.address }}» عوض شود؟ کاربرها باید در آدرس تازه یک بار دوباره وارد شوند.">{% csrf_token %}
+        <div class="field"><label for="new-address">آدرس تازه</label>
+          <div class="addr-input"><input type="text" id="new-address" name="slug" maxlength="60" placeholder="kavirmotor" autocapitalize="none" spellcheck="false" autocomplete="off" required><span>.{{ domain }}</span></div></div>
+        <p class="muted small" style="margin:0">مشتری‌ها، کارها، عکس‌ها، اشتراک و رمزها همان می‌مانند. لینک قبلی هم همیشه به آدرس تازه می‌رود.</p>
+        <button class="btn" type="submit">{% icon "check" %}تغییر آدرس</button>
+      </form>
+      {% else %}<p class="note warn">گواهی همه زیرآدرس‌ها روی سرور نصب نیست؛ تا آن موقع آدرس عوض نمی‌شود.</p>{% endif %}
+    </details>
+    {% endif %}
   </div>
 </div>
 

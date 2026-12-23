@@ -115,7 +115,7 @@ def referrer_for(code, phone=""):
     code = (code or "").strip().lower()
     if not code or code == tenancy.DEMO or not tenancy.valid_slug(code):
         return None
-    acc = ShopAccount.objects.filter(slug=code).first()
+    acc = ShopAccount.objects.filter(slug=tenancy.resolve(code) or code).first()
     if acc is None or (phone and acc.phone == phone):
         return None
     return acc

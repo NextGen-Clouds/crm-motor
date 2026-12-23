@@ -289,6 +289,20 @@ def _write(data):
     os.replace(tmp, path)
 
 
+# ---------- آدرس‌های قبلی تعمیرگاه‌ها ----------
+
+def moved():
+    """{آدرس قبلی: آدرس تازه} برای تعمیرگاه‌هایی که آدرسشان عوض شده (crm/address.py)."""
+    saved = _load().get("moved")
+    return {str(k): str(v) for k, v in saved.items()} if isinstance(saved, dict) else {}
+
+
+def save_moved(mapping):
+    data = _load()
+    data["moved"] = dict(sorted(mapping.items()))
+    _write(data)
+
+
 # ---------- ثبت‌نام و اشتراک ----------
 
 BILLING_DEFAULTS = {"trial_days": 7, "signup_open": True, "card_number": "", "card_owner": "", "bank_name": "",

@@ -54,6 +54,8 @@ def find_shop(request):
         domain = settings.TENANT_DOMAIN
         if domain and s.endswith("." + domain):
             s = s[: -len(domain) - 1]
+        if s and s != tenancy.main_slug():
+            s = tenancy.resolve(s) or s  # آدرس قبلی تعمیرگاه
         if s and s == tenancy.main_slug():
             shops.append(_shop(s))
         elif s and s != tenancy.DEMO and tenancy.exists(s) and not tenancy.is_disabled(s):

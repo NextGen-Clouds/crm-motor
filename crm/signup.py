@@ -44,7 +44,7 @@ def slug_problem(slug):
         return "فقط حروف کوچک انگلیسی، عدد و خط تیره؛ ۳ تا ۳۰ حرف (مثل rezamotor)."
     if len(slug) < 3:
         return "حداقل ۳ حرف."
-    if slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.exists(slug) or ShopAccount.objects.filter(slug=slug).exists():
+    if slug in (tenancy.DEMO, tenancy.main_slug()) or tenancy.resolve(slug) or ShopAccount.objects.filter(slug=slug).exists():
         return "این آدرس گرفته شده؛ یکی دیگر انتخاب کنید."
     return ""
 

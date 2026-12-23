@@ -8,7 +8,7 @@ from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
-from .utils import normalize_phone, to_en_digits
+from .utils import normalize_phone, to_en_digits, to_fa_digits
 
 # آخرین تعمیرگاهی که از این دستگاه وارد شده؛ صفحه ورود مرکزی (pistonlabs.ir/login) همان را پیشنهاد می‌دهد.
 # فقط نام آدرس تعمیرگاه است، نه هیچ اطلاعات ورود.
@@ -36,6 +36,24 @@ def client_ip(request):
 def check_password_edges(value):
     if value != value.strip():
         raise ValidationError("فاصلهٔ اول یا آخر رمز را بردارید و دوباره وارد کنید.")
+
+
+def clean_new_username(raw, keep=None):
+    """نام کاربری تازه (ساخت کاربر یا تغییر نام)؛ keep = شناسه خود همین کاربر. خطا: ValidationError فارسی.
+
+    موبایل به شکل ۰۹... با رقم انگلیسی ذخیره می‌شود تا ورود با کد پیامکی (crm/otp.py) پیدایش کند.
+    """
+    username = to_en_digits(raw or "").strip().lower()
+    if re.fullmatch(r"\+?[0-9 ()\-]+", username):
+        username = normalize_phone(username) or username
+    if not username.isascii() or not username.replace("_", "").replace(".", "").isalnum():
+        raise ValidationError("فقط حروف انگلیسی، عدد، نقطه و _")
+    if len(username) > 150:
+        raise ValidationError("نام کاربری خیلی بلند است.")
+    taken = User.objects.exclude(pk=keep)
+    if taken.filter(username__iexact=username).exists() or taken.filter(username=to_fa_digits(username)).exists():
+        raise ValidationError("این نام کاربری قبلاً ثبت شده.")
+    return username
 
 
 class ShopLoginForm(AuthenticationForm):

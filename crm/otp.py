@@ -85,7 +85,8 @@ def check_code(request, phone, code):
         cache.set(key, data, CODE_TTL)
         return None, "کد درست نیست."
     cache.delete(key)
-    user = User.objects.filter(pk=data["user"], is_active=True).first()
+    # اگر نام کاربری در همین چند دقیقه عوض شده، کدی که به موبایل قبلی رفته دیگر کسی را وارد نمی‌کند
+    user = User.objects.filter(pk=data["user"], username__in=[phone, to_fa_digits(phone)], is_active=True).first()
     return user, "" if user else "این حساب غیرفعال است."
 
 

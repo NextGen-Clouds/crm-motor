@@ -33,25 +33,42 @@
             <button type="submit" class="btn sm">{% icon "lock" %}ساخت رمز تصادفی</button>
           </form>
         </div>
-        <details style="margin-top:.7rem">
-          <summary class="btn primary sm">تعیین رمز دلخواه</summary>
-          <form method="post" class="form-grid" action="/panel/shops/{{ s.key }}/password/" style="max-width:28rem;margin-top:.8rem"
-                data-confirm="رمز «{{ u.username }}» در «{{ s.address|default:s.key }}» عوض شود؟ رمز فعلی دیگر کار نمی‌کند.">
-            {% csrf_token %}
-            <input type="hidden" name="user" value="{{ u.id }}">
-            <input type="hidden" name="target" value="{{ u.target }}">
-            <input type="hidden" name="mode" value="manual">
-            <div class="field">
-              <label for="p1-{{ u.id }}">رمز تازه برای {{ u.username }} (حداقل ۸ نویسه)</label>
-              <input id="p1-{{ u.id }}" name="new_password1" type="password" dir="auto" minlength="8" autocomplete="new-password" required>
-            </div>
-            <div class="field">
-              <label for="p2-{{ u.id }}">تکرار رمز تازه</label>
-              <input id="p2-{{ u.id }}" name="new_password2" type="password" dir="auto" minlength="8" autocomplete="new-password" required>
-            </div>
-            <button class="btn primary" type="submit">{% icon "check" %}ثبت رمز جدید</button>
-          </form>
-        </details>
+        <div class="user-tools">
+          <details>
+            <summary class="btn primary sm">تعیین رمز دلخواه</summary>
+            <form method="post" class="form-grid" action="/panel/shops/{{ s.key }}/password/" style="max-width:28rem;margin-top:.8rem"
+                  data-confirm="رمز «{{ u.username }}» در «{{ s.address|default:s.key }}» عوض شود؟ رمز فعلی دیگر کار نمی‌کند.">
+              {% csrf_token %}
+              <input type="hidden" name="user" value="{{ u.id }}">
+              <input type="hidden" name="target" value="{{ u.target }}">
+              <input type="hidden" name="mode" value="manual">
+              <div class="field">
+                <label for="p1-{{ u.id }}">رمز تازه برای {{ u.username }} (حداقل ۸ نویسه)</label>
+                <input id="p1-{{ u.id }}" name="new_password1" type="password" dir="auto" minlength="8" autocomplete="new-password" required>
+              </div>
+              <div class="field">
+                <label for="p2-{{ u.id }}">تکرار رمز تازه</label>
+                <input id="p2-{{ u.id }}" name="new_password2" type="password" dir="auto" minlength="8" autocomplete="new-password" required>
+              </div>
+              <button class="btn primary" type="submit">{% icon "check" %}ثبت رمز جدید</button>
+            </form>
+          </details>
+          <details>
+            <summary class="btn sm">{% icon "edit" %}تغییر نام کاربری</summary>
+            <form method="post" class="form-grid" action="/panel/shops/{{ s.key }}/username/" style="max-width:28rem;margin-top:.8rem"
+                  data-confirm="نام کاربری «{{ u.username }}» عوض شود؟ از این به بعد با نام تازه وارد می‌شود؛ رمزش همان است.">
+              {% csrf_token %}
+              <input type="hidden" name="user" value="{{ u.id }}">
+              <input type="hidden" name="target" value="{{ u.target }}">
+              <div class="field">
+                <label for="un-{{ u.id }}">نام کاربری تازه به‌جای {{ u.username }}</label>
+                <input id="un-{{ u.id }}" name="username" type="text" class="ltr" maxlength="150" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="reza" required>
+                <div class="help">حروف انگلیسی، عدد، نقطه و _. اگر شماره موبایل بنویسید، صاحب همان خط با کد پیامکی هم وارد می‌شود؛ با نام غیر از موبایل، فقط با رمز.</div>
+              </div>
+              <button class="btn primary" type="submit">{% icon "check" %}ثبت نام کاربری</button>
+            </form>
+          </details>
+        </div>
       {% endif %}
     </div>
   {% empty %}

@@ -15,7 +15,7 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   `pistonlabs.ir/login` = central "which shop?" login;
   `pistonlabs.ir/panel` = Piston admin panel (`crm/views_panel.py`, accounts in the separate platform DB);
   `kavir-javadieh.pistonlabs.ir` = main shop (original DB); `<slug>.pistonlabs.ir` = other shops, one database each
-  (`crm/tenancy.py`); `demo.pistonlabs.ir` = demo. Unknown subdomains get a 404 page, never the main shop.
+  (`crm/tenancy.py`; the panel can change an address, `crm/address.py`, and the old one keeps working); `demo.pistonlabs.ir` = demo. Unknown subdomains get a 404 page, never the main shop.
 - Multi-shop rule: never use `settings.DATABASES`/`MEDIA_ROOT` paths directly or cache model data at module level;
   one shop's data must never reach another (see `TenancyTests`).
 - Public pages of a shop without login: `/j/<token>/` (job), `/book/` (online booking, `crm/booking.py`), `/b/<tag>/` (bike label).
