@@ -1,0 +1,61 @@
+/* Scoped to the public site and the central login (which uses app.css). */
+.osta-launch.support-fab {
+  position:fixed; z-index:45; left:16px; bottom:calc(18px + env(safe-area-inset-bottom));
+  display:flex; align-items:center; gap:7px; padding:0 16px; width:auto; height:50px;
+  color:#fff; background:#142138; border-radius:28px; font-size:16px;
+  border:1px solid #ffffff38; box-shadow:0 7px 22px #0f172a40;
+}
+.osta-launch.support-fab::before { content:none }
+.osta-launch.support-fab .i { width:22px; height:22px; color:#ff943e }
+body.bar-up .osta-launch { bottom:calc(86px + env(safe-area-inset-bottom)) }
+.osta {
+  --orange:#bc4008; --shade:#132038;
+  position:fixed; inset:auto auto calc(16px + env(safe-area-inset-bottom)) 16px;
+  width:min(410px,calc(100vw - 32px)); max-width:none; height:min(660px,calc(100vh - 40px));
+  height:min(660px,calc(100dvh - 40px)); max-height:none; margin:0; padding:0;
+  border:none; border-radius:24px; background:white; color:var(--shade); overflow:hidden;
+  box-shadow:0 22px 74px #0d1d3740; font:400 16px/1.82 Vazirmatn,Tahoma,sans-serif; text-align:right;
+}
+.osta[open] { display:flex; flex-direction:column }
+.osta::backdrop { background:#0f172a38 }
+body:has(.osta[open]) { overflow:hidden }
+.osta button, .osta input { font:inherit; border:0; background:none; color:inherit; padding:0; margin:0; min-height:0; box-shadow:none }
+.osta button,.osta a { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; touch-action:manipulation }
+.osta button:hover,.osta a:hover { filter:brightness(.91) }
+.osta :is(button,a):focus-visible { outline:3px solid #4693df; outline-offset:2px }
+.osta-head { background:linear-gradient(112deg,#253b59,#0b1528); display:flex; align-items:center; padding:16px 18px; gap:10px; color:white }
+.osta-head div { flex:1; line-height:1.55 }
+.osta-head strong { font-size:1.22rem }
+.osta-head small { font-size:12px; color:#d5dfec; display:block }
+.osta-head button { width:40px; height:40px; background:#ffffff18; border-radius:13px }
+.osta-log { flex:1; min-height:0; padding:18px 15px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:linear-gradient(#fff,#f8f9fc) }
+.osta-msg { width:fit-content; max-width:94%; padding:11px 15px; border-radius:17px 4px 17px 17px; font-size:15px; line-height:1.9; white-space:pre-line; overflow-wrap:anywhere; background:#ebeff5 }
+.osta-me { background:#ffe9d7; color:#702905; margin:14px auto 10px 0; border-radius:4px 17px 17px 17px }
+.osta-choice,.osta-actions,.osta-contacts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px }
+.osta button.osta-topic,.osta-actions a,.osta-contacts a { min-height:42px; padding:7px 13px; font-size:14px; font-weight:700; border:1px solid #dfe3eb; background:white; border-radius:14px }
+.osta button.osta-topic:hover { border-color:#fc994b; background:#fff7ed; filter:none }
+.osta-choice.start { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.osta-choice.start .osta-topic { justify-content:flex-start; min-height:52px; padding:7px 10px; gap:9px }
+.osta-choice.start .i { color:var(--orange); width:18px }
+.osta-actions a,.osta-contacts a:first-of-type,.osta button.osta-ask { background:var(--orange); color:white; border-color:transparent }
+.osta-actions a+a { background:#fff1e2; color:#943700 }
+.osta-contacts small { width:100%; color:#475569 }
+.osta-foot { padding:12px 15px 9px; border-top:1px solid #edf0f4 }
+.osta-foot form { display:flex; gap:5px; padding:5px; border-radius:16px; margin:0; align-items:center; border:1px solid #cdd5df }
+.osta-foot form:focus-within { border-color:#d95c17; box-shadow:0 0 0 3px #fff3e8 }
+.osta-foot input[type=text] { flex:1; width:0; min-width:0; outline:0; font-size:16px; padding:6px 8px; background:white; color:#15243a; border:none; box-shadow:none }
+.osta-foot button[type=submit] { background:var(--orange); color:white; width:43px; height:43px; border-radius:13px }
+.osta-foot button[type=submit] .i { transform:scaleX(-1) }
+.osta-foot>div { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:5px }
+.osta-foot small { font-size:11.5px; color:#526176 }
+.osta-foot [data-help] { min-height:36px; color:var(--orange); font-weight:700; font-size:13px }
+.osta-foot .i { width:18px }
+@media(max-width:600px) {
+  .osta-launch.support-fab { font-size:14px; left:12px; height:44px; padding:0 12px }
+  .osta { inset:0; width:100%; height:100vh; height:100dvh; border-radius:0 }
+  .osta-head { padding:calc(12px + env(safe-area-inset-top)) 14px 12px }
+  .osta-foot { padding:10px 12px calc(7px + env(safe-area-inset-bottom)) }
+}
+@media(max-width:365px) { .osta-choice.start .osta-topic { padding:6px; gap:5px; font-size:13px } }
+@media(max-height:500px) { .osta-head { padding:5px 12px } .osta-head small,.osta-head img { display:none } .osta-foot { padding:6px 10px 0 } }
+@media print { .osta-launch.support-fab,.osta[open] { display:none } }

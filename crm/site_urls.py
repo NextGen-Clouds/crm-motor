@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import seo, views_panel, views_site
+from . import osta, seo, views_panel, views_site
 from .api import site as api_site, views as api_views
 
 urlpatterns = [
@@ -21,6 +21,7 @@ urlpatterns = [
     path("r/<slug:code>/", views_site.referral_link, name="site_referral"),
     path("pricing/", views_site.pricing, name="site_pricing"),
     path("demo/", views_site.demo, name="site_demo"),
+    path("osta/topic/", osta.suggest, name="site_osta_topic"),
     path("terms/", views_site.terms, name="site_terms"),
     path("agreement/", views_site.agreement_page, name="site_agreement"),
     path("contact/", views_site.contact_page, name="site_contact"),

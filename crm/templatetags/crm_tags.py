@@ -11,6 +11,13 @@ from ..utils import jalali_str, to_fa_digits
 register = template.Library()
 
 
+@register.simple_tag(takes_context=True)
+def osta_config(context):
+    from ..osta import public_config
+
+    return public_config(context)
+
+
 @register.filter
 def jdate(value):
     """تاریخ میلادی → «۱۴۰۵/۰۹/۲۰»"""

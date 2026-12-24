@@ -9,6 +9,8 @@
   <link rel="icon" href="{% static 'crm/logo.svg' %}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{% static 'crm/apple-touch-icon.png' %}">
   <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+  {% osta_config as osta %}
+  {% if osta %}<link rel="stylesheet" href="{% static 'site/osta.css' %}">{% endif %}
 </head>
 <body style="padding:0">
   <main class="login-page">
@@ -34,6 +36,7 @@
       </div>
     </div>
   </main>
+  {% if osta %}{% include "site/_osta.html" %}{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -3772,6 +3772,150 @@ class ShopUsernameTests(PlatformBase):
             self.assertIsNone(otp.check_code(request, "09121112233", code)[0])
 
 
+@override_settings(OSTA_ENABLED=True, OSTA_LOCAL_MODEL="", **SITE)
+class OstaPublicTests(TestCase):
+    host = {"HTTP_HOST": "pistonlabs.ir"}
+
+    @staticmethod
+    def options(response):
+        import json
+
+        match = re.search(r'<script id="osta-options" type="application/json">(.*?)</script>',
+                          response.content.decode(), re.S)
+        return json.loads(match[1])
+
+    def test_public_pages_have_offline_help_and_contacts(self):
+        for path in ("/", "/register/", "/login/", "/pricing/", "/contact/", "/guide/", "/app/"):
+            with self.subTest(path=path):
+                page = self.client.get(path, **self.host)
+                self.assertContains(page, 'id="osta-launch" href="/contact/"', count=1)
+                self.assertContains(page, "site/osta-brain")
+                self.assertContains(page, "site/osta.")
+                config = self.options(page)
+                self.assertFalse(any(config[k] for k in ("trial", "signup", "local", "demo", "plans")))
+                self.assertNotContains(page, 'id="support-card"')
+
+    @override_settings(OSTA_ENABLED=False, SITE_CONTACT={"phone": "12345"})
+    def test_switch_restores_original_support(self):
+        page = self.client.get("/", **self.host)
+        self.assertNotContains(page, "osta-launch")
+        self.assertContains(page, 'id="support-card"')
+        self.assertNotContains(self.client.get("/login/", **self.host), "site/osta")
+
+    def test_no_assistant_on_shop_or_panel(self):
+        for host, url in (("app.pistonlabs.ir", "/login/"), ("pistonlabs.ir", "/panel/login/")):
+            page = self.client.get(url, HTTP_HOST=host)
+            self.assertNotIn(b"osta-options", page.content)
+        for host in ("pistonlabs.ir", "app.pistonlabs.ir"):
+            response = self.client.post("/osta/topic/", HTTP_HOST=host)
+            self.assertEqual(response.status_code, 404)
+
+    def test_trial_and_demo_derive_from_site_without_contact_or_shop_data(self):
+        with mock.patch("crm.views_site._billing_ctx", return_value={"trial_days": 14, "signup_open": True}), \
+                mock.patch("crm.views_site._demo_url", return_value="https://demo.example/try/"):
+            config = self.options(self.client.get("/", **self.host))
+        self.assertEqual(config, {"page": "site_home", "demo": True, "trial": 14, "signup": True,
+                                  "smsUnit": 0, "plans": [], "local": False})
+
+    def test_login_value_not_in_config_and_otp_page_uses_no_chat(self):
+        from django.template import RequestContext
+        from django.test import RequestFactory
+        from django.urls import resolve
+
+        from .osta import public_config
+
+        page = self.client.get("/login/?shop=private-value", **self.host)
+        self.assertNotIn("private-value", str(self.options(page)))
+        request = RequestFactory().get("/register/")
+        request.urlconf = "crm.site_urls"
+        request.resolver_match = resolve(request.path, urlconf=request.urlconf)
+        ctx = RequestContext(request, {"request": request, "otp_step": {"phone": "private"}})
+        self.assertIsNone(public_config(ctx))
+
+
+@override_settings(OSTA_ENABLED=True, OSTA_LOCAL_MODEL="test-model", OSTA_LOCAL_PORT="8989")
+class OstaLocalTests(PlatformBase):
+    host = {"HTTP_HOST": "pistonlabs.ir"}
+
+    def ask(self, question="از کجا اطلاعات بگیرم", client=None, **extra):
+        from urllib.parse import urlencode
+
+        return (client or self.client).post("/osta/topic/", urlencode({"question": question}),
+                                            content_type="application/x-www-form-urlencoded", **self.host, **extra)
+
+    def test_public_options_only_show_active_subscription_prices(self):
+        from .models import Plan
+
+        with self.platform():
+            Plan.objects.all().delete()
+            Plan.objects.create(name="ماهانه", months=1, price=350000)
+            Plan.objects.create(name="قدیمی", months=6, price=1, is_active=False)
+            Plan.objects.create(name="پیامک", kind=Plan.KIND_SMS, months=0, sms_count=10, price=1100)
+        config = OstaPublicTests.options(self.client.get("/pricing/", **self.host))
+        self.assertEqual(config["plans"], [[1, 350000]])
+        self.assertTrue(config["local"])
+        self.assertNotIn("test-model", str(config))
+        self.assertNotIn(b"osta-options", self.client.get("/login/", HTTP_HOST="shop2.pistonlabs.ir").content)
+        self.assertEqual(self.client.post("/osta/topic/", HTTP_HOST="shop2.pistonlabs.ir").status_code, 404)
+
+    @mock.patch("crm.osta._infer", return_value="demo")
+    def test_csrf_post_only_and_disable_switch(self, infer):
+        self.assertEqual(self.client.get("/osta/topic/", **self.host).status_code, 405)
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(self.ask(client=client).status_code, 403)
+        client.get("/", **self.host)
+        with override_settings(OSTA_LOCAL_MODEL=""):
+            self.assertEqual(self.ask().status_code, 404)
+        with override_settings(OSTA_ENABLED=False):
+            self.assertEqual(self.ask().status_code, 404)
+        infer.assert_not_called()
+        answer = self.ask(client=client, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value)
+        self.assertEqual(answer.json(), {"topic": "demo"})
+        self.assertIn("no-store", answer["Cache-Control"])
+
+    @mock.patch("crm.osta._infer")
+    def test_private_or_invalid_input_never_reaches_model(self, infer):
+        for text in ("", "۰۹۱۲۱۲۳۴۵۶۷", "۱۲۳", "١٢٣", "۰۹۱۲ ۱۱۱ ۲۲۳۳", "رمز من", "کد تایید", "نام کاربری",
+                     "password", "https://example.org", "ح" * 181, "م" * 2600):
+            self.assertEqual(self.ask(text).status_code, 400, text)
+        self.assertEqual(self.client.post("/osta/topic/", {"question": "سلام"}, **self.host).status_code, 400)
+        infer.assert_not_called()
+
+    @mock.patch("crm.osta.http.client.HTTPConnection")
+    def test_loopback_only_and_no_untrusted_model_output(self, http):
+        import json
+
+        conn = http.return_value
+        response = conn.getresponse.return_value
+        response.status = 200
+        for raw, expected in [(b'{"choices":[{"message":{"content":" demo "}}]}', "demo"),
+                              (b'{"choices":[{"message":{"content":"<script>evil()</script>"}}]}', None),
+                              (b'{"choices":[]}', None), (b'bad', None), (b' ' * 8193, None)]:
+            response.read.return_value = raw
+            result = self.ask("سلام اوستا")
+            self.assertEqual(result.json(), {"topic": expected})
+        http.assert_called_with("127.0.0.1", 8989, timeout=1.8)
+        self.assertEqual(conn.request.call_args.args, ("POST", "/v1/chat/completions"))
+        payload = json.loads(conn.request.call_args.kwargs["body"])
+        self.assertEqual(payload["messages"][1], {"role": "user", "content": "سلام اوستا"})
+        self.assertEqual(len(payload["messages"]), 2)
+        self.assertEqual(conn.close.call_count, 5)
+        self.assertEqual(self.ask().status_code, 429)
+        self.assertEqual(http.call_count, 5)
+
+    @mock.patch("crm.osta._infer")
+    def test_timeout_unavailable_and_busy_do_not_break_landing(self, infer):
+        from .osta import _slot
+
+        with _slot:
+            self.assertEqual(self.ask().status_code, 503)
+        infer.assert_not_called()
+        infer.side_effect = [TimeoutError, ConnectionRefusedError, "price"]
+        for expected in [None, None, "price"]:
+            self.assertEqual(self.ask().json(), {"topic": expected})
+        self.assertContains(self.client.get("/", **self.host), "osta-options")
+
+
 class LandingPriceTests(PlatformBase):
     def test_homepage_prices_are_the_active_plans(self):
         from .models import Plan

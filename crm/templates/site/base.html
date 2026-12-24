@@ -28,6 +28,8 @@
   <link rel="preload" href="{% static 'crm/fonts/Vazirmatn-Bold.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'site/site.css' %}">
   <link rel="stylesheet" href="{% static 'site/home.css' %}">
+  {% osta_config as osta %}
+  {% if osta %}<link rel="stylesheet" href="{% static 'site/osta.css' %}">{% endif %}
   {% block styles %}{% endblock %}
   <script>document.documentElement.classList.add("js")</script>
 </head>
@@ -107,7 +109,7 @@
 </div>
 
 {% endif %}
-{% include "site/_support.html" %}
+{% if osta %}{% include "site/_osta.html" %}{% else %}{% include "site/_support.html" %}{% endif %}
 <script src="{% static 'site/home.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>

@@ -1,0 +1,35 @@
+{% load static crm_tags %}
+<a class="support-fab osta-launch" id="osta-launch" href="/contact/" aria-label="اوستا، راهنما و پشتیبانی پیستون"
+   aria-haspopup="dialog" aria-controls="osta" aria-expanded="false">{% icon "message" %}<b>اوستا</b></a>
+<dialog id="osta" class="osta" aria-labelledby="osta-title">
+  <div class="osta-head">
+    <img src="{% static 'crm/logo.svg' %}" alt="" width="42" height="42">
+    <div><strong id="osta-title">اوستا</strong><small>راهنمای خودکار پیستون</small></div>
+    <button type="button" data-reset title="گفت‌وگوی تازه" aria-label="پاک کردن و شروع دوباره">{% icon "undo" %}</button>
+    <button type="button" data-close autofocus aria-label="بستن اوستا">{% icon "x" %}</button>
+  </div>
+  <div class="osta-log" role="log" aria-live="polite" aria-label="گفت‌وگو" tabindex="0"></div>
+  <div class="osta-foot">
+    <form method="dialog" autocomplete="off">
+      {% if osta.local %}{% csrf_token %}{% endif %}
+      <input type="text" aria-label="سؤال شما" placeholder="سؤالت رو بنویس…" maxlength="180" autocomplete="off" spellcheck="false">
+      <button type="submit" aria-label="ارسال سؤال">{% icon "send" %}</button>
+    </form>
+    <div><small>رمز، کد و مشخصات مشتری رو ننویس.</small>
+      <button type="button" data-help>{% icon "headset" %}پشتیبانی</button>
+    </div>
+  </div>
+  <template id="osta-contact">
+    <div class="osta-contacts">
+      {% if contact.support_hours %}<small>{{ contact.support_hours }}</small>{% endif %}
+      {% if contact.phone %}<a href="tel:{{ contact.phone }}">{% icon "phone" %}تماس</a>{% endif %}
+      {% if contact.whatsapp %}<a href="{{ contact.whatsapp }}" rel="noreferrer" target="_blank">واتس‌اپ</a>{% endif %}
+      {% if contact.telegram %}<a href="{{ contact.telegram }}" rel="noreferrer" target="_blank">تلگرام</a>{% endif %}
+      {% if contact.instagram %}<a href="{{ contact.instagram }}" rel="noreferrer" target="_blank">اینستاگرام</a>{% endif %}
+      <a href="/contact/">صفحهٔ تماس</a><a href="/#faq">سؤال‌های رایج</a>
+    </div>
+  </template>
+</dialog>
+{{ osta|json_script:"osta-options" }}
+<script defer src="{% static 'site/osta-brain.js' %}"></script>
+<script defer src="{% static 'site/osta.js' %}"></script>

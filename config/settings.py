@@ -139,6 +139,11 @@ if TENANT_DOMAIN and WILDCARD_HOSTS:
 
 # سایت معرفی (مثلاً pistonlabs.ir): روی این آدرس‌ها صفحه معرفی می‌آید، نه خود برنامه
 SITE_HOSTS = [h.lower() for h in env_list("SITE_HOSTS", "")]
+
+# Public help only. The optional second opinion is restricted to a loopback model.
+OSTA_ENABLED = env_bool("OSTA_ENABLED", True)
+OSTA_LOCAL_MODEL = env("OSTA_LOCAL_MODEL", "").strip()
+OSTA_LOCAL_PORT = env("OSTA_LOCAL_PORT", "8080")
 # آدرس تعمیرگاه اصلی (مثلاً https://kavir-javadieh.pistonlabs.ir)؛ لینک‌های قدیمی سایت معرفی به این‌جا می‌روند
 APP_URL = env("APP_URL", "").rstrip("/")
 # راه‌های تماس روی سایت معرفی (پیش‌فرض‌ها؛ از پنل پیستون عوض می‌شوند و در SITE_CONFIG_FILE می‌مانند)
