@@ -6,4 +6,6 @@ class CrmConfig(AppConfig):
     name = "crm"
 
     def ready(self):
-        from . import activity  # noqa: F401  ثبت ورود کاربران در گزارش کارها
+        from . import activity, tenancy  # noqa: F401  ثبت ورود کاربران در گزارش کارها
+
+        tenancy.isolate_threads()

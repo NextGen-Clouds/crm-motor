@@ -3397,14 +3397,26 @@ class BackupSafetyTests(TestCase):
         self.assertFalse(list(self.root.glob("*.gpg")))
 
     def test_media_archive_includes_both_roots(self):
-        import tarfile
         for directory in ("media", "tenant-media/a"):
             folder = self.data / directory
             folder.mkdir(parents=True)
             (folder / "test.png").write_bytes(PNG)
-        with tarfile.open(self.backup.archive_media(self.root, "test")) as tar:
-            for name in ("media/test.png", "tenant-media/a/test.png"):
-                self.assertEqual(tar.extractfile(name).read(), PNG)
+        old = self.root / "backups/media-old.tar.gz"
+        old.parent.mkdir(exist_ok=True)
+        old.write_bytes(b"x")
+        os.utime(old, (1, 1))
+        copy = self.backup.archive_media(self.root, "test")
+        for name in ("media/test.png", "tenant-media/a/test.png"):
+            self.assertEqual((copy / name).read_bytes(), PNG)
+            self.assertTrue((copy / name).samefile(self.data / name))  # پیوند است و جا نمی‌گیرد
+        (self.data / "media/test.png").unlink()  # اشتباهی پاک شد؛ نسخه پشتیبان می‌ماند
+        self.assertEqual((copy / "media/test.png").read_bytes(), PNG)
+        self.assertTrue(old.exists())
+        for i in range(3):
+            self.backup.archive_media(self.root, f"test{i}")
+        self.assertFalse(old.exists())
+        self.assertEqual(len(list(old.parent.glob("media-*"))), 4)
+        self.assertEqual(list(old.parent.glob(".media-*")), [])
 
 
 class OffsiteBackupTests(TestCase):
@@ -3535,6 +3547,26 @@ class OffsiteBackupTests(TestCase):
         self.assertEqual(list(self.go()), ["local"])
         self.assertIn("امشب", self.targets["telegram"].said[-1])
 
+    def test_watch_tells_only_when_something_changes(self):
+        bot, watch = self.targets["telegram"], self.root / "etc/watch.json"
+        with mock.patch.object(self.o, "WATCH", watch), mock.patch.object(self.o, "troubles") as now:
+            for state in ({}, {"web": "جواب نمی‌دهد"}, {"web": "جواب نمی‌دهد"}, {"web": "جواب نمی‌دهد", "disk": "پر است"}, {"disk": "پر است"}, {}):
+                now.return_value = state
+                self.o.watch(self.cfg)
+            self.assertEqual([m.count("⚠️") for m in bot.said], [1, 1, 0, 0])
+            self.assertIn("دوباره جواب می‌دهد", bot.said[2])
+            now.return_value = {"web": "x"}
+            bot.reach = mock.Mock(side_effect=self.o.Problem("تلگرام نیست"))
+            with self.assertRaises(self.o.Problem):
+                self.o.watch(self.cfg)
+            self.assertNotIn("web", watch.read_text())  # نرسید، پس ده دقیقه بعد دوباره
+            self.o.watch({"server": {}})  # بدون تلگرام کاری نمی‌کند
+        with mock.patch.object(self.o.http.client, "HTTPConnection") as conn:
+            conn.return_value.getresponse.return_value.status = 502
+            self.assertFalse(self.o.web_alive(self.root, tries=2, pause=0))
+            conn.return_value.getresponse.return_value.status = 302
+            self.assertTrue(self.o.web_alive(self.root))
+
     def test_big_files_are_split_for_telegram_and_joined_back(self):
         files = {f"f{i}": [30, i] for i in range(5)}
         self.assertEqual(list(self.o.batches(files, limit=70)), [["f0", "f1"], ["f2", "f3"], ["f4"]])
@@ -3599,6 +3631,106 @@ class OffsitePanelTests(PlatformBase):
         page = self.page("/panel/backup/")
         self.assertContains(page, "عقب افتاده")
         self.assertContains(page, "به سرور شخصی وصل نشد.")
+
+
+class MonitorTests(PlatformBase):
+    """پنل ← وضعیت سرور: شمردن درخواست و خطا، حجم هر تعمیرگاه، هشدار؛ و جدا ماندن تعمیرگاه‌ها در چند رشته هم‌زمان."""
+
+    def setUp(self):
+        super().setUp()
+        from . import monitor
+
+        self.m = monitor
+        monitor.meter.reset()
+        monitor._path().unlink(missing_ok=True)
+        self.addCleanup(monitor.meter.reset)
+        self.signup()
+
+    def panel(self):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        return c
+
+    def test_page_shows_use_errors_and_sizes(self):
+        shop = self.shop_client()
+        for _ in range(3):
+            shop.get("/jobs/", HTTP_HOST="newshop.pistonlabs.ir")
+        shop.raise_request_exception = False
+        with mock.patch("crm.views.services.search_all", side_effect=ValueError("09121234567 محرمانه")), \
+                self.assertLogs("django.request", "ERROR"):
+            self.assertEqual(shop.get("/search/?q=ali", HTTP_HOST="newshop.pistonlabs.ir").status_code, 500)
+        self.assertEqual(self.client.get("/panel/monitor/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+        page = self.panel().get("/panel/monitor/", HTTP_HOST="pistonlabs.ir")
+        self.assertContains(page, "ValueError")
+        self.assertNotContains(page, "محرمانه")
+        self.assertNotIn("09121234567".encode(), self.m._path().read_bytes())
+        rows = {s["key"]: s for s in page.context["m"]["shops"]}
+        self.assertEqual((rows["newshop"]["errors"], rows["newshop"]["name"]), (1, "رضا موتور"))
+        self.assertGreaterEqual(rows["newshop"]["week"], 4)
+        self.assertGreater(rows["newshop"]["db_mb"], 0)
+        self.assertEqual({g["key"] for g in page.context["m"]["gauges"]} - {"ram", "cpu"}, {"disk", "busy", "speed", "errors"})
+        self.assertContains(self.panel().get("/panel/", HTTP_HOST="pistonlabs.ir"), "خطای برنامه")
+        self.assertEqual(self.panel().post("/panel/monitor/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+
+    def test_full_disk_and_room_left(self):
+        import collections
+
+        usage = collections.namedtuple("usage", "total used free")
+        gb = 1024 ** 3
+        with mock.patch.object(self.m.shutil, "disk_usage", return_value=usage(100 * gb, 91 * gb, 9 * gb)):
+            self.m.sample()
+            self.assertIn("rose", [a["tone"] for a in self.m.alerts() if a["key"] == "disk"])
+            self.assertContains(self.panel().get("/panel/", HTTP_HOST="pistonlabs.ir"), "دیسک: ۹۱٪")
+        # ده روز داده: روزی ۱ گیگ رشد، ۴۰ گیگ پر
+        today = timezone.localdate()
+        hour = int(timezone.now().timestamp()) // 3600
+        with mock.patch.object(self.m.shutil, "disk_usage", return_value=usage(100 * gb, 40 * gb, 60 * gb)):
+            self.m.sample()
+            with self.m._open() as db:
+                db.execute("INSERT OR REPLACE INTO disks VALUES (?,?,?,?,?)",
+                           ((today - datetime.timedelta(days=10)).isoformat(), 100 * gb, 30 * gb, 0, 0))
+                db.execute("INSERT INTO hits VALUES (?,'newshop',500,1000,0,500,0,0,0,0,1)", (hour,))
+            data = self.m.report()
+            disk = next(g for g in data["gauges"] if g["key"] == "disk")
+            self.assertIn("50 روز", disk["text"])
+            self.assertEqual((data["room"]["more"], data["room"]["reason"]), (0, "دیسک"))
+
+    def test_monitoring_never_breaks_a_request(self):
+        with mock.patch.object(self.m, "_open", side_effect=__import__("sqlite3").OperationalError("locked")):
+            self.m.meter.flushed = -1000
+            self.assertEqual(self.client.get("/login/", HTTP_HOST="newshop.pistonlabs.ir").status_code, 200)
+            self.assertEqual(self.m.alerts(), [])
+
+    def test_threads_do_not_share_shop_data(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from django.contrib.contenttypes.models import ContentType
+
+        slugs, gate = ["newshop", "shop2"], Barrier(2, timeout=10)
+        for i, slug in enumerate(slugs):
+            with self.tenancy.using(slug):
+                ShopSettings.objects.update(name=f"نام{i}")
+                ContentType.objects.filter(app_label="crm", model="visit").update(model=f"x{i}")
+                ContentType.objects.create(id=9000 + i, app_label="crm", model="visit")
+
+        def lookup():
+            return ContentType.objects.get_by_natural_key("crm", "visit").pk, ShopSettings.objects.get(pk=1).name, self.tenancy.current()
+
+        def work(slug):
+            seen = set()
+            for _ in range(5):
+                with self.tenancy.using(slug):
+                    gate.wait()  # هر دو رشته داخل تعمیرگاه خودشان‌اند
+                    if slug == "newshop":
+                        seen.add(lookup())  # اول این یکی؛ جوابش نباید به رشته دیگر برسد
+                    gate.wait()
+                    seen.add(lookup())
+                    gate.wait()
+            return seen
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(list(pool.map(work, slugs)), [{(9000, "نام0", "newshop")}, {(9001, "نام1", "shop2")}])
 
 
 class ReviewFixesTests(Base):

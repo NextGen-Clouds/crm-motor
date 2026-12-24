@@ -39,6 +39,8 @@ KEY = ETC / "offsite.key"
 SSH_KEY = ETC / "offsite_ssh"
 KNOWN_HOSTS = ETC / "offsite_known_hosts"
 STATE = ETC / "offsite-state.json"
+WATCH = ETC / "offsite-watch.json"
+WATCH_NAMES = {"web": "برنامه دوباره جواب می‌دهد", "disk": "دیسک جا باز کرد", "ram": "حافظه آزاد شد"}
 STATUS = ROOT / "data/platform/offsite.json"  # پنل پیستون فقط همین را می‌خواند (بدون هیچ رمزی)
 CRON = Path("/etc/cron.d/piston-offsite")
 INSTALLED = Path("/usr/local/lib/piston/offsite.py")
@@ -493,6 +495,57 @@ def run(cfg, log=print):
     return {**failed, **({"local": problem} if problem else {})}
 
 
+# ---------------------------------------------------------------- نگهبان: خبر فوری در تلگرام
+
+def web_alive(root, tries=3, pause=20):
+    """برنامه روی همین سرور جواب می‌دهد؟ (چند ثانیه خاموشی موقع به‌روزرسانی حساب نیست)"""
+    match = re.search(r"^HOST=(\S+)", (root / "data/install.conf").read_text(), re.M) if (root / "data/install.conf").exists() else None
+    for attempt in range(tries):
+        connection = http.client.HTTPConnection("127.0.0.1", 8000, timeout=20)
+        try:
+            connection.request("GET", "/login/", headers={"Host": match[1] if match else "localhost"})
+            if connection.getresponse().status < 500:
+                return True
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+        if attempt < tries - 1:
+            time.sleep(pause)
+    return False
+
+
+def troubles(root):
+    """{کلید: متن} مشکل‌هایی که نباید تا صبح بمانند."""
+    found = {}
+    if not web_alive(root):
+        found["web"] = "برنامه پیستون جواب نمی‌دهد؛ تعمیرگاه‌ها نمی‌توانند کار کنند."
+    disk = shutil.disk_usage(root)
+    if disk.used / disk.total >= 0.9:
+        found["disk"] = f"دیسک سرور {fa(round(100 * disk.used / disk.total))}٪ پر است. اگر پر شود، هیچ کاری ثبت نمی‌شود."
+    with contextlib.suppress(OSError, KeyError, ValueError):
+        rows = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+        total, free = (int(rows[k].split()[0]) for k in ("MemTotal", "MemAvailable"))
+        if free / total < 0.05:
+            found["ram"] = "حافظه (RAM) سرور تقریباً پر است."
+    return found
+
+
+def watch(cfg):
+    """هر ۱۰ دقیقه. فقط وقتی چیزی خراب یا درست می‌شود پیام می‌دهد؛ مشکل مانده روزی یک بار یادآوری می‌شود."""
+    if not cfg.get("telegram"):
+        return
+    before, now, today = read_json(WATCH, {}), troubles(ROOT), f"{datetime.now():%Y%m%d}"
+    lines = [f"⚠️ {text}" for key, text in now.items() if before.get(key) != today]
+    lines += [f"✅ درست شد: {WATCH_NAMES[key]}" for key in before if key not in now]
+    if not lines:
+        return
+    bot = dict(destinations(cfg))["telegram"]
+    with bot.reach():
+        bot.say("پیستون\n" + "\n".join(lines))
+    write_json(WATCH, {key: today for key in now})  # فقط بعد از رسیدن پیام؛ وگرنه ده دقیقه بعد دوباره
+
+
 # ---------------------------------------------------------------- بازیابی
 
 def extract(tar_path, target):
@@ -717,7 +770,9 @@ def full_test(cfg):
 
 def install_cron():
     CRON.write_text("# پشتیبان بیرون از سرور؛ بعد از پشتیبان ساعت ۳. نوبت‌های بعدی فقط چیزی را می‌فرستند که نرسیده باشد\n"
-                    f"40 3,5,8 * * * root /usr/bin/python3 -I {INSTALLED} run >> /var/log/piston-offsite.log 2>&1\n")
+                    f"40 3,5,8 * * * root /usr/bin/python3 -I {INSTALLED} run >> /var/log/piston-offsite.log 2>&1\n"
+                    "# هر ۱۰ دقیقه: اگر برنامه جواب نداد یا دیسک و حافظه پر شد، در تلگرام خبر می‌دهد\n"
+                    f"*/10 * * * * root /usr/bin/python3 -I {INSTALLED} watch >> /var/log/piston-offsite.log 2>&1\n")
     CRON.chmod(0o644)
 
 
@@ -741,14 +796,16 @@ def setup():
     print()
     if good:
         ok("آماده است. هر شب ساعت ۳:۴۰ خودش می‌رود؛ وضعیتش در پنل پیستون، «سایت و اپ» ← «پشتیبان»، دیده می‌شود.")
+        if telegram:
+            ok("اگر برنامه جواب ندهد یا دیسک پر شود، در همان گفتگوی تلگرام خبر می‌دهد.")
     else:
         bad("یکی از مقصدها نشد. بقیه هر شب می‌رود؛ بعد از درست کردن، همین دستور را دوباره بزنید.")
 
 
-def locked(action):
+def locked(action, name=""):
     import fcntl
 
-    with LOCK.open("w") as handle:
+    with LOCK.with_name(LOCK.name + name).open("w") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
@@ -766,7 +823,7 @@ def main(argv):
             restore(Path(argv[1]), Path(argv[2]), key)
         print(f"  باز شد: {argv[2]}/data (راه برگرداندن روی سرور: docs/BACKUP.md)")
         return 0
-    if command not in ("setup", "run", "show-key", "cron"):
+    if command not in ("setup", "run", "watch", "show-key", "cron"):
         print(__doc__)
         return 2
     if os.geteuid() != 0:
@@ -782,6 +839,9 @@ def main(argv):
         print(KEY.read_text().strip() if KEY.exists() else "هنوز ساخته نشده است.")
         return 0
     cfg = read_json(CONFIG, {})
+    if command == "watch":
+        locked(lambda: watch(cfg), ".watch")
+        return 0
     if not cfg:
         raise Problem("هنوز تنظیم نشده: sudo bash /srv/motor-crm/app/deploy/offsite-setup.sh")
     return 1 if locked(lambda: run(cfg)) else 0

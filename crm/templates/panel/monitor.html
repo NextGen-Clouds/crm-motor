@@ -1,0 +1,73 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}وضعیت سرور{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{% icon "chart" %}وضعیت سرور</h1>
+    <div class="sub">اندازه‌گیری: {{ m.sampled|jdate }} ساعت {{ m.sampled|time:"H:i"|fa }}</div></div>
+  <div class="actions">
+    {% if worst == "green" %}<span class="pill c-green">{% icon "check" "sm" %}همه‌چیز خوب است</span>{% elif worst == "amber" %}<span class="pill c-amber">{% icon "alert" "sm" %}حواستان باشد</span>{% else %}<span class="pill c-rose">{% icon "alert" "sm" %}رسیدگی لازم است</span>{% endif %}
+    <form method="post">{% csrf_token %}<button class="btn secondary sm" type="submit">{% icon "repeat" "sm" %}تازه کردن</button></form>
+  </div>
+</div>
+
+<div class="gauges">
+  {% for g in m.gauges %}
+  <div class="card gauge c-{{ g.tone }}">
+    <div class="gauge-top"><span class="h-ico c-{{ g.tone }}">{% icon g.icon %}</span><b>{{ g.label }}</b>
+      <span class="gauge-n">{{ g.percent|fa }}<small>٪</small></span></div>
+    <span class="meter c-{{ g.tone }}" role="img" aria-label="{{ g.label }}: {{ g.percent|fa }} درصد"><span style="width:{{ g.percent }}%"></span></span>
+    <p class="gauge-t">{{ g.text|fa }}</p>
+    {% if g.tone != "green" %}<p class="gauge-a">{% icon "alert" "sm" %}{{ g.advice|default:"حواستان باشد" }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card room">
+  <span class="h-ico c-brand">{% icon "store" %}</span>
+  <div class="grow">
+    {% if m.room %}
+    <b>با مصرف الان، این سرور تا یک سال دیگر برای حدود {{ m.room.more|fa }} تعمیرگاه فعال دیگر جا دارد.</b>
+    <p class="muted small">الان {{ m.room.active|fa }} تعمیرگاه پرکار است. اولین چیزی که پر می‌شود: {{ m.room.reason }}. این یک تخمین است و هر روز دقیق‌تر می‌شود.</p>
+    {% else %}
+    <b>هنوز برای تخمین زود است.</b>
+    <p class="muted small">بعد از یک هفته داده، این‌جا می‌بینید سرور برای چند تعمیرگاه دیگر جا دارد. تا حالا {{ m.days|fa }} روز ثبت شده.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h3>{% icon "trending" %}صفحه‌های بازشده در ۲۴ ساعت</h3><span class="muted small">{{ m.requests|money }} صفحه</span></div>
+  <div class="hours" role="img" aria-label="تعداد صفحه‌های بازشده در هر ساعت؛ جدولش پایین همین کارت است">
+    {% for h in m.chart %}<div class="hour" tabindex="0" data-tip="ساعت {{ h.label|fa }}: {{ h.n|money }} صفحه{% if h.errors %}، {{ h.errors|fa }} خطا{% endif %}"><span class="bar" style="--n:{{ h.height }}"></span><small>{% if forloop.last %}الان{% elif forloop.counter0|divisibleby:4 %}{{ h.label|fa }}{% endif %}</small></div>{% endfor %}
+  </div>
+  <details class="small"><summary>دیدن به شکل جدول</summary>
+    <div class="table-wrap"><table class="data"><thead><tr><th>ساعت</th><th class="num">صفحه</th><th class="num">خطا</th></tr></thead><tbody>
+    {% for h in m.chart %}<tr><td>{{ h.label|fa }}</td><td class="num">{{ h.n|money }}</td><td class="num">{{ h.errors|fa }}</td></tr>{% endfor %}</tbody></table></div></details>
+</div>
+
+<div class="card">
+  <div class="card-head"><h3>{% icon "store" %}مصرف هر تعمیرگاه</h3>
+    <span class="muted small">دیتابیس‌ها {{ m.parts.db|floatformat:0|fa }} · عکس و صدا {{ m.parts.media|floatformat:0|fa }} · پشتیبان‌ها {{ m.parts.backups|floatformat:0|fa }} مگابایت</span></div>
+  <ul class="usage">
+    {% for s in m.shops %}
+    <li>
+      <a class="usage-name" href="/panel/shops/{{ s.key }}/"><b>{{ s.name }}</b>
+        <small>{% if s.week %}{{ s.week|money }} صفحه در هفته{% if s.avg_ms != None %} · میانگین {{ s.avg_ms|fa }} میلی‌ثانیه{% endif %}{% else %}این هفته باز نشده{% endif %}</small></a>
+      <span class="usage-bar" title="دیتابیس {{ s.db_mb|fa }} · عکس و صدا {{ s.media_mb|fa }} مگابایت ({{ s.files|money }} فایل)"><span style="width:{{ s.share }}%"></span></span>
+      <span class="usage-n"><b>{{ s.size_mb|fa }}</b> مگابایت{% if s.grown_mb != None and s.grown_mb > 0 %}<small>{{ s.grown_mb|fa }}+ در این ماه</small>{% endif %}</span>
+      {% if s.errors %}<span class="pill c-rose">{{ s.errors|fa }} خطا</span>{% elif s.heavy %}<span class="pill c-amber">دیتابیس بزرگ</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+
+<div class="card" id="errors">
+  <div class="card-head"><h3>{% icon "alert" %}خطاهای برنامه در ۷ روز</h3>{% if not m.errors %}<span class="pill c-green">خطایی نبود</span>{% endif %}</div>
+  {% if m.errors %}
+  <p class="muted small">فقط نام صفحه و نوع خطا ثبت می‌شود، نه اطلاعات مشتری. برای درست کردن، همین فهرست را بفرستید.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>آخرین بار</th><th>تعمیرگاه</th><th>صفحه و نوع خطا</th><th class="num">چند بار</th></tr></thead><tbody>
+  {% for e in m.errors %}<tr><td>{{ e.at|jdate }} {{ e.at|time:"H:i"|fa }}</td><td>{{ e.name }}</td><td class="ltr" dir="ltr" style="text-align:left">{{ e.view }} · {{ e.kind }}</td><td class="num">{{ e.count|fa }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -194,6 +194,32 @@ def deactivate():
     _clear_model_caches()
 
 
+class _ThreadDict:
+    """دیکشنری جدا برای هر رشته؛ جای کش سراسری جنگو برای ContentType (شناسه‌ها در هر دیتابیس فرق می‌کنند)."""
+
+    def __init__(self):
+        self._store = threading.local()
+
+    def _data(self):
+        return self._store.__dict__
+
+    def __getitem__(self, key):
+        return self._data()[key]
+
+    def setdefault(self, key, default):
+        return self._data().setdefault(key, default)
+
+    def clear(self):
+        self._data().clear()
+
+
+def isolate_threads():
+    """یک بار در شروع برنامه (crm/apps.py): چند درخواست هم‌زمان از چند تعمیرگاه در یک پردازه، حافظه مشترک نداشته باشند."""
+    from django.contrib.contenttypes.models import ContentType
+
+    ContentType.objects._cache = _ThreadDict()
+
+
 def _clear_model_caches():
     # شناسه‌های ContentType در هر دیتابیس ممکن است فرق کند؛ کش جنگو نباید بین تعمیرگاه‌ها مشترک بماند
     from django.contrib.contenttypes.models import ContentType

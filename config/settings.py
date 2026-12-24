@@ -48,6 +48,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "crm.monitor.RequestMeter",
     "crm.seo.SeoMiddleware",
     "crm.tenancy.TenantMiddleware",
     "crm.site.SiteHostMiddleware",

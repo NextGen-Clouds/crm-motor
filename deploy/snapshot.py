@@ -13,6 +13,9 @@ from datetime import datetime
 from pathlib import Path
 
 
+KEEP_MEDIA = 4  # هفته
+
+
 def copy_db(source, target):
     if not source.is_file() or source.stat().st_size == 0:
         raise ValueError(f"Missing or empty database: {source}")
@@ -62,22 +65,37 @@ def snapshot(root, kind, require_platform=False):
 
 
 def archive_media(root, stamp):
+    """نسخه هفتگی عکس‌ها و صداها برای «اشتباهی پاک شد»، بدون گرفتن جا: هر فایل فقط یک پیوند سخت (hard link) می‌شود.
+
+    فایل‌های عکس هیچ‌وقت عوض نمی‌شوند (نام تازه می‌گیرند)، پس پیوند همان نسخه را نگه می‌دارد. قبلاً هر هفته یک کپی کامل
+    ساخته می‌شد و ۸ تا می‌ماند؛ یعنی عکس‌ها ۹ برابر جا می‌گرفتند. خرابی خود دیسک کار deploy/offsite.py است.
+    """
     dest = root / "backups"
     dest.mkdir(parents=True, exist_ok=True)
-    path = dest / f"media-{stamp}.tar.gz"
-    tmp = path.with_suffix(".partial")
-    try:
-        with tarfile.open(tmp, "w:gz") as archive:
-            for name in ("media", "tenant-media"):
-                folder = root / "data" / name
-                if folder.is_dir():
-                    archive.add(folder, arcname=name)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
-    for old in sorted(dest.glob("media-*.tar.gz"), key=lambda p: p.stat().st_mtime, reverse=True)[8:]:
-        old.unlink()
+    path = dest / f"media-{stamp}"
+    with tempfile.TemporaryDirectory(dir=dest, prefix=".media-") as tmp:
+        stage = Path(tmp) / "set"
+        stage.mkdir()
+        for name in ("media", "tenant-media"):
+            folder = root / "data" / name
+            if folder.is_dir():
+                shutil.copytree(folder, stage / name, copy_function=_link, symlinks=True)
+        stage.rename(path)
+    # کپی‌های کامل قدیمی (‎.tar.gz‎) هم در همین شمارش‌اند و ظرف چهار هفته می‌روند
+    kept = sorted((p for p in dest.glob("media-*") if p.is_dir() or p.name.endswith(".tar.gz")),
+                  key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in kept[KEEP_MEDIA:]:
+        shutil.rmtree(old) if old.is_dir() else old.unlink()
     return path
+
+
+def _link(source, target):
+    try:
+        os.link(source, target)
+    except FileNotFoundError:
+        pass  # همین لحظه از برنامه حذف شد
+    except OSError:  # عکس‌ها روی دیسک دیگری هستند
+        shutil.copy2(source, target)
 
 
 def export_encrypted(snapshot_dir, media, config):

@@ -7,5 +7,7 @@
 */15 9-19 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py signup_followups >> /srv/motor-crm/followups.log 2>&1
 # هر شب ساعت ۴: نسخه دمو با داده نمونه از نو ساخته می‌شود (اگر دمو باشد)
 0 4 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py reset_demo >> /srv/motor-crm/demo.log 2>&1
+# هر شب ساعت ۳:۲۰: حجم دیسک و مصرف هر تعمیرگاه برای «وضعیت سرور» در پنل پیستون
+20 3 * * * cd /srv/motor-crm/app && set -a && . ./.env && set +a && .venv/bin/python manage.py monitor_sample > /dev/null 2>> /srv/motor-crm/backup.log
 # هر شب ساعت ۳: بکاپ دیتابیس
 0 3 * * * /srv/motor-crm/app/deploy/backup.sh >> /srv/motor-crm/backup.log 2>&1

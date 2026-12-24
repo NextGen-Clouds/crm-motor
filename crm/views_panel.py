@@ -32,7 +32,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_POST
 
-from . import activity, address, sitecfg, sms, subscription, tenancy
+from . import activity, address, monitor, sitecfg, sms, subscription, tenancy
 from .auth import ThrottledLoginView, check_password_edges, clean_new_username
 from .forms import JalaliDateField
 from .models import (
@@ -52,7 +52,8 @@ MAIN = "_main"  # کلید تعمیرگاه اصلی در آدرس پنل؛ «_�
 NAV = (
     ("خانه", "home", (("shops", "/panel/", "همه تعمیرگاه‌ها"), ("new", "/panel/shops/new/", "تعمیرگاه تازه"),
                       ("empty", "/panel/empty-shops/", "خالی‌ها"))),
-    ("پیگیری", "trending", (("activation", "/panel/activation/", "فعال‌شدن"), ("ratings", "/panel/ratings/", "نظرها"))),
+    ("پیگیری", "trending", (("activation", "/panel/activation/", "فعال‌شدن"), ("ratings", "/panel/ratings/", "نظرها"),
+                             ("monitor", "/panel/monitor/", "وضعیت سرور"))),
     ("پول", "wallet", (("renewals", "/panel/renewals/", "تمدیدها"), ("plans", "/panel/plans/", "پلن‌ها"),
                        ("payment", "/panel/payment/", "درگاه پرداخت"))),
     ("پیامک", "message", (("sms", "/panel/sms/", "پنل پیامک"),)),
@@ -269,6 +270,9 @@ def _todo(shops, pending):
     if crashes:
         alerts.append(("alert", f"{to_fa_digits(crashes)} نوع خرابی در اپ گزارش شده", "گوشی‌های کاربران گزارش داده‌اند",
                        "/panel/app/#crashes"))
+    for gauge in monitor.alerts():
+        out.append({"icon": gauge["icon"], "tone": gauge["tone"], "title": f"{gauge['label']}: {to_fa_digits(gauge['percent'])}٪",
+                    "text": gauge["advice"] or to_fa_digits(gauge["text"]), "url": "/panel/monitor/", "go": "دیدن"})
     offsite = sitecfg.offsite()
     if offsite and offsite["late"]:
         late = " و ".join(t["label"] for t in offsite["targets"] if t["late"])
@@ -1118,6 +1122,29 @@ def _apk_problem(upload):
     if found["package"] != apk.PACKAGE:
         return "این فایل اپ پیستون نیست.", None
     return "", found
+
+
+MONITOR_STALE = datetime.timedelta(hours=26)
+
+
+@panel_required
+@never_cache
+def monitor_page(request):
+    """پنل ← وضعیت سرور: دیسک، حافظه، سرعت، خطا و مصرف هر تعمیرگاه (crm/monitor.py)."""
+    if request.method == "POST":
+        monitor.sample()
+        return redirect("panel_monitor")
+    data = monitor.report()
+    if data["sampled"] is None or timezone.now() - data["sampled"] > MONITOR_STALE:
+        monitor.sample()  # بار اول، یا شبی که cron اجرا نشده
+        data = monitor.report()
+    names = dict(ShopAccount.objects.values_list("slug", "shop_name"))
+    names.update({monitor.MAIN: "تعمیرگاه اصلی", monitor.SITE: "سایت و پنل", tenancy.DEMO: "نسخه نمایشی"})
+    for row in (*data["shops"], *data["errors"]):
+        key = row.get("key") or row["shop"]
+        row["name"] = names.get(key) or key
+    worst = next((t for t in ("rose", "amber") if any(g["tone"] == t for g in data["gauges"])), "green")
+    return _render(request, "panel/monitor.html", {"nav": "monitor", "m": data, "worst": worst})
 
 
 @panel_required

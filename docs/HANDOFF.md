@@ -654,6 +654,21 @@ tech company. Zero starting capital, very small team.
     - Rehearsed here with a real sshd and a local Telegram stand-in, including outage, resume and restore from both copies. NOT tried
       with the user's own server or the real Telegram.
 
+52. **Server status page and capacity (Dec 2026).** Asked for by the user: watch the capacity before it becomes a problem.
+    - `crm/monitor.py`, page `/panel/monitor/` (panel ← «پیگیری» ← «وضعیت سرور»), alerts in the panel's «کارهای امروز». `RequestMeter`
+      middleware counts requests, time and errors in memory and writes them every 30 s; `manage.py monitor_sample` (cron 3:20) stores disk and
+      per-shop sizes. Data: `metrics.sqlite3` next to the platform DB, safe to delete. Only view names and exception types are stored,
+      never customer data or error texts. "Room for N more shops" is an estimate and appears after 7 days of samples.
+    - **Threads.** gunicorn is now `--workers 2 --threads 8` (`WEB_THREADS` in the unit must match). Before, two slow SMS or bank calls froze
+      every shop (7.6 s for an unrelated page in a load test with 100 shops on 2 cores; 0.05 s now; peak throughput about 10 % lower).
+      Because threads share memory, no cache of model data may live at module level; Django's own ContentType cache is made per-thread in
+      `tenancy.isolate_threads()` (test: `MonitorTests.test_threads_do_not_share_shop_data`).
+    - **Weekly photo copies** are hard links now (`deploy/snapshot.py`, 4 kept). They used to be 8 full archives, so photos took about 9 times
+      their size.
+    - `offsite.py watch` (every 10 min, needs the Telegram part of item 51): message when the app stops answering, disk ≥ 90 % or RAM < 5 %
+      free, and when it recovers. It cannot report a dead server; an outside check (e.g. from the user's personal server) is not built.
+    - Load numbers were measured in the cloud container, not on the production server.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: the user tries 1.4.0 on a real phone and publishes it in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).
