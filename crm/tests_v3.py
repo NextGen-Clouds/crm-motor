@@ -3407,6 +3407,200 @@ class BackupSafetyTests(TestCase):
                 self.assertEqual(tar.extractfile(name).read(), PNG)
 
 
+class OffsiteBackupTests(TestCase):
+    """deploy/offsite.py: قفل شدن، تکراری نرفتن، مستقل بودن مقصدها و بازیابی. مقصدها این‌جا پوشه‌اند، نه شبکه."""
+
+    def setUp(self):
+        import json
+        import time
+        from pathlib import Path
+
+        from deploy import offsite
+
+        BackupSafetyTests.setUp(self)
+        self.o = offsite
+        self.etc = self.root / "etc"
+        self.etc.mkdir()
+        for i, name in enumerate(("media/jobs/a.jpg", "tenant-media/a/jobs/b.jpg", "tenant-media/demo/c.jpg")):
+            self.photo(name, bytes([65 + i]) * 1000)
+        (self.root / "app").mkdir()
+        (self.root / "app/.env").write_text("DJANGO_SECRET_KEY=very-secret")
+        self.status = self.data / "platform/offsite.json"
+        for name, value in {"ROOT": self.root, "KEY": self.etc / "key", "STATE": self.etc / "state.json", "STATUS": self.status,
+                            "WORK": str(self.root)}.items():
+            patcher = mock.patch.object(offsite, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        (self.etc / "key").write_text(offsite.new_key() + "\n")
+        self.targets = {}
+        for key, label in (("server", "سرور شخصی"), ("telegram", "تلگرام")):
+            self.targets[key] = self.target(label)
+        patcher = mock.patch.object(offsite, "destinations", lambda cfg: [(k, self.targets[k]) for k in cfg])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.cfg = {"server": {"host": "x"}, "telegram": {"token": "1:SECRET-TOKEN", "chat": 1}}
+        self.json, self.time, self.path = json, time, Path
+
+    def photo(self, name, content, age=600):
+        import time
+
+        path = self.data / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        os.utime(path, (time.time() - age,) * 2)
+
+    def target(self, label):
+        import contextlib
+
+        folder = self.root / f"to-{label}"
+        folder.mkdir()
+
+        class Folder:
+            server, sent, said, broken = None, [], [], False
+
+            def prepare(self):
+                if self.broken:
+                    raise test.o.Problem("وصل نشد")
+
+            def send(self, path, caption=""):
+                self.sent.append((path.name, caption))
+                shutil.copy(path, folder / path.name)
+
+            def say(self, text):
+                self.said.append(text)
+
+            def rotate(self):
+                pass
+
+            def reach(self):
+                return contextlib.nullcontext()
+
+        test = self
+        out = Folder()
+        out.label, out.folder, out.sent, out.said = label, folder, [], []
+        return out
+
+    def go(self):
+        return self.o.run(self.cfg, log=lambda text: None)
+
+    def test_round_trip_and_nothing_is_sent_twice(self):
+        self.backup.snapshot(self.root, "daily", True)
+        self.assertEqual(self.go(), {})
+        self.assertEqual([len(t.sent) for t in self.targets.values()], [2, 2])
+        self.go()
+        self.photo("media/jobs/new.jpg", b"N" * 500)
+        self.photo("media/jobs/half.jpg", b"H", age=5)  # همین لحظه در حال نوشته شدن
+        self.go()
+        self.assertEqual([len(t.sent) for t in self.targets.values()], [3, 3])  # فقط همان یک عکس تازه
+        folder = self.targets["telegram"].folder
+        blob = b"".join(p.read_bytes() for p in folder.iterdir())
+        for secret in (b"SQLite format", b"very-secret", b"A" * 100, b"media/jobs"):
+            self.assertNotIn(secret, blob)
+        self.assertNotIn("tenants", " ".join(c for _, c in self.targets["telegram"].sent))
+        out = self.root / "restored"
+        self.assertEqual(self.o.restore(folder, out, self.etc / "key", log=lambda text: None), 4)
+        self.assertEqual((out / "data/media/jobs/new.jpg").read_bytes(), b"N" * 500)
+        self.assertEqual((out / "data/tenant-media/a/jobs/b.jpg").read_bytes(), b"B" * 1000)
+        self.assertFalse((out / "data/tenant-media/demo").exists())
+        self.assertTrue((out / "data/tenants/b/db.sqlite3").exists() and (out / "data/platform/site.json").exists())
+        self.assertIn("very-secret", (out / "config/env").read_text())
+        (self.etc / "wrong").write_text("aaaaa\n")
+        # فایل عکس مانده از سرور قبلی (رمز دیگر) جلوی بازیابی را نمی‌گیرد
+        self.o.encrypt(self.etc / "wrong", folder / "piston-media-20250101-000000-001.tar.enc", self.etc / "wrong")
+        lines = []
+        self.assertEqual(self.o.restore(folder, self.root / "again", self.etc / "key", log=lines.append), 4)
+        self.assertIn("رد شد", lines[-1])
+        with self.assertRaises(self.o.Problem):
+            self.o.restore(folder, self.root / "nope", self.etc / "wrong", log=lambda text: None)
+
+    def test_one_broken_target_does_not_stop_the_other(self):
+        self.backup.snapshot(self.root, "daily", True)
+        self.targets["server"].broken = True
+        self.assertEqual(list(self.go()), ["server"])
+        self.go()
+        telegram = self.targets["telegram"]
+        self.assertEqual((len(telegram.sent), len(telegram.said)), (2, 1))  # هشدار روزی یک بار
+        self.assertIn("سرور شخصی: وصل نشد", telegram.said[0])
+        status = self.status.read_text()
+        self.assertNotIn("SECRET-TOKEN", status)
+        self.assertNotIn((self.etc / "key").read_text().strip(), status)
+        self.targets["server"].broken = False
+        self.assertEqual(self.go(), {})
+        self.assertEqual(len(self.targets["server"].sent), 2)  # عقب‌مانده‌ها رسید
+
+    def test_missing_or_old_local_backup_is_reported(self):
+        self.assertEqual(sorted(self.go()), ["local", "server", "telegram"])
+        old = self.backup.snapshot(self.root, "daily", True)
+        old.rename(old.with_name("20260101-030000-000001"))
+        self.assertEqual(list(self.go()), ["local"])
+        self.assertIn("امشب", self.targets["telegram"].said[-1])
+
+    def test_big_files_are_split_for_telegram_and_joined_back(self):
+        files = {f"f{i}": [30, i] for i in range(5)}
+        self.assertEqual(list(self.o.batches(files, limit=70)), [["f0", "f1"], ["f2", "f3"], ["f4"]])
+        self.backup.snapshot(self.root, "daily", True)
+        self.go()
+        source, folder = self.targets["server"].folder, self.root / "pieces"
+        folder.mkdir()
+        for path in source.iterdir():
+            pieces = self.o.split(path, folder, limit=700)
+            self.assertGreater(len(pieces), 1)
+        self.assertEqual(self.o.restore(folder, self.root / "joined", self.etc / "key", log=lambda text: None), 4)
+        next(folder.glob("*db*.part02")).unlink()
+        with self.assertRaisesMessage(self.o.Problem, "کم است"):
+            self.o.restore(folder, self.root / "lost", self.etc / "key", log=lambda text: None)
+
+    def test_old_nights_are_rotated_and_errors_are_plain(self):
+        server = self.o.Server({"host": "h", "port": 22, "user": "u"})
+        nights = [f"piston-db-202612{d:02d}-030000.tar.enc" for d in range(1, 32)] + ["my-own-file.txt"]
+        with mock.patch.object(server, "sftp", return_value="\n".join(f"piston/db/{n}" for n in nights)) as sftp:
+            server.rotate()
+        self.assertEqual(sftp.call_args.args, ("-rm piston/db/piston-db-20261201-030000.tar.enc",))
+        self.assertIn("کلید را قبول نکرد", server.explain("u@h: Permission denied (publickey)."))
+        self.assertIn("Start", self.o.TelegramRefused(403, "Forbidden: bot was blocked by the user").explain())
+        # دستور سرور شخصی: فقط گذاشتن فایل و راه تلگرام؛ بدون ' داخلی تا با کپی سالم بماند
+        line = self.o.remote_command("ssh-ed25519 AAAA piston-backup")
+        self.assertEqual(line.count("'"), 2)
+        self.assertTrue(all(x in line for x in ("restrict", 'command=\\"internal-sftp\\"', "api.telegram.org:443", "nologin")))
+
+
+class OffsitePanelTests(PlatformBase):
+    """پنل ← پشتیبان: روشن نبودن و عقب افتادن دیده می‌شود."""
+
+    def page(self, path):
+        c = Client()
+        c.post("/panel/login/", {"username": "boss", "password": "panel-pass-1"}, HTTP_HOST="pistonlabs.ir")
+        return c.get(path, HTTP_HOST="pistonlabs.ir")
+
+    def write(self, hours=1, error=""):
+        import json
+        import time
+        from pathlib import Path
+
+        from django.conf import settings
+
+        at = int(time.time() - hours * 3600)
+        path = Path(settings.SITE_CONFIG_FILE).parent / "offsite.json"
+        path.write_text(json.dumps({"targets": {"server": {"ok": at, "error": error},
+                                                "telegram": {"ok": int(time.time()), "error": "", "via": "server"}}, "problem": ""}))
+        self.addCleanup(path.unlink, missing_ok=True)
+
+    def test_status_and_alerts(self):
+        self.assertEqual(self.client.get("/panel/backup/", HTTP_HOST="pistonlabs.ir").status_code, 302)
+        self.assertContains(self.page("/panel/"), "پشتیبان بیرون از سرور روشن نیست")
+        self.assertContains(self.page("/panel/backup/"), "offsite-setup.sh")
+        self.write()
+        self.assertNotContains(self.page("/panel/"), "پشتیبان بیرون از سرور روشن نیست")
+        page = self.page("/panel/backup/")
+        self.assertContains(page, "به‌روز است")
+        self.assertContains(page, "از راه سرور شخصی")
+        self.write(hours=40, error="به سرور شخصی وصل نشد.")
+        self.assertContains(self.page("/panel/"), "پشتیبان به سرور شخصی نرسیده")
+        page = self.page("/panel/backup/")
+        self.assertContains(page, "عقب افتاده")
+        self.assertContains(page, "به سرور شخصی وصل نشد.")
+
+
 class ReviewFixesTests(Base):
     """ایرادهایی که در بازبینی کد پیدا شد (تأیید مبلغ، عدد، اجازه پیامک، لغو و انبار، ...)."""
 
@@ -3980,7 +4174,7 @@ class PanelHomeTests(PlatformBase):
                                           amount=300000, paid_on=timezone.localdate(), ref_code="1")
         page = panel.get("/panel/", HTTP_HOST=self.host)
         titles = [r["title"] for r in page.context["todo"]["rows"]]
-        self.assertEqual(titles, ["۱ درخواست منتظر تأیید", "رضا موتور"])
+        self.assertEqual(titles, ["۱ درخواست منتظر تأیید", "پشتیبان بیرون از سرور روشن نیست", "رضا موتور"])
         self.assertEqual([g["badge"] for g in page.context["menu"]], [0, 0, 1, 0, 0])
         # خیلی وقت پیش تمام شده: فقط در فیلتر، نه هر روز در «کارهای امروز»
         self.set_until("newshop", -40)

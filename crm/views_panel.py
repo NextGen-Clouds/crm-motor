@@ -56,7 +56,8 @@ NAV = (
     ("پول", "wallet", (("renewals", "/panel/renewals/", "تمدیدها"), ("plans", "/panel/plans/", "پلن‌ها"),
                        ("payment", "/panel/payment/", "درگاه پرداخت"))),
     ("پیامک", "message", (("sms", "/panel/sms/", "پنل پیامک"),)),
-    ("سایت و اپ", "sliders", (("site", "/panel/site/", "سایت"), ("app", "/panel/app/", "اپ اندروید"))),
+    ("سایت و اپ", "sliders", (("site", "/panel/site/", "سایت"), ("app", "/panel/app/", "اپ اندروید"),
+                                ("backup", "/panel/backup/", "پشتیبان"))),
 )
 
 
@@ -268,8 +269,15 @@ def _todo(shops, pending):
     if crashes:
         alerts.append(("alert", f"{to_fa_digits(crashes)} نوع خرابی در اپ گزارش شده", "گوشی‌های کاربران گزارش داده‌اند",
                        "/panel/app/#crashes"))
+    offsite = sitecfg.offsite()
+    if offsite and offsite["late"]:
+        late = " و ".join(t["label"] for t in offsite["targets"] if t["late"])
+        alerts.append(("shield", f"پشتیبان به {late} نرسیده", "بیشتر از یک شب گذشته است", "/panel/backup/"))
     out += [{"icon": icon, "tone": "rose", "title": title, "text": text, "url": url, "go": "دیدن"}
             for icon, title, text, url in alerts]
+    if offsite is None:
+        out.append({"icon": "shield", "tone": "amber", "title": "پشتیبان بیرون از سرور روشن نیست",
+                    "text": "اگر سرور از بین برود، پشتیبان‌ها هم می‌روند", "url": "/panel/backup/", "go": "روشن کردن"})
     real = [s for s in shops if not s["demo"] and not s["disabled"]]
     # تا دو هفته بعد از پایان هم یک تماس می‌ارزد؛ قدیمی‌ترها با فیلتر «رو به پایان»
     ending = sorted((s for s in real if "ending" in s["tags"] and s["sub"]["days_left"] >= -14),
@@ -1110,6 +1118,13 @@ def _apk_problem(upload):
     if found["package"] != apk.PACKAGE:
         return "این فایل اپ پیستون نیست.", None
     return "", found
+
+
+@panel_required
+@never_cache
+def backup_status(request):
+    """پنل ← پشتیبان: آخرین باری که پشتیبان به سرور شخصی و تلگرام رسید. راه‌اندازی فقط روی خود سرور است، نه از پنل."""
+    return _render(request, "panel/backup.html", {"nav": "backup", "o": sitecfg.offsite()})
 
 
 @panel_required

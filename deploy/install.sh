@@ -326,6 +326,13 @@ else
   systemctl disable -q --now motor-crm-update.timer 2>/dev/null || true
 fi
 
+# پشتیبان بیرون از سرور (اگر با deploy/offsite-setup.sh روشن شده): نسخه تازه برنامه‌اش و زمان‌بندی
+OFFSITE=/usr/local/lib/piston/offsite.py
+if [ -f "$OFFSITE" ] && [ -f "$APP/deploy/offsite.py" ]; then
+  install -m 755 -o root -g root "$APP/deploy/offsite.py" "$OFFSITE"
+  python3 -I "$OFFSITE" cron && ok "پشتیبان بیرون از سرور"
+fi
+
 # بررسی نهایی
 sleep 2
 CODE=$(curl -s --noproxy "*" -o /dev/null -w '%{http_code}' -H "Host: $HOST" http://127.0.0.1/login/ || true)

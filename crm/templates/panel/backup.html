@@ -1,0 +1,42 @@
+{% extends "panel/base.html" %}{% load crm_tags %}
+{% block title %}پشتیبان{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% icon "shield" %}پشتیبان بیرون از سرور</h1>
+  {% if not o %}<span class="pill c-amber">روشن نیست</span>{% elif o.late or o.problem %}<span class="pill c-rose">نیاز به رسیدگی</span>{% else %}<span class="pill c-green">به‌روز است</span>{% endif %}
+</div>
+{% if o.problem %}<ul class="messages"><li class="error">{% icon "alert" %}{{ o.problem }}</li></ul>{% endif %}
+
+<div class="panel-cols">
+<div class="card">
+  {% if o %}
+  <div class="card-head"><h3>{% icon "clock" %}آخرین رسیدن</h3></div>
+  <ul class="list">
+    {% for t in o.targets %}
+    <li class="row">
+      <span class="h-ico {% if t.late %}c-rose{% elif t.error %}c-amber{% else %}c-green{% endif %}">{% if t.key == "server" %}{% icon "box" %}{% else %}{% icon "send" %}{% endif %}</span>
+      <div class="grow">
+        <div class="strong">{{ t.label }}</div>
+        <div class="muted small">{% if t.at %}{{ t.at|jdate }} · ساعت {{ t.at|time:"H:i"|fa }}{% if t.via_server %} · از راه سرور شخصی{% endif %}{% else %}هنوز نرسیده{% endif %}</div>
+        {% if t.error %}<div class="small" style="color:var(--rose-700,#be123c)">{{ t.error }}</div>{% endif %}
+      </div>
+      <span class="pill {% if t.late %}c-rose{% elif t.error %}c-amber{% else %}c-green{% endif %}">{% if t.late %}عقب افتاده{% elif t.error %}آخرین بار نشد{% else %}رسید{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">هر شب ساعت ۳:۴۰ می‌رود. اگر نشد، ساعت ۵:۴۰ و ۸:۴۰ دوباره امتحان می‌شود.</p>
+  {% else %}
+  <div class="card-head"><h3>{% icon "alert" %}الان پشتیبان‌ها فقط روی همین سرورند</h3></div>
+  <p>با یک بار راه‌اندازی، هر شب یک نسخهٔ قفل‌شده به سرور شخصی و تلگرام شما می‌رود.</p>
+  {% endif %}
+</div>
+<div class="card">
+  <div class="card-head"><h3>{% icon "sliders" %}{% if o %}تغییر سرور یا ربات{% else %}روشن کردن{% endif %}</h3></div>
+  <p>این دستور را روی سرور پیستون بزنید و سؤال‌ها را جواب دهید:</p>
+  <pre class="ltr" dir="ltr" style="white-space:pre-wrap;text-align:left;padding:.7rem .8rem;border-radius:12px;background:var(--navy,#0f172a);color:#e2e8f0">sudo bash /srv/motor-crm/app/deploy/offsite-setup.sh</pre>
+  <p class="muted small">توکن ربات و کلیدها را فقط همان‌جا بنویسید. این صفحه آن‌ها را نه می‌گیرد و نه نشان می‌دهد.</p>
+  <p class="muted small">رمز پشتیبان را بیرون از سرور نگه دارید؛ بدون آن هیچ‌کس، حتی ما، نمی‌تواند فایل‌ها را باز کند. دیدن دوبارهٔ رمز:</p>
+  <pre class="ltr" dir="ltr" style="white-space:pre-wrap;text-align:left;padding:.7rem .8rem;border-radius:12px;background:var(--navy,#0f172a);color:#e2e8f0">sudo python3 /usr/local/lib/piston/offsite.py show-key</pre>
+</div>
+</div>
+{% endblock %}

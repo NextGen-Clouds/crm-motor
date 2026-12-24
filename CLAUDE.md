@@ -21,7 +21,7 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
 - Public pages of a shop without login: `/j/<token>/` (job), `/book/` (online booking, `crm/booking.py`), `/b/<tag>/` (bike label).
   They never show other customers' data.
 - Uploaded photos and voice notes are served by Django with permission checks (`views_extra.private_image` / `public_image`),
-  never by an nginx `/media` alias. Backups go through `deploy/snapshot.py`.
+  never by an nginx `/media` alias. Backups go through `deploy/snapshot.py`; the encrypted off-server copy is `deploy/offsite.py` (`docs/BACKUP.md`).
 - Public site helper "Osta": fixed answers in `crm/static/site/osta.js` (see `docs/osta.md`). When a feature, its name or a price rule
   changes, update the matching answer.
 - Android app in `android/`; publishing is by the user in panel ← «اپ». Cash, expense and closing writes go through `crm/money_actions.py`

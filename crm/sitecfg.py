@@ -216,6 +216,32 @@ def publish_app(upload, version_code, version_name, notes):
     return name
 
 
+OFFSITE_LABELS = {"server": "سرور شخصی", "telegram": "تلگرام"}
+OFFSITE_LATE = 30 * 3600  # یک شب جا افتاده
+
+
+def offsite():
+    """وضعیت پشتیبان بیرون از سرور (deploy/offsite.py هر شب می‌نویسد؛ بدون رمز و توکن)، یا None اگر روشن نشده."""
+    import datetime
+    import time
+
+    try:
+        data = json.loads((Path(settings.SITE_CONFIG_FILE).parent / "offsite.json").read_text(encoding="utf-8"))
+        targets = []
+        for key, label in OFFSITE_LABELS.items():
+            row = (data.get("targets") or {}).get(key)
+            if row:
+                at = int(row.get("ok") or 0)
+                targets.append({"key": key, "label": label, "error": str(row.get("error") or ""), "late": time.time() - at > OFFSITE_LATE,
+                                "at": datetime.datetime.fromtimestamp(at, tz=datetime.timezone.utc) if at else None,
+                                "via_server": row.get("via") == "server"})
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    if not targets:
+        return None
+    return {"targets": targets, "problem": str(data.get("problem") or ""), "late": any(t["late"] for t in targets)}
+
+
 def app_offer(request):
     """معرفی اپ اندروید در سایت و داخل تعمیرگاه، یا None وقتی منتشر نشده یا صفحه داخل خود اپ باز است.
 

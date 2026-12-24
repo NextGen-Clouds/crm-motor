@@ -642,6 +642,18 @@ tech company. Zero starting capital, very small team.
     also a card on both login pages and a closable one on the shop dashboard. `/app/?get=1` starts the download and shows the
     install steps; computers get a QR code, iPhones the add-to-home-screen note.
 
+51. **Off-server backup (Dec 2026).** Asked for by the user: nightly to a personal server and to Telegram. Guide: `docs/BACKUP.md`.
+    - `deploy/offsite.py` (stdlib only, runs as root from `/usr/local/lib/piston/`, refreshed by `install.sh`), interactive setup
+      `deploy/offsite-setup.sh`, cron `/etc/cron.d/piston-offsite` 3:40, 5:40, 8:40 after the 3:00 `snapshot.py` set.
+    - Everything is encrypted before it leaves (openssl AES-256-CBC, PBKDF2; key in `/etc/piston/offsite.key`, the user keeps a copy).
+      Databases go in full every night, media files once each (state per target in `/etc/piston/offsite-state.json`).
+    - The personal server gets a separate `piston-backup` user whose key can only do SFTP and forward to `api.telegram.org:443`. When
+      the Piston server cannot reach Telegram (filtered), messages go through that tunnel with end-to-end TLS.
+    - The panel only reads `data/platform/offsite.json` (no secrets): `/panel/backup/` and an alert after a missed night. Secrets are
+      typed on the server only, never in the panel or chat.
+    - Rehearsed here with a real sshd and a local Telegram stand-in, including outage, resume and restore from both copies. NOT tried
+      with the user's own server or the real Telegram.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: the user tries 1.4.0 on a real phone and publishes it in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).
@@ -660,7 +672,7 @@ tech company. Zero starting capital, very small team.
   local stand-ins were not allowed). If it fails, read `/srv/motor-crm/data/acme.log`.
   Status: waiting for the user to create the Arvan API key and run the script.
 - Merge `claude/v3-accounting-inventory-redesign` into `main` once the brother has tested it.
-- Copy backups off the server regularly (today they stay on the same disk).
+- Off-server backup: the user still has to run `offsite-setup.sh` once on the server (item 51).
 - Show v3 to the brother. Ask what is still missing compared with Finty before he would switch.
 - Set real labor prices (0 by default), service intervals, opening cash/bank balances and min stock levels with him.
 - Candidates for the next phase:
