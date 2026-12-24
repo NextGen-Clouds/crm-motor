@@ -25,6 +25,11 @@ echo "== ۲. تست‌ها"
 if $PY deploy/run_tests.py >"$TMP/tests" 2>&1; then pass "$(grep -E '^Ran ' "$TMP/tests" | tail -1)"
 else bad "تست‌ها رد شدند"; grep -E "^(FAIL|ERROR):|Error" "$TMP/tests" | head -20; fi
 
+if command -v node >/dev/null; then  # مغز «اوستا» جاوااسکریپت است؛ روی سرور node لازم نیست
+  if node deploy/test_osta.cjs >"$TMP/osta" 2>&1; then pass "اوستا: $(tail -1 "$TMP/osta")"
+  else bad "تست اوستا"; head -20 "$TMP/osta"; fi
+fi
+
 echo "== ۳. تنظیمات امنیتی محیط واقعی (check --deploy)"
 OUT=$(DJANGO_DEBUG=0 DJANGO_SECRET_KEY="$SECRET" DJANGO_ALLOWED_HOSTS=example.ir DJANGO_HTTPS=1 \
       $PY manage.py check --deploy 2>&1)

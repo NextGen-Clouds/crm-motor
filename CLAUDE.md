@@ -22,6 +22,8 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   They never show other customers' data.
 - Uploaded photos and voice notes are served by Django with permission checks (`views_extra.private_image` / `public_image`),
   never by an nginx `/media` alias. Backups go through `deploy/snapshot.py`.
+- Public site helper "Osta": fixed answers in `crm/static/site/osta.js` (see `docs/osta.md`). When a feature, its name or a price rule
+  changes, update the matching answer.
 - SMS: always through `crm/sms.py` (Farapayamak account set in `/panel/sms/`, each shop pays from its own
   `ShopAccount.sms_credit`; main shop unlimited, demo never sends). Credentials stay in `site.json` on the server, never in git.
 - Online payment: always through `crm/payments.py` (Zarinpal or Zibal, set in `/panel/payment/`); the amount comes

@@ -6,7 +6,9 @@
   border:1px solid #ffffff38; box-shadow:0 7px 22px #0f172a40;
 }
 .osta-launch.support-fab::before { content:none }
-.osta-launch.support-fab .i { width:22px; height:22px; color:#ff943e }
+.osta-launch.support-fab .i { width:24px; height:24px; color:#ff943e }
+.osta-launch span { display:grid; line-height:1.35; text-align:right }
+.osta-launch small { font-size:11.5px; color:#d5dfec }
 body.bar-up .osta-launch { bottom:calc(86px + env(safe-area-inset-bottom)) }
 .osta {
   --orange:#bc4008; --shade:#132038;
@@ -30,6 +32,7 @@ body:has(.osta[open]) { overflow:hidden }
 .osta-head button { width:40px; height:40px; background:#ffffff18; border-radius:13px }
 .osta-log { flex:1; min-height:0; padding:18px 15px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; background:linear-gradient(#fff,#f8f9fc) }
 .osta-msg { width:fit-content; max-width:94%; padding:11px 15px; border-radius:17px 4px 17px 17px; font-size:15px; line-height:1.9; white-space:pre-line; overflow-wrap:anywhere; background:#ebeff5 }
+.osta-msg + .osta-msg { margin-top:10px }
 .osta-me { background:#ffe9d7; color:#702905; margin:14px auto 10px 0; border-radius:4px 17px 17px 17px }
 .osta-choice,.osta-actions,.osta-contacts { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px }
 .osta button.osta-topic,.osta-actions a,.osta-contacts a { min-height:42px; padding:7px 13px; font-size:14px; font-weight:700; border:1px solid #dfe3eb; background:white; border-radius:14px }
@@ -46,16 +49,21 @@ body:has(.osta[open]) { overflow:hidden }
 .osta-foot input[type=text] { flex:1; width:0; min-width:0; outline:0; font-size:16px; padding:6px 8px; background:white; color:#15243a; border:none; box-shadow:none }
 .osta-foot button[type=submit] { background:var(--orange); color:white; width:43px; height:43px; border-radius:13px }
 .osta-foot button[type=submit] .i { transform:scaleX(-1) }
-.osta-foot>div { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:5px }
-.osta-foot small { font-size:11.5px; color:#526176 }
-.osta-foot [data-help] { min-height:36px; color:var(--orange); font-weight:700; font-size:13px }
+.osta-human { display:flex; align-items:center; justify-content:space-between; gap:4px 8px; flex-wrap:wrap; margin-top:9px }
+.osta-human small,.osta-safe { font-size:12px; color:#526176 }
+.osta-human span { display:flex; gap:6px }
+.osta-human a { min-height:38px; padding:0 11px; border-radius:12px; border:1px solid #dfe3eb; background:#fff; color:var(--shade); font-weight:700; font-size:13px; text-decoration:none }
+.osta-human a .i { color:var(--orange) }
+.osta-safe { margin:5px 0 0; line-height:1.6 }
 .osta-foot .i { width:18px }
 @media(max-width:600px) {
-  .osta-launch.support-fab { font-size:14px; left:12px; height:44px; padding:0 12px }
+  .osta-launch.support-fab { font-size:14px; left:12px; height:48px; padding:0 13px; transition:bottom .3s,opacity .25s,visibility .25s }
+  /* مثل دکمهٔ قبلی: تا وقتی بالای صفحه‌ایم روی عکس برنامه نمی‌آید */
+  .has-bar:not(.bar-up) .osta-launch.support-fab { opacity:0; visibility:hidden }
   .osta { inset:0; width:100%; height:100vh; height:100dvh; border-radius:0 }
   .osta-head { padding:calc(12px + env(safe-area-inset-top)) 14px 12px }
   .osta-foot { padding:10px 12px calc(7px + env(safe-area-inset-bottom)) }
 }
 @media(max-width:365px) { .osta-choice.start .osta-topic { padding:6px; gap:5px; font-size:13px } }
-@media(max-height:500px) { .osta-head { padding:5px 12px } .osta-head small,.osta-head img { display:none } .osta-foot { padding:6px 10px 0 } }
+@media(max-height:500px) { .osta-safe { display:none } .osta-head { padding:5px 12px } .osta-head small,.osta-head img { display:none } .osta-foot { padding:6px 10px 0 } }
 @media print { .osta-launch.support-fab,.osta[open] { display:none } }

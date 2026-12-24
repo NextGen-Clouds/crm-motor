@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from . import tenancy
+from . import sitecfg, sms, tenancy
 from .auth import client_ip
 
 PAGES = {
@@ -30,7 +30,8 @@ TOPICS = {
     "access": "مشکل ورود، رمز یا پیدا کردن آدرس قبلی",
     "price": "قیمت و دورهٔ آزمایشی",
     "renew": "تمدید اشتراک و انقضا",
-    "sms": "شارژ یا هزینهٔ پیامک",
+    "paid": "پرداخت انجام شده ولی فعال نشده، پرداخت ناموفق",
+    "sms": "شارژ، هزینه یا نرسیدن پیامک",
     "reminder": "یادآوری سرویس و بازگشت مشتری",
     "staff": "دسترسی شاگرد و مدیر",
     "intake": "پذیرش موتور و ثبت وضعیت اولیه",
@@ -41,6 +42,18 @@ TOPICS = {
     "backup": "نسخهٔ پشتیبان",
     "booking": "نوبت آنلاین",
     "status": "پیگیری وضعیت تعمیر توسط مشتری",
+    "scan": "اسکن بارکد و برچسب موتور با گوشی",
+    "packages": "پکیج آمادهٔ اجرت و قطعه",
+    "bulk": "تغییر یک‌جای قیمت‌ها",
+    "voice": "یادداشت صوتی روی کارت کار",
+    "evening": "خلاصه و گزارش روز",
+    "warranty": "گارانتی و موتور برگشتی",
+    "invoice": "رسید و فاکتور رسمی",
+    "import": "انتقال مشتری‌ها از اکسل یا برنامهٔ قبلی",
+    "safety": "امنیت و حریم خصوصی اطلاعات",
+    "offline": "کار کردن بدون اینترنت",
+    "about": "پیستون چیست و چه امکاناتی دارد",
+    "cars": "استفاده برای تعمیرگاه خودرو",
     "support": "ارتباط با پشتیبانی",
 }
 
@@ -53,7 +66,7 @@ def public_config(context):
             or getattr(request, "urlconf", None) != "crm.site_urls"):
         return None
 
-    from .views_site import _demo_url
+    from .views_site import _demo_url, _plans
 
     signup = bool(context.get("signup_open"))
     return {
@@ -61,8 +74,10 @@ def public_config(context):
         "demo": bool(context["demo_url"] if "demo_url" in context else _demo_url(request)),
         "signup": signup,
         "trial": context.get("trial_days", 0) if signup else 0,
-        "plans": [[p.months, p.price] for p in context.get("plans", []) if p.months][:5],
-        "smsUnit": context.get("sms_unit", 0),
+        "plans": [[p.months, p.price] for p in (context["plans"] if "plans" in context else _plans()) if p.months][:5],
+        "smsUnit": context.get("sms_unit", 0) or sitecfg.sms_price()["unit"] or 0,
+        "app": sitecfg.app_file() is not None,
+        "code": sms.signup_code_ready(),  # همان الگوی «کد تأیید» که ورود پیامکی تعمیرگاه‌ها لازم دارد
         "local": bool(settings.OSTA_LOCAL_MODEL and tenancy.current() == tenancy.PLATFORM),
     }
 

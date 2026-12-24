@@ -3795,6 +3795,13 @@ class OstaPublicTests(TestCase):
                 self.assertFalse(any(config[k] for k in ("trial", "signup", "local", "demo", "plans")))
                 self.assertNotContains(page, 'id="support-card"')
 
+    @override_settings(SITE_CONTACT={"whatsapp": "989121234567", "phone": "02112345678"})
+    def test_human_contacts_are_one_tap_away(self):
+        html = self.client.get("/", **self.host).content.decode()
+        human = html[html.index('class="osta-human"'):html.index('class="osta-safe"')]
+        self.assertIn("https://wa.me/989121234567", human)
+        self.assertIn('href="tel:02112345678"', human)
+
     @override_settings(OSTA_ENABLED=False, SITE_CONTACT={"phone": "12345"})
     def test_switch_restores_original_support(self):
         page = self.client.get("/", **self.host)
@@ -3815,7 +3822,7 @@ class OstaPublicTests(TestCase):
                 mock.patch("crm.views_site._demo_url", return_value="https://demo.example/try/"):
             config = self.options(self.client.get("/", **self.host))
         self.assertEqual(config, {"page": "site_home", "demo": True, "trial": 14, "signup": True,
-                                  "smsUnit": 0, "plans": [], "local": False})
+                                  "smsUnit": 0, "plans": [], "local": False, "app": False, "code": mock.ANY})
 
     def test_login_value_not_in_config_and_otp_page_uses_no_chat(self):
         from django.template import RequestContext
@@ -3851,8 +3858,9 @@ class OstaLocalTests(PlatformBase):
             Plan.objects.create(name="ماهانه", months=1, price=350000)
             Plan.objects.create(name="قدیمی", months=6, price=1, is_active=False)
             Plan.objects.create(name="پیامک", kind=Plan.KIND_SMS, months=0, sms_count=10, price=1100)
-        config = OstaPublicTests.options(self.client.get("/pricing/", **self.host))
-        self.assertEqual(config["plans"], [[1, 350000]])
+        for path in ("/pricing/", "/", "/login/"):  # قیمت در هر صفحه‌ای که پرسیده شود همان پلن‌های فعال است
+            config = OstaPublicTests.options(self.client.get(path, **self.host))
+            self.assertEqual(config["plans"], [[1, 350000]])
         self.assertTrue(config["local"])
         self.assertNotIn("test-model", str(config))
         self.assertNotIn(b"osta-options", self.client.get("/login/", HTTP_HOST="shop2.pistonlabs.ir").content)

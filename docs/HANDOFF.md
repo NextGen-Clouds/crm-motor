@@ -616,6 +616,15 @@ tech company. Zero starting capital, very small team.
       keep the old folder name.
     - Username: `views_panel.shop_username`, one rule for all forms in `auth.clean_new_username`. SMS-code login only works while the
       username is a mobile number, and a code sent to the old number is refused after the change.
+48. **Osta, the site helper (Dec 2026).** Written by Codex (branch `codex/osta-hybrid`), reviewed and reworked here at the user's request.
+    A fixed-answer helper on the public site only (not in shops or the panel); it replaces the support button. No AI service, no
+    cost, nothing stored or sent; every answer is computed in the visitor's browser. Details: `docs/osta.md`.
+    - Reworked: understanding (word-start rules plus examples; the original matched «دمو» inside «کردم ولی»), a "did you mean" step
+      instead of guessing, 13 more topics, formal tone, live prices on every page, one-tap human contacts, hidden over the phone hero.
+    - Measured on 50 new questions at first sight: original 22 right, reworked 38 right plus 4 with the right suggestion. All
+      questions are now permanent tests in `deploy/test_osta.cjs`, run by `verify.sh` when node is present.
+    - The optional local model (`OSTA_LOCAL_MODEL`) stays off: it would need a model on the same small server. `OSTA_ENABLED=0`
+      in `.env` brings the old support button back.
 
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
