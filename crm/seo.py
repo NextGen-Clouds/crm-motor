@@ -13,6 +13,8 @@ from django.http import HttpResponse, HttpResponsePermanentRedirect
 from django.templatetags.static import static
 from django.utils.safestring import mark_safe
 
+from . import sitecfg
+
 # مسیرهای سایت معرفی که نباید در گوگل بیایند
 PRIVATE_SITE_PATHS = ("/panel/", "/pay/", "/register/done/", "/register/check/", "/j/")
 
@@ -110,6 +112,9 @@ def software(request, plans=(), proof=None):
         "image": absolute(request, static("site/img/og.jpg")),
         "publisher": {"@id": absolute(request, "/#org")}, "countriesSupported": "IR",
     }
+    release = sitecfg.app_release()
+    if release["url"]:
+        app.update(downloadUrl=absolute(request, "/app/"), softwareVersion=release["version_name"])
     prices = [p.price for p in plans if getattr(p, "price", 0)]
     if prices:
         app["offers"] = {"@type": "AggregateOffer", "priceCurrency": "IRR", "lowPrice": min(prices) * 10,

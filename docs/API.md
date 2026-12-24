@@ -11,7 +11,7 @@
 | روش | مسیر | کار |
 |---|---|---|
 | POST | `pistonlabs.ir/api/v1/find-shop/` | `{"q": آدرس یا موبایل}` → `{"shops": [{slug, host, name}]}` (۲۰ بار در ساعت) |
-| GET | `pistonlabs.ir/api/v1/app/` | آخرین نسخه اپ (`version_code`, `url`, `notes`) |
+| GET | `pistonlabs.ir/api/v1/app/` | آخرین نسخه اپ: `version_code`, `version_name`, `url`, `notes`, `size`, `sha256`, `min_app`. اپ از ۱.۴ با هر ورود و هر بار باز شدن می‌پرسد |
 | POST | `pistonlabs.ir/api/v1/crash/` | گزارش خرابی اپ `{version, android, device, shop, at, trace}` (بدون ورود، ۳۰ بار در ساعت) → پنل ← اپ |
 | POST | `auth/login/` | `{username, password, device}` → `{token, user, shop, subscription, sms}` |
 | POST | `auth/code/` | ورود با کد پیامکی: `{action: send|verify, phone, code}` |
@@ -40,7 +40,16 @@
 | GET | `scan/?c=<متن QR یا بارکد>` | `{type: bike|job|part|none, id, url, …}`؛ برای موتور: `bike`, `customer`, `last`, `open_job` |
 | GET | `lookup/?plate=` | `{plates: [{bike, customer}]}`؛ بدون دسترسی «مشتری‌ها» فقط پلاک کامل |
 | GET | `evening/` | خلاصه امروز برای اعلان ۹ شب (فقط مدیر): `text`, `quiet`, `web_url` و عددها |
+| GET/POST | `money/` | فقط مدیر. GET: `?m=0\|-1…` ماه، `?acc=cash\|bank` ← `balances`, `today`, `rows`… / POST جابه‌جایی: `kind, amount, date, account, note` |
+| DELETE | `money/moves/<id>/` | فقط مدیر. حذف یک جابه‌جایی |
+| GET/POST | `money/close/` | فقط مدیر. پول نقدی که باید در کشو باشد / بستن صندوق: `counted, note` ← `difference` |
+| GET/POST | `expenses/` | فقط مدیر. هزینه‌های ماه و دسته‌ها / ثبت (JSON یا فرم چندبخشی با `photo`) |
+| DELETE/GET | `expenses/<id>/`, `expenses/<id>/photo/` | فقط مدیر. حذف هزینه / عکس رسید (با توکن) |
+| GET | `debtors/` | فقط مدیر. بدهکاران با متن پیامک و کارهای تسویه‌نشده (`jobs`)؛ پرداخت با همان `jobs/<id>/payments/` |
 | GET/DELETE | `devices/`, `devices/<id>/` | گوشی‌های واردشده (مدیر همه، شاگرد خودش) / خروج یک گوشی |
+
+**ثبت تکراری پول:** همه `POST`های پول (`payments`, `money`, `money/close`, `expenses`) `submission_id` (UUID فرم) می‌گیرند؛ فرستادن
+دوباره همان شناسه، ردیف قبلی را برمی‌گرداند و پول دو بار ثبت نمی‌شود.
 
 **ثبت بدون اینترنت:** پذیرشی که اپ بدون اینترنت ساخته، با `offline_at` (ISO) و همان `submission_id` فرستاده می‌شود؛
 در «چه کسی چه کرد» با «ثبت بدون اینترنت» علامت می‌خورد. بیعانه و سرویس سریع بدون اینترنت قبول نمی‌شود (400 `offline_money`).

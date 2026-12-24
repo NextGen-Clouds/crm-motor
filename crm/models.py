@@ -1269,6 +1269,7 @@ class Expense(models.Model):
     )
     note = models.CharField("توضیح", max_length=150, blank=True)
     photo = models.FileField("عکس رسید", upload_to=expense_photo_path, blank=True)
+    submission_id = models.UUIDField(unique=True, null=True, editable=False)  # ثبت تکراری از اپ
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1302,6 +1303,7 @@ class CashMove(models.Model):
         help_text="برای دریافت و برداشت. در جابه‌جایی بین صندوق و بانک خودکار است.",
     )
     note = models.CharField("توضیح", max_length=150, blank=True)
+    submission_id = models.UUIDField(unique=True, null=True, editable=False)  # ثبت تکراری از اپ
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1549,6 +1551,7 @@ class CashClosing(models.Model):
         verbose_name="کاربر",
     )
     username = models.CharField("نام کاربر", max_length=150, blank=True)
+    submission_id = models.UUIDField(unique=True, null=True, editable=False)  # ثبت تکراری از اپ
     created_at = models.DateTimeField("زمان", auto_now_add=True)
 
     class Meta:

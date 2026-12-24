@@ -115,6 +115,25 @@ class ApiTest {
     }
 
     @Test
+    fun moneyRequests() = runBlocking {
+        val key = "11111111-1111-1111-1111-111111111111"
+        server.enqueue(Fixtures.json("money"))
+        assertTrue(api.money(-1, "cash").rows.isNotEmpty())
+        assertEquals("/api/v1/money/?m=-1&acc=cash", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(201).setBody("{\"id\":3,\"warning\":\"\"}"))
+        api.addExpense(mapOf("category" to "2", "amount" to "150000", "submission_id" to key), byteArrayOf(1, 2, 3))
+        server.takeRequest().body.readUtf8().let { b ->
+            assertTrue(b.contains("name=\"category\"") && b.contains(key) && b.contains("filename=\"receipt.jpg\""))
+        }
+        // همان فرم دوباره (اینترنت قطع شد): شناسه عوض نمی‌شود
+        repeat(2) {
+            server.enqueue(Fixtures.result())
+            api.addPayment(45, 50000, "pos", key)
+            assertTrue(server.takeRequest().body.readUtf8().contains(key))
+        }
+    }
+
+    @Test
     fun offlineIsFriendly() = runBlocking {
         server.shutdown()
         try {

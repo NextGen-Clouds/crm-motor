@@ -2,6 +2,7 @@ package ir.pistonlabs.app.data
 
 import ir.pistonlabs.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -233,9 +234,11 @@ class Api(
 
     suspend fun addLine(id: Int, fields: JsonObject): JobResult = post("jobs/$id/lines", fields)
     suspend fun deleteLine(id: Int, lineId: Int): JobResult = delete("jobs/$id/lines/$lineId")
-    suspend fun addPayment(id: Int, amount: Long, method: String): JobResult = post("jobs/$id/payments", buildJsonObject {
-        put("amount", amount.toString()); put("method", method); put("submission_id", UUID.randomUUID().toString())
-    })
+    /** [key] شناسه همین فرم؛ اگر اینترنت وسط کار قطع شد و دوباره زده شد، پول دو بار ثبت نمی‌شود */
+    suspend fun addPayment(id: Int, amount: Long, method: String, key: String = UUID.randomUUID().toString()): JobResult =
+        post("jobs/$id/payments", buildJsonObject {
+            put("amount", amount.toString()); put("method", method); put("submission_id", key)
+        })
 
     suspend fun deletePayment(id: Int, paymentId: Int): JobResult = delete("jobs/$id/payments/$paymentId")
 
@@ -287,6 +290,52 @@ class Api(
     suspend fun decide(id: Int, accept: Boolean): Decision =
         post("appointments/$id/status", buildJsonObject { put("status", if (accept) "booked" else "cancelled") })
     suspend fun evening(): Evening = get("evening")
+
+    // ---------- پول (فقط مدیر). روی گوشی ذخیره نمی‌شود؛ همیشه عدد تازه سرور ----------
+
+    suspend fun money(month: Int = 0, account: String = ""): CashBook = get("money", mapOf("m" to month.toString(), "acc" to account))
+    suspend fun addMove(fields: JsonObject): Saved = post("money", fields.withSubmission())
+    suspend fun deleteMove(id: Int) { delete<JsonObject>("money/moves/$id") }
+    suspend fun closeInfo(): CloseInfo = get("money/close")
+    suspend fun closeCash(fields: JsonObject): CloseResult = post("money/close", fields.withSubmission())
+    suspend fun expenses(month: Int = 0): Expenses = get("expenses", mapOf("m" to month.toString()))
+    suspend fun deleteExpense(id: Int) { delete<JsonObject>("expenses/$id") }
+    suspend fun debtors(): Debtors = get("debtors")
+
+    /** هزینه، با عکس رسید اگر گرفته شده باشد */
+    suspend fun addExpense(fields: Map<String, String>, photo: ByteArray? = null): Saved {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+        fields.forEach { (k, v) -> body.addFormDataPart(k, v) }
+        if (photo != null) body.addFormDataPart("photo", "receipt.jpg", photo.toRequestBody("image/jpeg".toMediaType()))
+        return call(Saved.serializer(), shopBase(), "expenses", "POST", body = body.build())
+    }
+
+    /** فایل نسخه تازه اپ از سایت پیستون (بدون توکن). [progress] بایت‌های رسیده؛ با لغو کوروتین قطع می‌شود. */
+    suspend fun downloadApp(path: String, target: java.io.File, progress: (Long) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val url = siteBase().resolve(path)?.takeIf { it.host == siteBase().host }
+            ?: throw ApiException(-1, "url", "آدرس فایل درست نیست.")
+        val request = Request.Builder().url(url).header("User-Agent", "PistonAndroid/${BuildConfig.VERSION_NAME}").build()
+        try {
+            client.newCall(request).execute().use { r ->
+                if (!r.isSuccessful) throw ApiException(r.code, "download", "فایل نسخه تازه پیدا نشد؛ کمی بعد دوباره بزنید.")
+                target.outputStream().use { out ->
+                    val input = r.body!!.byteStream()
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        total += n
+                        progress(total)
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            throw ApiException(0, "offline", "دانلود قطع شد؛ اینترنت را ببینید و دوباره بزنید.")
+        }
+    }
 
     /** آدرس کامل عکس (با توکن در هدر بارگذاری می‌شود) */
     suspend fun absolute(path: String): String {

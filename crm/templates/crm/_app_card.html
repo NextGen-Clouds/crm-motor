@@ -1,0 +1,20 @@
+{% load crm_tags %}{% comment %}کارت «اپ اندروید» برای کسی که با مرورگر گوشی اندروید آمده؛ داخل خود اپ یا قبل از انتشار نمی‌آید. closable: دکمه بستن (روی همین گوشی، تا نسخه بعد).{% endcomment %}
+{% if app_offer and app_offer.android %}
+<div class="app-get-card"{% if closable %} id="app-get-card" data-version="{{ app_offer.version }}" hidden{% endif %}>
+  <span class="bubble">{% icon "mobile" %}</span>
+  <div class="grow"><b>اپ اندروید پیستون</b><small>سریع‌تر از مرورگر، با همین حساب{% if app_offer.size_mb %} · {{ app_offer.size_mb|fa }} مگابایت{% endif %}</small></div>
+  <a class="btn primary sm" href="{{ app_offer.get }}">{% icon "arrow-down" "sm" %}دانلود</a>
+  {% if closable %}<button type="button" class="btn ghost icon sm" aria-label="بستن">{% icon "x" "sm" %}</button>{% endif %}
+</div>
+{% if closable %}<script>
+(function () {
+  var card = document.getElementById("app-get-card"), key = "piston-app-card";
+  try { if (localStorage.getItem(key) === card.dataset.version) return; } catch (e) {}
+  card.hidden = false;
+  card.querySelector("button").onclick = function () {
+    card.hidden = true;
+    try { localStorage.setItem(key, card.dataset.version); } catch (e) {}
+  };
+})();
+</script>{% endif %}
+{% endif %}

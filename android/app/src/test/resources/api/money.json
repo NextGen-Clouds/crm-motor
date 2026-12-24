@@ -1,0 +1,268 @@
+{
+ "balances": {
+  "cash": 13050000,
+  "bank": 30745000
+ },
+ "today": {
+  "in": 0,
+  "out": 50000,
+  "cash_in": 0
+ },
+ "month": {
+  "label": "آذر 1405",
+  "offset": -1,
+  "prev": -2,
+  "next": 0
+ },
+ "account": "",
+ "opening": 49405000,
+ "closing": 43845000,
+ "total_in": 30850000,
+ "total_out": 36410000,
+ "rows": [
+  {
+   "title": "مواد مصرفی (گریس، اسپری، دستمال)",
+   "sub": "",
+   "kind": "expense",
+   "date": {
+    "iso": "2026-12-21",
+    "fa": "۱۴۰۵/۰۹/۳۰"
+   },
+   "account": "cash",
+   "account_label": "صندوق",
+   "amount": -450000,
+   "balance": 43845000,
+   "job": null,
+   "move": null,
+   "web_url": "/expenses/"
+  },
+  {
+   "title": "اجاره",
+   "sub": "",
+   "kind": "expense",
+   "date": {
+    "iso": "2026-12-21",
+    "fa": "۱۴۰۵/۰۹/۳۰"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": -6000000,
+   "balance": 44295000,
+   "job": null,
+   "move": null,
+   "web_url": "/expenses/"
+  },
+  {
+   "title": "پذیرایی و نظافت",
+   "sub": "",
+   "kind": "expense",
+   "date": {
+    "iso": "2026-12-20",
+    "fa": "۱۴۰۵/۰۹/۲۹"
+   },
+   "account": "cash",
+   "account_label": "صندوق",
+   "amount": -200000,
+   "balance": 50295000,
+   "job": null,
+   "move": null,
+   "web_url": "/expenses/"
+  },
+  {
+   "title": "دریافت از آرش نجفی",
+   "sub": "کار #40 – کارت‌خوان",
+   "kind": "job",
+   "date": {
+    "iso": "2026-12-19",
+    "fa": "۱۴۰۵/۰۹/۲۸"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": 650000,
+   "balance": 50495000,
+   "job": 40,
+   "move": null,
+   "web_url": "/jobs/40/"
+  },
+  {
+   "title": "دریافت از وحید قاسمی",
+   "sub": "کار #22 – کارت‌به‌کارت",
+   "kind": "job",
+   "date": {
+    "iso": "2026-12-19",
+    "fa": "۱۴۰۵/۰۹/۲۸"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": 800000,
+   "balance": 49845000,
+   "job": 22,
+   "move": null,
+   "web_url": "/jobs/22/"
+  },
+  {
+   "title": "واریز صندوق به بانک",
+   "sub": "واریز فروش هفته",
+   "kind": "move",
+   "date": {
+    "iso": "2026-12-18",
+    "fa": "۱۴۰۵/۰۹/۲۷"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": 5000000,
+   "balance": 49045000,
+   "job": null,
+   "move": 1,
+   "web_url": ""
+  },
+  {
+   "title": "واریز صندوق به بانک",
+   "sub": "واریز فروش هفته",
+   "kind": "move",
+   "date": {
+    "iso": "2026-12-18",
+    "fa": "۱۴۰۵/۰۹/۲۷"
+   },
+   "account": "cash",
+   "account_label": "صندوق",
+   "amount": -5000000,
+   "balance": 44045000,
+   "job": null,
+   "move": 1,
+   "web_url": ""
+  },
+  {
+   "title": "دریافت از حسین احمدی",
+   "sub": "کار #6 – کارت‌به‌کارت",
+   "kind": "job",
+   "date": {
+    "iso": "2026-12-18",
+    "fa": "۱۴۰۵/۰۹/۲۷"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": 820000,
+   "balance": 49045000,
+   "job": 6,
+   "move": null,
+   "web_url": "/jobs/6/"
+  },
+  {
+   "title": "پرداخت به لوازم یدکی برادران رضایی",
+   "sub": "",
+   "kind": "supplier",
+   "date": {
+    "iso": "2026-12-16",
+    "fa": "۱۴۰۵/۰۹/۲۵"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": -1240000,
+   "balance": 48225000,
+   "job": null,
+   "move": null,
+   "web_url": "/suppliers/1/"
+  },
+  {
+   "title": "فروش مستقیم #3",
+   "sub": "نقد",
+   "kind": "sale",
+   "date": {
+    "iso": "2026-12-16",
+    "fa": "۱۴۰۵/۰۹/۲۵"
+   },
+   "account": "cash",
+   "account_label": "صندوق",
+   "amount": 3120000,
+   "balance": 49465000,
+   "job": null,
+   "move": null,
+   "web_url": "/sales/3/"
+  },
+  {
+   "title": "دریافت از جواد رحیمی",
+   "sub": "کار #18 – نقد",
+   "kind": "job",
+   "date": {
+    "iso": "2026-12-16",
+    "fa": "۱۴۰۵/۰۹/۲۵"
+   },
+   "account": "cash",
+   "account_label": "صندوق",
+   "amount": 990000,
+   "balance": 46345000,
+   "job": 18,
+   "move": null,
+   "web_url": "/jobs/18/"
+  },
+  {
+   "title": "حقوق و پورسانت تعمیرکار",
+   "sub": "رضا (شاگرد) – مساعده",
+   "kind": "expense",
+   "date": {
+    "iso": "2026-12-16",
+    "fa": "۱۴۰۵/۰۹/۲۵"
+   },
+   "account": "cash",
+   "account_label": "صندوق",
+   "amount": -1000000,
+   "balance": 45355000,
+   "job": null,
+   "move": null,
+   "web_url": "/expenses/"
+  },
+  {
+   "title": "پرداخت به بنکداری موتور امین",
+   "sub": "",
+   "kind": "supplier",
+   "date": {
+    "iso": "2026-12-15",
+    "fa": "۱۴۰۵/۰۹/۲۴"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": -12760000,
+   "balance": 46355000,
+   "job": null,
+   "move": null,
+   "web_url": "/suppliers/2/"
+  },
+  {
+   "title": "فروش مستقیم #7",
+   "sub": "کارت‌به‌کارت",
+   "kind": "sale",
+   "date": {
+    "iso": "2026-12-13",
+    "fa": "۱۴۰۵/۰۹/۲۲"
+   },
+   "account": "bank",
+   "account_label": "بانک",
+   "amount": 1890000,
+   "balance": 59115000,
+   "job": null,
+   "move": null,
+   "web_url": "/sales/7/"
+  }
+ ],
+ "more": 0,
+ "closed_today": true,
+ "kinds": [
+  {
+   "code": "in",
+   "label": "دریافت متفرقه / آورده"
+  },
+  {
+   "code": "out",
+   "label": "برداشت شخصی"
+  },
+  {
+   "code": "to_bank",
+   "label": "واریز صندوق به بانک"
+  },
+  {
+   "code": "to_cash",
+   "label": "برداشت از بانک به صندوق"
+  }
+ ]
+}

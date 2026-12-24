@@ -75,7 +75,7 @@ PRICING_FAQ = [
     ("چطور از اطلاعاتم نسخهٔ پشتیبان بگیرم؟", "مدیر تعمیرگاه می‌تواند از قسمت «پشتیبان» در تنظیمات، نسخهٔ پایگاه داده را دانلود کند."),
 ]
 FAQ = [
-    ("باید چیزی نصب کنم؟", "خیر. پیستون در مرورگر گوشی و کامپیوتر باز می‌شود. می‌توانید میان‌برش را به صفحهٔ اصلی گوشی اضافه کنید. اپ اندروید هم در صفحهٔ «اپ اندروید» همین سایت معرفی شده است."),
+    ("باید چیزی نصب کنم؟", "خیر. پیستون در مرورگر گوشی و کامپیوتر باز می‌شود. می‌توانید میان‌برش را به صفحهٔ اصلی گوشی اضافه کنید."),
     ("شاگرد مبلغ‌ها و مشتری‌ها را می‌بیند؟", "خیر. شاگرد فقط کارهای خودش و سهم خودش را می‌بیند؛ مبلغ‌ها، تعداد و فهرست مشتری‌ها و شمارهٔ موبایل‌ها برایش بسته است. برای مسئول پذیرش هم خودتان تعیین می‌کنید کدام بخش‌ها باز باشد. صندوق، سود و قیمت خرید فقط برای مدیر است."),
     ("پیامک چطور حساب می‌شود؟", "برای ارسال خودکار، کیف پول پیامک را از داخل برنامه با هر مبلغی که خواستید آنلاین شارژ کنید. بدون اعتبار هم می‌توانید پیامک‌های آماده را از گوشی خودتان بفرستید."),
     ("می‌توانم از اطلاعاتم نسخهٔ پشتیبان بگیرم؟", "بله. هر تعمیرگاه پایگاه دادهٔ جداگانه دارد. مدیر می‌تواند از بخش پشتیبان در تنظیمات، نسخهٔ پایگاه داده را دانلود کند."),
@@ -138,20 +138,27 @@ def _best_plan_id(plans):
     return None
 
 
+def _faq():
+    """سؤال‌ها؛ اپ اندروید فقط وقتی در پنل منتشر شده گفته می‌شود."""
+    if sitecfg.app_file() is None:
+        return FAQ
+    (question, answer), *rest = FAQ
+    return [(question, answer + " اگر گوشی‌تان اندروید است، اپ پیستون را هم می‌توانید از همین سایت دانلود کنید."), *rest]
+
+
 def home(request):
     contact = _contact()
     proof = ratings.site_summary()
     plans = _plans()
     return render(request, "site/index.html", {
         **_billing_ctx(),
-        "features": FEATURES, "lessons": LESSONS, "faq": FAQ, "contact": contact, "steps": STEPS, "tour": TOUR,
+        "features": FEATURES, "lessons": LESSONS, "faq": (questions := _faq()), "contact": contact, "steps": STEPS, "tour": TOUR,
         "has_contact": any(contact[k] for k in ("whatsapp", "instagram", "phone", "email", "telegram")),
         "app_url": settings.APP_URL, "demo_url": _demo_url(request), "proof": proof,
         "compare": COMPARE, "guides": guides.GUIDES[:3], "sms_samples": _sms_samples(),
         "plans": plans, "best_plan_id": _best_plan_id(plans), "sms_unit": sitecfg.sms_price()["unit"],
-        "app_published": sitecfg.app_file() is not None,
         "ld": seo.ld(seo.organization(request, contact), seo.website(request),
-                     seo.software(request, plans, proof), seo.faq(FAQ)),
+                     seo.software(request, plans, proof), seo.faq(questions)),
     })
 
 
@@ -521,10 +528,15 @@ def contact_page(request):
 
 def app_page(request):
     """pistonlabs.ir/app/ : دانلود اپ اندروید پیستون."""
+    from .views_extra import qr_svg
+
     path = sitecfg.app_file()
     return render(request, "site/app.html", {
         **_billing_ctx(), "contact": _contact(), "app": sitecfg.app_release(), "published": path is not None,
         "size_mb": round(path.stat().st_size / 1048576, 1) if path else 0,
+        # ?get=1 روی گوشی اندروید: دانلود شروع می‌شود و راه نصب همان بالا دیده می‌شود
+        "start": path is not None and "get" in request.GET and "Android" in request.META.get("HTTP_USER_AGENT", ""),
+        "qr": qr_svg(f"{request.scheme}://{request.get_host()}/app/?get=1", fit=True) if path else "",
     })
 
 

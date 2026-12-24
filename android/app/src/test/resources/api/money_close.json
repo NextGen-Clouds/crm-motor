@@ -1,0 +1,23 @@
+{
+ "expected": 13050000,
+ "opening": 13100000,
+ "cash_in": 0,
+ "cash_out": 0,
+ "adjusted": -50000,
+ "closed_today": true,
+ "closings": [
+  {
+   "id": 1,
+   "at": {
+    "iso": "2026-12-24T05:58:16.849818+03:30",
+    "fa": "۱۴۰۵/۱۰/۰۳",
+    "time": "05:58"
+   },
+   "expected": 13100000,
+   "counted": 13050000,
+   "difference": -50000,
+   "note": "پول خرد به همسایه",
+   "by": "demo"
+  }
+ ]
+}

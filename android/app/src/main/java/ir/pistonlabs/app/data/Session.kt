@@ -56,6 +56,8 @@ class Session(private val context: Context) {
         val perms = stringPreferencesKey("perms")
         val roleLabel = stringPreferencesKey("role_label")
         val tech = stringPreferencesKey("technician")
+        val watchedAt = longPreferencesKey("watched_at")
+        val notifyHint = booleanPreferencesKey("notify_hint_closed")
     }
 
     private fun perms(p: Preferences, owner: Boolean): Perms =
@@ -147,7 +149,12 @@ class Session(private val context: Context) {
     suspend fun setEvents(value: Boolean) = context.store.edit { it[K.events] = value }
     suspend fun setEvening(value: Boolean) = context.store.edit { it[K.evening] = value }
     suspend fun eventsSince(): String? = context.store.data.first()[K.eventsSince]
-    suspend fun setEventsSince(value: String) = context.store.edit { it[K.eventsSince] = value }
+    suspend fun setEventsSince(value: String) = context.store.edit { it[K.eventsSince] = value; it[K.watchedAt] = System.currentTimeMillis() }
+
+    /** آخرین باری که بررسی خبرها در پس‌زمینه واقعاً انجام شد (برای «اعلان‌ها نمی‌آید؟») */
+    suspend fun watchedAt(): Long = context.store.data.first()[K.watchedAt] ?: 0
+    suspend fun notifyHintClosed(): Boolean = context.store.data.first()[K.notifyHint] ?: false
+    suspend fun closeNotifyHint(closed: Boolean = true) = context.store.edit { it[K.notifyHint] = closed }
 
     companion object {
         const val OFFLINE_WINDOW = 48L * 3600 * 1000

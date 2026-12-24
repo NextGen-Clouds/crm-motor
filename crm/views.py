@@ -2,7 +2,6 @@ import datetime
 import re
 import uuid
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -946,9 +945,5 @@ def more(request):
                 date=timezone.localdate(), status=Appointment.STATUS_BOOKED
             ).count() + (booking.pending_requests().count() if can(request.user, "appointments") else 0),
             "support": sitecfg.contact_links(),
-            # کارت «اپ اندروید» فقط وقتی فایل منتشر شده و همین صفحه داخل خود اپ باز نیست
-            "android_app": (f"{request.scheme}://{settings.TENANT_DOMAIN}/app/"
-                            if sitecfg.app_release()["url"] and "PistonApp" not in request.META.get("HTTP_USER_AGENT", "")
-                            and settings.TENANT_DOMAIN else ""),
         },
     )

@@ -1085,30 +1085,37 @@ APK_MAX = 24 * 1024 * 1024  # nginx تا ۲۵ مگابایت اجازه می‌�
 
 
 def _apk_problem(upload):
-    """فایل باید APK واقعی باشد (zip با AndroidManifest.xml و classes.dex)."""
+    """(خطا، نسخه): فایل باید APK واقعی خود پیستون باشد؛ شماره نسخه از داخل فایل خوانده می‌شود."""
     import zipfile
 
+    from . import apk
+
     if upload.size > APK_MAX:
-        return "فایل بزرگ‌تر از ۲۴ مگابایت است؛ نسخه release بسازید."
+        return "فایل بزرگ‌تر از ۲۴ مگابایت است؛ نسخه release بسازید.", None
     if not upload.name.lower().endswith(".apk"):
-        return "فایل باید ‎.apk‎ باشد."
+        return "فایل باید ‎.apk‎ باشد.", None
     try:
         upload.seek(0)
         with zipfile.ZipFile(upload) as z:
             names = set(z.namelist())
     except (zipfile.BadZipFile, OSError):
-        return "این فایل APK نیست."
+        return "این فایل APK نیست.", None
     finally:
         upload.seek(0)
     if not {"AndroidManifest.xml", "classes.dex"} <= names:
-        return "این فایل APK اندروید نیست."
-    return ""
+        return "این فایل APK اندروید نیست.", None
+    found = apk.info(upload)
+    if not found or not found["version_code"] or not found["version_name"]:
+        return "نسخه از داخل فایل خوانده نشد؛ همان فایلی را بگذارید که برایتان ساخته شده.", None
+    if found["package"] != apk.PACKAGE:
+        return "این فایل اپ پیستون نیست.", None
+    return "", found
 
 
 @panel_required
 @never_cache
 def app_release(request):
-    """پنل ← اپ: انتشار نسخه تازه اپ اندروید؛ گوشی‌ها در منوی اپ «نسخه تازه» را می‌بینند."""
+    """پنل ← اپ: انتشار نسخه تازه اپ اندروید؛ گوشی‌ها با هر ورود و هر بار باز شدن اپ خبر می‌گیرند."""
     current = sitecfg.app_release()
     errors, saved = {}, ""
     if request.method == "POST" and request.POST.get("action") == "clear_crashes":
@@ -1121,32 +1128,25 @@ def app_release(request):
         return redirect("/panel/app/?saved=removed")
     if request.method == "POST":
         upload = request.FILES.get("apk")
-        raw = request.POST.get("version_code", "").translate(PERSIAN_DIGITS).strip()
-        code = int(raw) if raw.isdigit() else 0
-        name = request.POST.get("version_name", "").translate(PERSIAN_DIGITS).strip()[:20]
         notes = " ".join(request.POST.get("notes", "").split())[:300]
         if upload is None and not current["file"]:
             errors["apk"] = "فایل APK را انتخاب کنید."
         if upload is not None:
-            problem = _apk_problem(upload)
+            problem, found = _apk_problem(upload)
             if problem:
                 errors["apk"] = problem
-            if code <= current["version_code"]:
-                errors["version_code"] = (f"شماره نسخه باید از {current['version_code']} بیشتر باشد "
-                                          "(همان versionCode داخل build.gradle).")
-        elif code != current["version_code"]:
-            errors["version_code"] = "بدون فایل تازه، شماره نسخه عوض نمی‌شود."
-        if not name:
-            errors["version_name"] = "نام نسخه را بنویسید (مثلاً 1.0.0)."
+            elif current["url"] and found["version_code"] <= current["version_code"]:
+                errors["apk"] = (f"این فایل نسخه {found['version_name']} است و از نسخه منتشرشده "
+                                 f"({current['version_name']}) تازه‌تر نیست.")
         if not errors:
             if upload is not None:
-                sitecfg.publish_app(upload, code, name, notes)
-                _log(request, f"اپ اندروید نسخه {name} ({code}) منتشر شد")
+                sitecfg.publish_app(upload, found["version_code"], found["version_name"], notes)
+                _log(request, f"اپ اندروید نسخه {found['version_name']} ({found['version_code']}) منتشر شد")
             else:
-                sitecfg.save_app_release({**current, "version_name": name, "notes": notes})
+                sitecfg.save_app_release({**current, "notes": notes})
                 _log(request, "توضیح نسخه اپ اندروید عوض شد")
             return redirect("/panel/app/?saved=1")
-        current = {**current, "version_code": code or current["version_code"], "version_name": name, "notes": notes}
+        current = {**current, "notes": notes}
     path = sitecfg.app_file()
     return _render(request, "panel/app.html", {
         "nav": "app", "a": current, "errors": errors, "saved": request.GET.get("saved", saved),

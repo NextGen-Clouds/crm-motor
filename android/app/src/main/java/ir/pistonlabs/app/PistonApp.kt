@@ -12,6 +12,7 @@ import ir.pistonlabs.app.data.Catalog
 import ir.pistonlabs.app.data.OfflineStore
 import ir.pistonlabs.app.data.Session
 import ir.pistonlabs.app.util.Crash
+import ir.pistonlabs.app.util.Updater
 import ir.pistonlabs.app.work.Work
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +25,8 @@ class Container(app: Application, base: HttpUrl? = null) {
     val session = Session(app)
     val offline = OfflineStore(app) { session.current() }
     val api = Api(session, baseOverride = base, offline = offline)
+
+    val updater = Updater(app, api)
 
     private val catalogLock = Mutex()
     private var catalogCache: Catalog? = null

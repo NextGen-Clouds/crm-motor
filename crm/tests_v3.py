@@ -4781,20 +4781,38 @@ class AndroidReleaseTests(PlatformBase):
         return c
 
     @staticmethod
-    def apk(name="piston.apk", ok=True):
+    def manifest(code, version, package):
+        """کوچک‌ترین AndroidManifest دودویی: فهرست رشته‌ها، شناسه ویژگی‌ها و برچسب manifest."""
+        import struct
+
+        words = ["versionCode", "versionName", "package", "manifest", version, package]
+        offsets, blob = [], b""
+        for w in words:
+            offsets.append(len(blob))
+            blob += struct.pack("<H", len(w)) + w.encode("utf-16-le") + b"\0\0"
+        blob += b"\0" * (-len(blob) % 4)
+        head = 28 + 4 * len(words)
+        strings = struct.pack("<HHIIIIII", 1, 28, head + len(blob), len(words), 0, 0, head, 0)
+        strings += struct.pack(f"<{len(words)}I", *offsets) + blob
+        resources = struct.pack("<HHIII", 0x0180, 8, 16, 0x0101021B, 0x0101021C)
+        attrs = b"".join(struct.pack("<iiiHBBI", -1, name, raw, 8, 0, kind, value) for name, raw, kind, value in
+                         ((0, -1, 0x10, code), (1, 4, 3, 4), (2, 5, 3, 5)))
+        tag = struct.pack("<HHIIiiiHHHHHH", 0x0102, 16, 36 + len(attrs), 1, -1, -1, 3, 20, 20, 3, 0, 0, 0) + attrs
+        body = strings + resources + tag
+        return struct.pack("<HHI", 3, 8, 8 + len(body)) + body
+
+    def apk(self, name="piston.apk", ok=True, code=1, version="1.0.0", package="ir.pistonlabs.app", manifest=None):
         import io
         import zipfile
 
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
-            z.writestr("AndroidManifest.xml" if ok else "readme.txt", b"manifest")
+            z.writestr("AndroidManifest.xml" if ok else "readme.txt", manifest or self.manifest(code, version, package))
             z.writestr("classes.dex", b"dex")
         return SimpleUploadedFile(name, buf.getvalue(), content_type="application/vnd.android.package-archive")
 
-    def publish(self, c, code="1", **extra):
-        data = {"version_code": code, "version_name": "1.0.0", "notes": "نسخه اول"}
-        data.update(extra)
-        return c.post("/panel/app/", data, HTTP_HOST="pistonlabs.ir")
+    def publish(self, c, **extra):
+        return c.post("/panel/app/", {"notes": "نسخه اول", **extra}, HTTP_HOST="pistonlabs.ir")
 
     def test_nothing_published_yet(self):
         page = self.client.get("/app/", HTTP_HOST="pistonlabs.ir")
@@ -4823,19 +4841,70 @@ class AndroidReleaseTests(PlatformBase):
         self.assertIn('filename="piston-1.0.0.apk"', dl["Content-Disposition"])
         self.assertEqual(b"".join(dl.streaming_content)[:2], b"PK")
 
-        # نسخه تازه باید شماره بزرگ‌تری داشته باشد؛ فایل قبلی پاک می‌شود
-        self.assertContains(self.publish(c, code="1", apk=self.apk()), "بیشتر باشد")
-        self.publish(c, code="2", version_name="1.1.0", apk=self.apk())
+        # اپ با این‌ها می‌فهمد فایل سالم و کامل رسیده است
+        import hashlib
+
+        raw = self.apk().read()
+        self.assertEqual((info["size"], info["sha256"]), (len(raw), hashlib.sha256(raw).hexdigest()))
+
+        # شماره نسخه از خود فایل خوانده می‌شود؛ هر چه دستی فرستاده شود بی‌اثر است. فایل قبلی پاک می‌شود
+        self.assertContains(self.publish(c, apk=self.apk()), "تازه‌تر نیست")
+        self.assertContains(self.publish(c, apk=self.apk(code=9, package="com.other.app")), "اپ پیستون نیست")
+        self.assertContains(self.publish(c, apk=self.apk(manifest=b"manifest")), "خوانده نشد")
+        self.publish(c, version_code="99", version_name="9.9", apk=self.apk(code=2, version="1.1.0"))
+        info = self.client.get("/api/v1/app/", HTTP_HOST="pistonlabs.ir").json()
+        self.assertEqual((info["version_code"], info["version_name"]), (2, "1.1.0"))
         from . import sitecfg
 
         self.assertEqual([p.name for p in sitecfg.app_dir().glob("*.apk")], ["piston-2.apk"])
         # فقط توضیح را عوض کردن، بدون فایل
-        self.publish(c, code="2", version_name="1.1.1", notes="رفع اشکال")
-        self.assertEqual(sitecfg.app_release()["version_name"], "1.1.1")
+        self.publish(c, notes="رفع اشکال")
+        self.assertEqual((sitecfg.app_release()["version_name"], sitecfg.app_release()["notes"]), ("1.1.0", "رفع اشکال"))
+        # عدد اشتباهی که قبلاً دستی ثبت شده، با نسخه داخل فایل درست می‌شود (وگرنه اپ همیشه «نسخه تازه» می‌گفت)
+        sitecfg.save_app_release({**sitecfg.app_release(), "version_code": 110})
+        self.assertEqual(sitecfg.app_release()["version_code"], 2)
 
         c.post("/panel/app/", {"action": "remove"}, HTTP_HOST="pistonlabs.ir")
         self.assertEqual(self.client.get("/app/piston.apk", HTTP_HOST="pistonlabs.ir").status_code, 404)
         self.assertEqual(list(sitecfg.app_dir().glob("*.apk")), [])
+
+    ANDROID = "Mozilla/5.0 (Linux; Android 14; SM-A546E) Chrome/130.0 Mobile Safari/537.36"
+
+    def test_site_shows_the_app_everywhere_only_after_publishing(self):
+        def page(path, agent=self.ANDROID, host="pistonlabs.ir", client=None):
+            return (client or self.client).get(path, HTTP_HOST=host, HTTP_USER_AGENT=agent).content.decode()
+
+        self.signup()
+        shop = self.shop_client()
+        with self.tenancy.using("newshop"):
+            Visit.objects.create(motorcycle=Motorcycle.objects.create(
+                customer=Customer.objects.create(phone="09125550000"), brand="Honda"), date=timezone.localdate())
+        spots = [("/", "pistonlabs.ir", None, "app-chip"), ("/pricing/", "pistonlabs.ir", None, "nav-app"),
+                 ("/login/", "pistonlabs.ir", None, "app-get-card"), ("/login/", "newshop.pistonlabs.ir", None, "app-get-card"),
+                 ("/", "newshop.pistonlabs.ir", shop, "app-get-card")]
+        for path, host, client, mark in spots:
+            self.assertNotIn(f'class="{mark}"', page(path, host=host, client=client), (path, host))
+        self.assertNotIn("اپ پیستون را هم می‌توانید", page("/"))
+        self.publish(self.panel(), apk=self.apk(version="1.4.0"))
+        for path, host, client, mark in spots:
+            html = page(path, host=host, client=client)
+            self.assertIn(f'class="{mark}"', html, (path, host))
+            if mark == "app-get-card":
+                # با کامپیوتر و آیفون فایل اندروید به کار نمی‌آید؛ داخل خود اپ هم نه
+                for agent in ("Mozilla/5.0 (Windows NT 10.0) Chrome/130.0", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)",
+                              self.ANDROID + " PistonApp"):
+                    self.assertNotIn(f'class="{mark}"', page(path, agent, host, client), agent)
+        home = page("/")
+        self.assertIn('class="app-chip" href="/app/?get=1"', home)
+        self.assertIn("اپ پیستون را هم می‌توانید", home)
+        self.assertIn('"softwareVersion": "1.4.0"', home.replace('":"', '": "'))
+        # دانلود فقط روی گوشی اندروید خودش شروع می‌شود، و راه نصب همان‌جا دیده می‌شود
+        started = page("/app/?get=1")
+        self.assertTrue('content="1;url=/app/piston.apk"' in started and "دانلود شروع شد" in started)
+        desktop = page("/app/?get=1", "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0")
+        self.assertNotIn("http-equiv=\"refresh\"", desktop)
+        self.assertTrue('class="app-qr"' in desktop and "<svg" in desktop)
+        self.assertIn("فقط برای اندروید است", page("/app/", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)"))
 
     def test_shop_menu_links_the_app_but_not_inside_it(self):
         self.signup()
@@ -5936,6 +6005,118 @@ class PacksRolesTests(RolesBase):
         c.post(reverse("crm:job_new"), {"phone": "09125550000", "date": self.jtoday, "deposit": "50000", "estimate": "70000"})
         visit = Visit.objects.latest("pk")
         self.assertEqual((visit.motorcycle.customer.phone, visit.estimate, visit.payments.count()), ("09125550000", None, 0))
+
+
+class MoneyApiTests(PlatformBase):
+    """صندوق، هزینه‌ها و بدهکاران در اپ: همان عددهای وب، فقط برای مدیر، و بدون ثبت تکراری."""
+
+    HOST = AndroidApiTests.HOST
+    req = AndroidApiTests.req
+    login = AndroidApiTests.login
+    intake = AndroidApiV11Tests.intake
+    worker_with_job = RolesApiTests.worker_with_job
+
+    def setUp(self):
+        super().setUp()
+        self.signup()
+
+    def get(self, path, token):
+        r = self.req("GET", f"/api/v1/{path}", token=token)
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        return r.json()
+
+    def test_owner_only(self):
+        token = self.worker_with_job()[0]
+        calls = [("GET", p) for p in ("money/", "money/close/", "expenses/", "expenses/1/photo/", "debtors/")]
+        calls += [("POST", p) for p in ("money/", "money/close/", "expenses/")]
+        calls += [("DELETE", p) for p in ("money/moves/1/", "expenses/1/")]
+        for method, path in calls:
+            r = self.req(method, f"/api/v1/{path}", {}, token=token)
+            self.assertEqual((r.status_code, r.json()["error"]), (403, "owner_only"), path)
+            self.assertEqual(self.req(method, f"/api/v1/{path}", {}).status_code, 401, path)
+
+    def test_moves_and_closing_match_the_web(self):
+        from . import accounting
+        from .models import ActivityLog, CashClosing, CashMove
+
+        token = self.login()
+        key = "33333333-3333-3333-3333-333333333333"
+        move = {"kind": "in", "amount": "۵۰۰٬۰۰۰", "date": jalali_str(timezone.localdate()), "account": "cash",
+                "note": "آورده", "submission_id": key}
+        first = self.req("POST", "/api/v1/money/", move, token=token)
+        self.assertEqual(first.status_code, 201, first.content[:300])
+        # اینترنت قطع شد و اپ دوباره فرستاد: همان ردیف
+        self.assertEqual(self.req("POST", "/api/v1/money/", move, token=token).json()["id"], first.json()["id"])
+        bad = self.req("POST", "/api/v1/money/", {**move, "amount": "0", "submission_id": ""}, token=token)
+        self.assertEqual((bad.status_code, "amount" in bad.json()["fields"]), (400, True))
+        self.req("POST", "/api/v1/money/", {**move, "kind": "to_bank", "amount": "200000", "submission_id": ""}, token=token)
+        data = self.get("money/", token)
+        self.assertEqual(data["balances"], {"cash": 300000, "bank": 200000})
+        with self.tenancy.using("newshop"):
+            self.assertEqual(CashMove.objects.count(), 2)
+            self.assertEqual(accounting.balances(), data["balances"])
+            self.assertEqual(ActivityLog.objects.filter(area="money").count(), 2)
+        self.assertEqual((data["today"]["in"], data["month"]["offset"], data["closed_today"]), (700000, 0, False))
+        cash = self.get("money/?acc=cash", token)
+        self.assertEqual((cash["closing"], {r["account"] for r in cash["rows"]}), (300000, {"cash"}))
+        self.assertEqual(self.get("money/?m=-1", token)["rows"], [])
+
+        self.assertEqual(self.get("money/close/", token)["expected"], 300000)
+        count = {"counted": "290000", "note": "پول خرد", "submission_id": "44444444-4444-4444-4444-444444444444"}
+        for _ in range(2):
+            closed = self.req("POST", "/api/v1/money/close/", count, token=token)
+            self.assertEqual((closed.status_code, closed.json()["difference"]), (201, -10000))
+        after = self.get("money/close/", token)
+        self.assertEqual((after["expected"], after["closed_today"], len(after["closings"])), (290000, True, 1))
+        with self.tenancy.using("newshop"):
+            self.assertEqual(CashClosing.objects.get().username, "09121112233")
+
+        self.assertEqual(self.req("DELETE", f"/api/v1/money/moves/{first.json()['id']}/", token=token).status_code, 200)
+        self.assertEqual(self.get("money/", token)["balances"], {"cash": -210000, "bank": 200000})
+
+    def test_expense_with_receipt_photo(self):
+        token = self.login()
+        page = self.get("expenses/", token)
+        category = page["categories"][0]
+        self.assertEqual((page["rows"], page["total"]), ([], 0))
+        data = {"category": category["id"], "amount": "۱۵۰۰۰۰", "date": jalali_str(timezone.localdate()), "account": "bank",
+                "note": "قبض برق", "submission_id": "55555555-5555-5555-5555-555555555555"}
+        for _ in range(2):
+            made = self.req("POST", "/api/v1/expenses/", {**data, "photo": SimpleUploadedFile("receipt.png", PNG, "image/png")},
+                            token=token, multipart=True)
+            self.assertEqual((made.status_code, made.json()["warning"]), (201, ""), made.content[:300])
+        page = self.get("expenses/", token)
+        self.assertEqual((page["total"], len(page["rows"]), page["by_category"][0]["name"]), (150000, 1, category["name"]))
+        row = page["rows"][0]
+        self.assertEqual((row["account"], row["note"]), ("bank", "قبض برق"))
+        photo = self.req("GET", row["photo"], token=token)
+        self.assertEqual((photo.status_code, photo["Content-Type"].split("/")[0]), (200, "image"))
+        self.assertEqual(self.req("GET", row["photo"]).status_code, 401)
+        self.assertEqual(self.get("money/", token)["balances"]["bank"], -150000)
+        bad = self.req("POST", "/api/v1/expenses/", {**data, "category": "", "submission_id": ""}, token=token)
+        self.assertEqual((bad.status_code, "category" in bad.json()["fields"]), (400, True))
+        self.assertEqual(self.req("DELETE", f"/api/v1/expenses/{row['id']}/", token=token).status_code, 200)
+        self.assertEqual(self.get("expenses/", token)["rows"], [])
+
+    def test_debtors_list_unpaid_jobs(self):
+        token = self.login()
+        with self.tenancy.using("newshop"):
+            st = ServiceType.objects.first()
+        job = self.intake(token).json()["job"]
+        self.req("POST", f"/api/v1/jobs/{job['id']}/lines/",
+                 {"kind": "labor", "service": st.pk, "description": "سرویس", "qty": "1", "unit_price": "400000"}, token=token)
+        self.assertEqual(self.get("debtors/", token), {"total": 0, "results": []})  # هنوز تحویل نشده
+        self.req("POST", f"/api/v1/jobs/{job['id']}/status/", {"status": "delivered"}, token=token)
+        data = self.get("debtors/", token)
+        row = data["results"][0]
+        self.assertEqual((data["total"], row["balance"], row["jobs"][0]["id"], row["jobs"][0]["balance"]),
+                         (400000, 400000, job["id"], 400000))
+        self.assertIn(row["customer"]["title"], row["message"])
+        self.req("POST", f"/api/v1/jobs/{job['id']}/payments/", {"amount": "150000", "method": "cash"}, token=token)
+        self.assertEqual(self.get("debtors/", token)["results"][0]["jobs"][0]["balance"], 250000)
+        self.req("POST", f"/api/v1/jobs/{job['id']}/payments/", {"amount": "250000", "method": "pos"}, token=token)
+        self.assertEqual(self.get("debtors/", token)["results"], [])
+        self.assertEqual([r["job"] for r in self.get("money/", token)["rows"]], [job["id"]] * 2)
 
 
 class PacksApiTests(PlatformBase):

@@ -377,7 +377,83 @@ data class AppRelease(
     @SerialName("version_name") val versionName: String = "",
     val notes: String = "",
     val url: String = "",
+    val size: Long = 0,
+    val sha256: String = "",
+    /** نسخه‌های قدیمی‌تر از این دیگر با سرور کار نمی‌کنند؛ «بعداً» ندارند */
+    @SerialName("min_app") val minApp: Int = 0,
 )
+
+// ---------- صندوق، هزینه‌ها، بدهکاران (فقط مدیر) ----------
+
+@Serializable
+data class MonthInfo(val label: String = "", val offset: Int = 0, val prev: Int = -1, val next: Int? = null)
+
+@Serializable
+data class Balances(val cash: Long = 0, val bank: Long = 0)
+
+@Serializable
+data class DayMoney(@SerialName("in") val income: Long = 0, val out: Long = 0, @SerialName("cash_in") val cashIn: Long = 0)
+
+/** یک ردیف دفتر صندوق؛ مبلغ مثبت = ورود، منفی = خروج */
+@Serializable
+data class BookRow(
+    val title: String = "", val sub: String = "", val kind: String = "", val date: DateFa? = null, val account: String = "",
+    @SerialName("account_label") val accountLabel: String = "", val amount: Long = 0, val balance: Long = 0,
+    val job: Int? = null, val move: Int? = null, @SerialName("web_url") val webUrl: String = "",
+)
+
+@Serializable
+data class CashBook(
+    val balances: Balances = Balances(), val today: DayMoney = DayMoney(), val month: MonthInfo = MonthInfo(),
+    val account: String = "", val opening: Long = 0, val closing: Long = 0,
+    @SerialName("total_in") val totalIn: Long = 0, @SerialName("total_out") val totalOut: Long = 0,
+    val rows: List<BookRow> = emptyList(), val more: Int = 0,
+    @SerialName("closed_today") val closedToday: Boolean = false, val kinds: List<CodeLabel> = emptyList(),
+)
+
+@Serializable
+data class Closing(val id: Int, val at: DateFa? = null, val expected: Long = 0, val counted: Long = 0,
+                   val difference: Long = 0, val note: String = "", val by: String = "")
+
+@Serializable
+data class CloseInfo(
+    val expected: Long = 0, val opening: Long = 0, @SerialName("cash_in") val cashIn: Long = 0,
+    @SerialName("cash_out") val cashOut: Long = 0, val adjusted: Long = 0,
+    @SerialName("closed_today") val closedToday: Boolean = false, val closings: List<Closing> = emptyList(),
+)
+
+@Serializable
+data class CloseResult(val expected: Long = 0, val counted: Long = 0, val difference: Long = 0)
+
+@Serializable
+data class ExpenseRow(
+    val id: Int, val category: String = "", val amount: Long = 0, val date: DateFa? = null, val account: String = "",
+    @SerialName("account_label") val accountLabel: String = "", val technician: String = "", val note: String = "",
+    val photo: String = "",
+)
+
+@Serializable
+data class CategorySum(val name: String = "", val amount: Long = 0)
+
+@Serializable
+data class Expenses(
+    val month: MonthInfo = MonthInfo(), val total: Long = 0,
+    @SerialName("by_category") val byCategory: List<CategorySum> = emptyList(),
+    val rows: List<ExpenseRow> = emptyList(), val more: Int = 0,
+    val categories: List<Named> = emptyList(), val technicians: List<Named> = emptyList(),
+)
+
+@Serializable
+data class Saved(val id: Int = 0, val warning: String = "")
+
+@Serializable
+data class UnpaidJob(val id: Int, val no: Int = 0, val date: DateFa? = null, val bike: String = "", val balance: Long = 0)
+
+@Serializable
+data class Debtor(val customer: CustomerBrief, val balance: Long = 0, val message: String = "", val jobs: List<UnpaidJob> = emptyList())
+
+@Serializable
+data class Debtors(val total: Long = 0, val results: List<Debtor> = emptyList())
 
 @Serializable
 data class Approval(

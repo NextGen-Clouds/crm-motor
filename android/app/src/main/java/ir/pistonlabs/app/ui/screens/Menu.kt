@@ -1,5 +1,6 @@
 package ir.pistonlabs.app.ui.screens
 
+import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.MoneyOff
+import androidx.compose.material.icons.rounded.NotificationImportant
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -76,7 +78,6 @@ import androidx.compose.ui.unit.dp
 import ir.pistonlabs.app.BuildConfig
 import ir.pistonlabs.app.Container
 import ir.pistonlabs.app.data.Account
-import ir.pistonlabs.app.data.AppRelease
 import ir.pistonlabs.app.data.Me
 import ir.pistonlabs.app.data.Prefs
 import ir.pistonlabs.app.ui.components.CardBox
@@ -85,7 +86,6 @@ import ir.pistonlabs.app.ui.components.Pill
 import ir.pistonlabs.app.ui.theme.Brand
 import ir.pistonlabs.app.ui.theme.LocalExtra
 import ir.pistonlabs.app.util.Fa
-import ir.pistonlabs.app.util.Intents
 import ir.pistonlabs.app.util.Jalali
 import ir.pistonlabs.app.work.Work
 import kotlinx.coroutines.launch
@@ -99,7 +99,7 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
     val scope = rememberCoroutineScope()
     val prefs by c.session.prefs.collectAsState(initial = Prefs())
     var me by remember { mutableStateOf<Me?>(null) }
-    var release by remember { mutableStateOf<AppRelease?>(null) }
+    val release by c.updater.release.collectAsState()
     var askLogout by remember { mutableStateOf(false) }
     val canLock = remember {
         BiometricManager.from(context).canAuthenticate(
@@ -109,7 +109,6 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
 
     LaunchedEffect(Unit) {
         runCatching { c.api.me() }.onSuccess { me = it; c.session.updateMe(it) }
-        release = runCatching { c.api.appRelease() }.getOrNull()?.takeIf { it.versionCode > BuildConfig.VERSION_CODE && it.url.isNotBlank() }
     }
 
     val p = account.perms
@@ -129,9 +128,9 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
     val money = listOf(
         MenuItem("خلاصه امروز", Icons.Rounded.NightsStay, Brand.Violet) { nav.web("/evening/", "خلاصه امروز") },
         MenuItem("گرانی یک‌جا", Icons.Rounded.Percent, Brand.Rose) { nav.web("/prices/", "گرانی یک‌جا") },
-        MenuItem("صندوق و بانک", Icons.Rounded.Wallet, Brand.Green) { nav.web("/money/", "صندوق و بانک") },
-        MenuItem("بدهکاران", Icons.Rounded.MoneyOff, Brand.Rose) { nav.web("/debtors/", "بدهکاران") },
-        MenuItem("هزینه‌ها", Icons.AutoMirrored.Rounded.ReceiptLong, Brand.Amber) { nav.web("/expenses/", "هزینه‌ها") },
+        MenuItem("صندوق و بانک", Icons.Rounded.Wallet, Brand.Green) { nav.money() },
+        MenuItem("بدهکاران", Icons.Rounded.MoneyOff, Brand.Rose) { nav.debtors() },
+        MenuItem("هزینه‌ها", Icons.AutoMirrored.Rounded.ReceiptLong, Brand.Amber) { nav.expenses() },
         MenuItem("گزارش و سود", Icons.Rounded.BarChart, Brand.Blue) { nav.web("/report/", "گزارش") },
         MenuItem("تأمین‌کننده‌ها", Icons.Rounded.LocalShipping, Brand.Slate) { nav.web("/suppliers/", "تأمین‌کننده‌ها") },
         MenuItem("حساب تعمیرکارها", Icons.Rounded.Engineering, Brand.Violet) { nav.web("/technicians/", "تعمیرکارها") },
@@ -183,7 +182,7 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
         release?.let { r ->
             item {
                 CardBox(Modifier.padding(16.dp, 14.dp, 16.dp, 0.dp), color = Brand.Green.copy(alpha = 0.1f),
-                    onClick = { Intents.open(context, BuildConfig.SITE_URL + r.url) }) {
+                    onClick = { c.updater.show() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.SystemUpdate, null, tint = Brand.Green)
                         Spacer(Modifier.width(10.dp))
@@ -191,7 +190,7 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
                             Text("نسخه تازه پیستون آمد (${Fa.digits(r.versionName)})", style = MaterialTheme.typography.titleSmall)
                             if (r.notes.isNotBlank()) Text(r.notes, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.ink2)
                         }
-                        Pill("دانلود", Brand.Green, solid = true)
+                        Pill("به‌روزرسانی", Brand.Green, solid = true)
                     }
                 }
             }
@@ -227,6 +226,16 @@ fun MoreScreen(c: Container, account: Account, nav: Nav) {
                 }
                 SettingRow(Icons.Rounded.NotificationsActive, "خبر فوری", "مشتری برآورد را تأیید کرد یا نوبت آنلاین خواست") {
                     Switch(prefs.events, { v -> scope.launch { c.session.setEvents(v) } })
+                }
+                HorizontalDivider(color = LocalExtra.current.line)
+                LinkRow(Icons.Rounded.NotificationImportant, "اعلان‌ها نمی‌آید؟", "گوشی را بررسی و درست کنید") { nav.notifications() }
+                HorizontalDivider(color = LocalExtra.current.line)
+                LinkRow(Icons.Rounded.SystemUpdate, "بررسی نسخه تازه", "نسخه این گوشی: ${Fa.digits(BuildConfig.VERSION_NAME)}") {
+                    scope.launch {
+                        val answered = c.updater.check()
+                        if (c.updater.release.value == null) Toast.makeText(context,
+                            if (answered) "آخرین نسخه را دارید." else "اینترنت وصل نیست؛ بعداً دوباره بزنید.", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 HorizontalDivider(color = LocalExtra.current.line)
                 Row(Modifier.fillMaxWidth().clickable { nav.devices() }.padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -292,6 +301,18 @@ private fun Tile(item: MenuItem, modifier: Modifier) {
         }
         Spacer(Modifier.height(8.dp))
         Text(item.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun LinkRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = LocalExtra.current.muted)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = LocalExtra.current.muted)
+        }
     }
 }
 

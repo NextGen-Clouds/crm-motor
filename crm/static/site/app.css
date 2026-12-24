@@ -23,3 +23,13 @@
 @media (min-width: 900px) {
   .app-hero { grid-template-columns: 1.05fr 1fr; }
 }
+.app-qr { display: flex; align-items: center; gap: 16px; margin-top: 22px; padding: 14px 16px; border-radius: 18px; background: #fff; border: 1px solid var(--line); max-width: 460px; }
+.app-qr span { flex: none; width: 112px; }
+.app-qr svg { display: block; width: 100%; height: auto; }
+.app-qr p { color: var(--ink-2); font-size: .95rem; }
+.app-qr b { display: block; color: var(--navy); }
+.app-started { margin-top: 24px; padding: 18px 20px; border-radius: 20px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #064e3b; }
+.app-started b { display: flex; align-items: center; gap: 8px; font-size: 1.12rem; }
+.app-started ol, .app-install ol { list-style-type: persian; }
+.app-started ol { margin: 10px 0 12px; padding-inline-start: 1.2rem; display: grid; gap: 6px; }
+.app-started a { font-weight: 700; text-decoration: underline; }

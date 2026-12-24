@@ -5,10 +5,12 @@
 کنار دیتابیس پلتفرم (SITE_CONFIG_FILE) می‌ماند و بر پیش‌فرض مقدم است. فایل هر بار خوانده می‌شود
 (کوچک است) تا چند پردازش gunicorn همیشه مقدار تازه را ببینند.
 """
+import hashlib
 import json
 import os
 import re
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
@@ -148,7 +150,10 @@ def app_release():
         out["version_code"] = int(out["version_code"])
     except (TypeError, ValueError):
         out["version_code"] = 0
-    out["url"] = "/app/piston.apk" if app_file(out["file"]) else ""
+    path = app_file(out["file"])
+    out["url"] = "/app/piston.apk" if path else ""
+    if path:  # شماره نسخه همیشه همان است که داخل خود فایل نوشته شده
+        out.update({k: v for k, v in _apk_facts(*_apk_key(path)).items() if k in APP_DEFAULTS and v})
     return out
 
 
@@ -166,6 +171,34 @@ def app_file(name=None):
     return path if path.is_file() else None
 
 
+def _apk_key(path):
+    stat = path.stat()
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+@lru_cache(maxsize=4)
+def _apk_facts(path, mtime_ns, size):
+    """نسخه و اثر انگشت فایل منتشرشده؛ با عوض شدن فایل دوباره حساب می‌شود."""
+    from . import apk
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+        found = apk.info(f) or {}
+    return {"size": size, "sha256": digest.hexdigest(),
+            "version_code": found.get("version_code", 0), "version_name": found.get("version_name", "")}
+
+
+def app_checksum():
+    """{size, sha256} فایل منتشرشده؛ اپ بعد از دانلود نسخه تازه با همین می‌سنجد که فایل سالم و کامل رسیده."""
+    path = app_file()
+    if path is None:
+        return {}
+    facts = _apk_facts(*_apk_key(path))
+    return {"size": facts["size"], "sha256": facts["sha256"]}
+
+
 def publish_app(upload, version_code, version_name, notes):
     """APK تازه را ذخیره می‌کند (فایل موقت + جابه‌جایی) و نسخه‌های قبلی را پاک می‌کند."""
     folder = app_dir()
@@ -181,6 +214,23 @@ def publish_app(upload, version_code, version_name, notes):
         if old.name != name:
             old.unlink(missing_ok=True)
     return name
+
+
+def app_offer(request):
+    """معرفی اپ اندروید در سایت و داخل تعمیرگاه، یا None وقتی منتشر نشده یا صفحه داخل خود اپ باز است.
+
+    get: صفحه‌ای که دانلود را شروع می‌کند و همان‌جا راه نصب را نشان می‌دهد. android: بازدیدکننده با گوشی اندروید آمده.
+    """
+    agent = request.META.get("HTTP_USER_AGENT", "")
+    if "PistonApp" in agent:
+        return None
+    path = app_file()
+    if path is None:
+        return None
+    site = f"{request.scheme}://{settings.TENANT_DOMAIN}" if settings.TENANT_DOMAIN else ""
+    return {"url": f"{site}/app/", "get": f"{site}/app/?get=1", "version": app_release()["version_name"],
+            "size_mb": round(path.stat().st_size / 1048576, 1), "android": "Android" in agent,
+            "iphone": "iPhone" in agent or "iPad" in agent}
 
 
 CRASH_KEEP = 300

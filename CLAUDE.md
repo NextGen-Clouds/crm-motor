@@ -24,6 +24,8 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   never by an nginx `/media` alias. Backups go through `deploy/snapshot.py`.
 - Public site helper "Osta": fixed answers in `crm/static/site/osta.js` (see `docs/osta.md`). When a feature, its name or a price rule
   changes, update the matching answer.
+- Android app in `android/`; publishing is by the user in panel ← «اپ». Cash, expense and closing writes go through `crm/money_actions.py`
+  (web and app share it). The signing key files are git-ignored and must never be committed.
 - SMS: always through `crm/sms.py` (Farapayamak account set in `/panel/sms/`, each shop pays from its own
   `ShopAccount.sms_credit`; main shop unlimited, demo never sends). Credentials stay in `site.json` on the server, never in git.
 - Online payment: always through `crm/payments.py` (Zarinpal or Zibal, set in `/panel/payment/`); the amount comes

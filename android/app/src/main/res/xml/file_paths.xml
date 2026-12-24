@@ -4,4 +4,6 @@
     <cache-path name="camera" path="camera/" />
     <!-- عکس فاکتور برای فرستادن در واتساپ -->
     <cache-path name="share" path="share/" />
+    <!-- فایل نسخه تازه اپ برای نصب‌کننده اندروید -->
+    <cache-path name="update" path="update/" />
 </paths>

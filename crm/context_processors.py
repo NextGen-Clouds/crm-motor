@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
+from . import sitecfg
 from .models import ShopSettings
 from .permissions import Acl, can
 from .version import app_version
@@ -74,10 +75,11 @@ def shop(request):
             "name_en": settings.BRAND_NAME_EN,
             "tagline": settings.BRAND_TAGLINE,
             "company": settings.BRAND_COMPANY,
-        }
+        },
+        "app_offer": SimpleLazyObject(lambda: sitecfg.app_offer(request)),
     }
     if getattr(request, "urlconf", None) == "crm.site_urls":
-        from . import seo, sitecfg
+        from . import seo
 
         # آدرس اصلی همین صفحه (بدون www و پارامترها) و کدهای تأیید Search Console
         ctx["canonical"] = seo.absolute(request, request.path)

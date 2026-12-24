@@ -24,13 +24,17 @@ import ir.pistonlabs.app.data.Me
 import ir.pistonlabs.app.data.Perms
 import ir.pistonlabs.app.data.json
 import ir.pistonlabs.app.ui.screens.CustomerScreen
+import ir.pistonlabs.app.ui.screens.DebtorsScreen
 import ir.pistonlabs.app.ui.screens.DueScreen
+import ir.pistonlabs.app.ui.screens.ExpensesScreen
 import ir.pistonlabs.app.ui.screens.FinderScreen
 import ir.pistonlabs.app.ui.screens.HomeScreen
 import ir.pistonlabs.app.ui.screens.IntakeScreen
 import ir.pistonlabs.app.ui.screens.JobDetailScreen
 import ir.pistonlabs.app.ui.screens.LoginScreen
+import ir.pistonlabs.app.ui.screens.MoneyScreen
 import ir.pistonlabs.app.ui.screens.Nav
+import ir.pistonlabs.app.ui.screens.NotifyScreen
 import ir.pistonlabs.app.ui.screens.ScannedBike
 import ir.pistonlabs.app.ui.screens.ScannerView
 import ir.pistonlabs.app.ui.screens.SearchScreen
@@ -79,6 +83,8 @@ class ScreensTest {
         c = Container(ApplicationProvider.getApplicationContext(), server.url("/api/v1/"))
         val me = json.decodeFromString<Me>(Fixtures.read("me")).copy(token = "pst_test")
         c.session.signIn("demo.pistonlabs.ir", me)
+        c.session.closeNotifyHint()
+        Unit
     }
 
     @After
@@ -241,5 +247,107 @@ class ScreensTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("افزودن به کارت کار")).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/13-job-add-line.png")
+    }
+
+    // ---------- نسخه ۱.۴: پول، اعلان‌ها، به‌روزرسانی ----------
+
+    private fun waitText(text: String) = rule.waitUntil(10_000) {
+        rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** با پنجره‌های روی صفحه (برگه پایین، پیام) */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    private fun screen(name: String) {
+        rule.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun money() = shot("30-money", "مانده اول") { MoneyScreen(c, nav, onBack = {}) }
+    @Test fun moneyDark() = shot("30-money-dark", "مانده اول", dark = true) { MoneyScreen(c, nav, onBack = {}) }
+    @Test fun expenses() = shot("33-expenses", "جمع هزینه‌ها") { ExpensesScreen(c, account, nav, onBack = {}) }
+    @Test fun debtors() = shot("35-debtors", "جمع طلب") { DebtorsScreen(c, nav, onBack = {}) }
+
+    @Test
+    fun closeCash() {
+        shot("31-cash-close", "مانده اول") { MoneyScreen(c, nav, onBack = {}) }
+        rule.onNode(hasText("صندوق امروز بسته شده", substring = true)).performClick()
+        waitText("طبق برنامه باید")
+        rule.onNodeWithText("پولی که شمردید (تومان)").performTextInput("13000000")
+        waitText("کسری ۵۰٬۰۰۰")
+        screen("31-cash-close")
+        rule.onNodeWithText("بستن صندوق").performScrollTo().performClick()
+        waitText("کسری ۵۰٬۰۰۰ تومان در دفتر")
+        val sent = generateSequence { server.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS) }.first { it.method == "POST" }
+        val body = sent.body.readUtf8()
+        org.junit.Assert.assertTrue(body, body.contains("\"counted\":\"13000000\"") && body.contains("submission_id"))
+    }
+
+    @Test
+    fun moveMoney() {
+        shot("32-money-move", "مانده اول") { MoneyScreen(c, nav, onBack = {}) }
+        rule.onNodeWithText("جابه‌جایی پول").performClick()
+        waitText("برداشت شخصی")
+        rule.onNodeWithText("برداشت شخصی").performClick()
+        rule.onNodeWithText("مبلغ (تومان)").performTextInput("250000")
+        screen("32-money-move")
+        rule.onNodeWithText("ثبت").performScrollTo().performClick()
+        waitText("ثبت شد.")
+        val sent = generateSequence { server.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS) }.first { it.method == "POST" }
+        val body = sent.body.readUtf8()
+        org.junit.Assert.assertTrue(body, body.contains("\"kind\":\"out\"") && body.contains("\"amount\":\"250000\""))
+    }
+
+    @Test
+    fun addExpense() {
+        shot("34-expense-new", "جمع هزینه‌ها") { ExpensesScreen(c, account, nav, onBack = {}) }
+        rule.onNodeWithText("ثبت هزینه").performClick()
+        waitText("برای چه؟")
+        rule.onNodeWithText("مبلغ (تومان)").performTextInput("150000")
+        screen("34-expense-new")
+        rule.onAllNodes(hasText("بنویسید برای چه بود")).assertCountEquals(1)
+    }
+
+    @Test
+    fun receiveFromDebtor() {
+        shot("36-receive", "جمع طلب") { DebtorsScreen(c, nav, onBack = {}) }
+        rule.onAllNodes(hasText("دریافت پول"))[0].performClick()
+        waitText("ثبت دریافت ۱٬۷۰۰٬۰۰۰")
+        screen("36-receive")
+    }
+
+    @Test
+    fun notifyHelp() {
+        shot("37-notify", "محدودیت باتری") { NotifyScreen(c, onBack = {}, vendor = ir.pistonlabs.app.util.Vendor.XIAOMI) }
+        rule.onAllNodes(hasText("مخصوص شیائومی", substring = true)).assertCountEquals(1)
+    }
+
+    @Test
+    fun homeHintCanBeClosedForGood() {
+        runBlocking { c.session.closeNotifyHint(false) }
+        shot("38-home-hint", "شاید اعلان‌ها") { HomeScreen(c, account, nav) }
+        rule.onNodeWithContentDescription("بستن").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("شاید اعلان‌ها", substring = true)).fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(5_000) { runBlocking { c.session.notifyHintClosed() } }
+    }
+
+    @Test
+    fun updateMessage() {
+        val normal = server.dispatcher
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                if (request.path == "/api/v1/app/") okhttp3.mockwebserver.MockResponse().setBody("""{"version_code":99,"version_name":"1.5.0",
+                    "notes":"صندوق و هزینه‌ها داخل خود اپ، و رفع چند اشکال.","url":"/app/piston.apk","size":4400000,"sha256":"00"}""")
+                else if (request.path == "/app/piston.apk") okhttp3.mockwebserver.MockResponse().setBody("broken")
+                else normal.dispatch(request)
+        }
+        runBlocking { c.updater.check() }
+        shot("39-update", "داخل تعمیرگاه") {
+            HomeScreen(c, account, nav)
+            ir.pistonlabs.app.ui.components.UpdateDialog(c.updater)
+        }
+        screen("39-update")
+        rule.onNodeWithText("به‌روزرسانی").performClick()
+        waitText("کامل نرسید")
+        rule.onAllNodes(hasText("دانلود از سایت")).assertCountEquals(1)
     }
 }

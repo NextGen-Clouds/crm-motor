@@ -31,6 +31,7 @@ class Entry:
     url: str = ""
     sub: str = ""
     order: int = 0
+    job: int = 0  # شماره کارت کار، برای باز کردنش در اپ
     balance: int = field(default=0)
 
     @property
@@ -55,7 +56,7 @@ def entries(start=None, end=None):
             p.date, account_for_method(p.method), p.amount,
             f"دریافت از {customer.full_name or customer.phone}", "job",
             reverse("crm:job_detail", args=[p.visit_id]),
-            f"کار #{p.visit_id} – {p.get_method_display()}", p.pk,
+            f"کار #{p.visit_id} – {p.get_method_display()}", p.pk, p.visit_id,
         ))
     for s in _in_range(Sale.objects.prefetch_related("lines"), start, end):
         rows.append(Entry(

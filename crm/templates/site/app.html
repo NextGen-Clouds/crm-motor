@@ -2,6 +2,7 @@
 {% load static crm_tags %}
 {% block title %}دانلود اپ اندروید پیستون | نرم‌افزار تعمیرگاه موتور{% endblock %}
 {% block description %}اپ اندروید پیستون برای تعمیرگاه موتورسیکلت: پذیرش موتور با عکس، کارت کار، پیامک به مشتری، ویجت و یادآوری صبح.{% endblock %}
+{% block head_extra %}{% if start %}<meta http-equiv="refresh" content="1;url=/app/piston.apk">{% endif %}{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'site/app.css' %}">{% endblock %}
 {% block content %}
 <main class="app-page">
@@ -11,11 +12,19 @@
         <span class="overline">اپ اندروید پیستون</span>
         <h1>تعمیرگاه <span>در جیب شما</span></h1>
         <p class="lead">همان پیستون، سریع‌تر و راحت‌تر روی گوشی: پذیرش موتور با دوربین، کارت کار، تماس و پیامک به مشتری با یک لمس، و ویجت کارهای امروز روی صفحه گوشی.</p>
-        {% if published %}
+        {% if start %}
+        <div class="app-started" role="status">
+          <b>{% icon "check-circle" %}دانلود شروع شد</b>
+          <ol><li>بالای صفحه را پایین بکشید و فایل دانلودشده را بزنید.</li><li>اگر گوشی پرسید، «اجازه نصب از این منبع» را روشن کنید و برگردید.</li><li>«نصب» را بزنید و با همان حساب پیستون وارد شوید.</li></ol>
+          <a href="/app/piston.apk" download>دانلود شروع نشد؟ این‌جا را بزنید</a>
+        </div>
+        {% elif published %}
         <div class="app-get">
-          <a class="btn primary lg" href="/app/piston.apk" download>{% icon "arrow-down" %}دانلود اپ اندروید</a>
+          {% if not app_offer.iphone %}<a class="btn primary lg" href="/app/piston.apk" download>{% icon "arrow-down" %}دانلود اپ اندروید</a>{% endif %}
           <span class="meta">نسخه <span dir="ltr">{{ app.version_name }}</span> · {{ size_mb|fa }} مگابایت · اندروید ۷ به بالا</span>
         </div>
+        {% if app_offer.iphone %}<p class="app-soon">{% icon "mobile" %} این فایل فقط برای اندروید است. روی آیفون، پیستون را در Safari باز کنید و از دکمهٔ اشتراک‌گذاری «افزودن به صفحهٔ اصلی» را بزنید؛ مثل اپ باز می‌شود.</p>
+        {% elif not app_offer.android %}<div class="app-qr"><span aria-hidden="true">{{ qr }}</span><p><b>با کامپیوتر آمده‌اید؟</b>دوربین گوشی اندرویدتان را روی این کد بگیرید تا اپ روی همان گوشی دانلود شود.</p></div>{% endif %}
         {% if app.notes %}<p class="app-soon">تازه‌ها: {{ app.notes }}</p>{% endif %}
         {% else %}
         <p class="app-soon">{% icon "clock" %} اپ اندروید به‌زودی همین‌جا منتشر می‌شود. تا آن موقع پیستون روی مرورگر گوشی هم کامل کار می‌کند: <a href="/login/">ورود به برنامه</a></p>
@@ -44,7 +53,7 @@
         <li>فایل را باز کنید؛ اگر گوشی پرسید، <b>«اجازه نصب از این منبع»</b> را روشن کنید.</li>
         <li>اپ را باز کنید و <b>آدرس تعمیرگاه یا موبایل خودتان</b> را بنویسید؛ با همان رمز همیشگی یا کد پیامکی وارد شوید.</li>
       </ol>
-      <p class="note">اشتراک و اطلاعات همان نسخه وب است؛ اپ جدا پول نمی‌گیرد. نسخه تازه که بیاید، در منوی اپ خبر می‌دهد.</p>
+      <p class="note">اشتراک و اطلاعات همان نسخه وب است؛ اپ جدا پول نمی‌گیرد. نسخه تازه که بیاید، خود اپ خبر می‌دهد و همان‌جا به‌روز می‌شود.</p>
     </section>
   </div>
 </main>

@@ -4,7 +4,9 @@
 هر کار در «چه کسی چه کرد» ثبت می‌شود.
 """
 import datetime
+import mimetypes
 import secrets
+import uuid
 from urllib.parse import quote
 
 from django.conf import settings
@@ -12,21 +14,24 @@ from django.contrib.auth import login as auth_login, user_logged_in
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import F, Max, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import FileResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
-from .. import activity, booking, job_actions, rewards, scan, services, sitecfg, sms, tenancy
+from .. import accounting, activity, booking, job_actions, money_actions, rewards, scan, services, sitecfg, sms, tenancy
 from ..auth import ShopLoginForm, fail_key, remember_shop
-from ..forms import JobEditForm, JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm
+from ..forms import (
+    CashClosingForm, CashMoveForm, ExpenseForm, JobEditForm, JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm,
+)
 from ..models import (
-    ApiToken, Appointment, Customer, JobLine, JobPhoto, JobVoice, Reminder, ServicePackage, ServiceType, ShopSettings,
-    Technician, Visit,
+    ApiToken, Appointment, CashClosing, CashMove, Customer, Expense, ExpenseCategory, JobLine, JobPhoto, JobVoice, Reminder,
+    ServicePackage, ServiceType, ShopSettings, Technician, Visit,
 )
 from ..permissions import ROLE_LABELS, can, is_owner, job_visible, my_technician, perms_for, role_of, safe_next, visible_jobs
-from ..photos import read_image
+from ..photos import ERROR_NOT_IMAGE, read_image, set_photo
 from ..templatetags.crm_tags import jdate
 from ..utils import jalali_str, normalize_phone, to_en_digits
 from . import serialize as S
@@ -535,19 +540,23 @@ def job_photos(request, pk):
     return ok({"job": S.job_full(request, _job(pk))}, status=201)
 
 
+def _image(file):
+    if not file:
+        raise ApiError(404, "not_found", "عکس پیدا نشد.")
+    try:
+        handle = file.open("rb")
+    except (OSError, ValueError) as exc:
+        raise ApiError(404, "not_found", "عکس پیدا نشد.") from exc
+    response = FileResponse(handle, content_type=mimetypes.guess_type(file.name)[0] or "image/jpeg")
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
+
+
 @api()
 def photo_file(request, photo_id):
     photo = get_object_or_404(JobPhoto, pk=photo_id)
     _mine(request, photo.visit_id)
-    try:
-        handle = photo.image.open("rb")
-    except (OSError, ValueError) as exc:
-        raise ApiError(404, "not_found", "عکس پیدا نشد.") from exc
-    import mimetypes
-
-    response = FileResponse(handle, content_type=mimetypes.guess_type(photo.image.name)[0] or "image/jpeg")
-    response["Cache-Control"] = "private, max-age=86400"
-    return response
+    return _image(photo.image)
 
 
 @api(methods=("POST",), need=("prices",))
@@ -798,6 +807,144 @@ def due_send_all(request):
     return ok({"sent": sent, "failed": failed})
 
 
+# ---------- صندوق، هزینه‌ها و بدهکاران (فقط مدیر) ----------
+
+MAX_BOOK_ROWS = 400  # ردیف‌های یک ماه در اپ؛ بیشترش در نسخه وب
+
+
+def _month_info(request):
+    from ..views_money import _month
+
+    m = _month(request)
+    return m, {"label": m["label"], "offset": m["offset"], "prev": m["prev"], "next": m["next"]}
+
+
+def _submission(data):
+    try:
+        return uuid.UUID(str(data.get("submission_id") or ""))
+    except ValueError:
+        return None
+
+
+@api(methods=("GET", "POST"), owner=True)
+def money(request):
+    """?m=0|-1|… ماه شمسی، ?acc=cash|bank. POST: جابه‌جایی پول (kind, amount, date, account, note)."""
+    if request.method == "POST":
+        data = body(request)
+        form = CashMoveForm(data)
+        if not form.is_valid():
+            raise invalid(form)
+        move = money_actions.add_move(request, form, _submission(data))
+        return ok({"id": move.pk}, status=201)
+    month, info = _month_info(request)
+    account = request.GET.get("acc")
+    if account not in accounting.ACCOUNT_LABELS:
+        account = None
+    book = accounting.cashbook(month["start"], month["end"], account)
+    today = accounting.day_summary()
+    return ok({
+        "balances": accounting.balances(), "today": today, "month": info, "account": account or "",
+        "opening": book["opening"], "closing": book["closing"], "total_in": book["total_in"], "total_out": book["total_out"],
+        "rows": [{
+            "title": e.title, "sub": e.sub, "kind": e.kind, "date": S.d(e.date), "account": e.account,
+            "account_label": e.account_label, "amount": e.amount, "balance": e.balance, "job": e.job or None,
+            "move": e.order if e.kind == "move" else None, "web_url": e.url,
+        } for e in book["rows"][:MAX_BOOK_ROWS]],
+        "more": max(0, len(book["rows"]) - MAX_BOOK_ROWS),
+        "closed_today": CashClosing.objects.filter(date=timezone.localdate()).exists(),
+        "kinds": [{"code": c, "label": l} for c, l in CashMove.KIND_CHOICES],
+    })
+
+
+@api(methods=("DELETE",), owner=True)
+def money_move(request, pk):
+    money_actions.delete_move(request, get_object_or_404(CashMove, pk=pk))
+    return ok()
+
+
+@api(methods=("GET", "POST"), owner=True)
+def money_close(request):
+    """بستن صندوق امروز. GET: پول نقدی که باید در کشو باشد. POST: {counted, note} ← اختلاف."""
+    today = timezone.localdate()
+    if request.method == "POST":
+        data = body(request)
+        form = CashClosingForm(data)
+        if not form.is_valid():
+            raise invalid(form)
+        closing = money_actions.close_cash(request, form, _submission(data))
+        return ok({"expected": closing.expected, "counted": closing.counted, "difference": closing.difference}, status=201)
+    expected = accounting.cash_expected(today)
+    rows = accounting.cash_day_rows(today)
+    flows = [e.amount for e in rows if e.kind != "closing"]
+    closings = list(CashClosing.objects.all()[:10])
+    return ok({
+        "expected": expected, "opening": expected - sum(e.amount for e in rows),
+        "cash_in": sum(a for a in flows if a > 0), "cash_out": -sum(a for a in flows if a < 0),
+        "adjusted": sum(e.amount for e in rows if e.kind == "closing"),
+        "closed_today": any(c.date == today for c in closings),
+        "closings": [{"id": c.pk, "at": S.d(c.created_at), "expected": c.expected, "counted": c.counted,
+                      "difference": c.difference, "note": c.note, "by": c.username} for c in closings],
+    })
+
+
+def _expense(e):
+    return {"id": e.pk, "category": str(e.category), "amount": e.amount, "date": S.d(e.date), "account": e.account,
+            "account_label": e.get_account_display(), "technician": str(e.technician) if e.technician_id else "",
+            "note": e.note, "photo": f"/api/v1/expenses/{e.pk}/photo/" if e.photo else ""}
+
+
+@api(methods=("GET", "POST"), owner=True)
+def expenses(request):
+    """هزینه‌های یک ماه (?m=). POST: JSON یا فرم چندبخشی با photo (عکس رسید)."""
+    if request.method == "POST":
+        data = body(request)
+        form = ExpenseForm(data)
+        if not form.is_valid():
+            raise invalid(form)
+        expense, created = money_actions.add_expense(request, form, _submission(data))
+        photo, warning = request.FILES.get("photo"), ""
+        if created and photo and not set_photo(expense, photo):
+            warning = "هزینه ثبت شد ولی " + ERROR_NOT_IMAGE
+        return ok({"id": expense.pk, "warning": warning}, status=201)
+    month, info = _month_info(request)
+    rows = Expense.objects.filter(date__gte=month["start"], date__lte=month["end"]).select_related("category", "technician")
+    by_category = accounting.expenses_by_category(month["start"], month["end"])
+    return ok({
+        "month": info, "total": sum(c["amount"] for c in by_category), "by_category": by_category,
+        "rows": [_expense(e) for e in rows[:MAX_BOOK_ROWS]], "more": max(0, len(rows) - MAX_BOOK_ROWS),
+        "categories": [{"id": c.pk, "name": c.name} for c in ExpenseCategory.objects.filter(is_active=True)],
+        "technicians": [{"id": t.pk, "name": t.name} for t in Technician.objects.filter(is_active=True)],
+    })
+
+
+@api(methods=("DELETE",), owner=True)
+def expense(request, pk):
+    money_actions.delete_expense(request, get_object_or_404(Expense.objects.select_related("category"), pk=pk))
+    return ok()
+
+
+@api(owner=True)
+def expense_photo(request, pk):
+    return _image(get_object_or_404(Expense, pk=pk).photo)
+
+
+@api(owner=True)
+def debtors(request):
+    """بدهکاران و کارهای تسویه‌نشده هر کدام (برای «دریافت پول» از همین صفحه)."""
+    shop = ShopSettings.load()
+    rows = services.debtors()
+    unpaid = {}
+    visits = (Visit.objects.filter(status=Visit.STATUS_DELIVERED).annotate(got=Coalesce(Sum("payments__amount"), 0))
+              .filter(total_price__gt=F("got")).select_related("motorcycle").order_by("date", "id"))
+    for v in visits:
+        unpaid.setdefault(v.motorcycle.customer_id, []).append(
+            {"id": v.pk, "no": v.no, "date": S.d(v.date), "bike": v.motorcycle.title or "موتور",
+             "balance": v.total_price - v.got})
+    return ok({"total": sum(b for _, b in rows), "results": [
+        {"customer": S.customer_brief(c), "balance": b, "message": services.debt_message(c, b, shop),
+         "jobs": unpaid.get(c.pk, [])} for c, b in rows]})
+
+
 # ---------- خبرهای تازه (برای اعلان گوشی، هر ۱۵ دقیقه) ----------
 
 @api()
@@ -850,6 +997,6 @@ def app_info(request):
     """بدون ورود: آخرین نسخه اپ و لینک دانلود (روی سایت هم کار می‌کند)."""
     from django.http import JsonResponse
 
-    info = sitecfg.app_release()
+    info = {**sitecfg.app_release(), **sitecfg.app_checksum()}
     return JsonResponse({"api": API_VERSION, "min_app": MIN_APP_VERSION, **info},
                         json_dumps_params={"ensure_ascii": False})

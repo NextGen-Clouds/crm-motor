@@ -52,6 +52,7 @@ import ir.pistonlabs.app.data.Prefs
 import ir.pistonlabs.app.ui.AuthFlow
 import ir.pistonlabs.app.ui.MainFlow
 import ir.pistonlabs.app.ui.components.PrimaryButton
+import ir.pistonlabs.app.ui.components.UpdateDialog
 import ir.pistonlabs.app.ui.theme.PistonTheme
 import ir.pistonlabs.app.util.Crash
 import kotlinx.coroutines.launch
@@ -102,6 +103,9 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
+                    // با هر ورود و هر بار باز شدن: نسخه این گوشی با نسخه سرور یکی است؟
+                    LaunchedEffect(acc?.token) { c.updater.check() }
+                    if (acc == null || !p.lock || !locked) UpdateDialog(c.updater)
                     LaunchedEffect(p.lock, acc != null, locked) { if (p.lock && acc != null && locked) unlock() }
                 }
             }
@@ -123,6 +127,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         // بعد از ۲ دقیقه بیرون بودن، دوباره قفل
         if (pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > 120_000) locked = true
+        lifecycleScope.launch { c.updater.checkIfOld() }
     }
 
     private fun unlock() {

@@ -35,6 +35,7 @@
   address.addEventListener("input", updateSuffix);
   updateSuffix();
 </script>
+{% include "crm/_app_card.html" %}
 <p class="muted small" style="margin-top:1rem">آدرس را نمی‌دانید؟ مدیر تعمیرگاه می‌تواند شماره موبایلی را که با آن ثبت‌نام کرده بنویسد.</p>
 {% if signup_open %}<p class="small center" style="margin:.5rem 0 0">تعمیرگاه‌تان هنوز در پیستون نیست؟ <a href="/register/"><b>ثبت‌نام رایگان</b></a></p>{% endif %}
 <p class="small center" style="margin:.4rem 0 0"><a href="/">صفحه اصلی پیستون</a></p>

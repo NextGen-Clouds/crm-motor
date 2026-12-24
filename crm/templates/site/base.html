@@ -46,6 +46,7 @@
       <a href="/guide/"{% if request.resolver_match.url_name == "site_guides" or request.resolver_match.url_name == "site_guide" %} aria-current="page"{% endif %}>راهنما</a>
       <a href="/pricing/"{% if request.resolver_match.url_name == "site_pricing" %} aria-current="page"{% endif %}>تعرفه‌ها</a>
       <a href="/#faq">سؤالات متداول</a>
+      {% if app_offer %}<a class="nav-app" href="/app/"{% if request.resolver_match.url_name == "site_app" %} aria-current="page"{% endif %}>{% icon "mobile" %}اپ اندروید</a>{% endif %}
     </nav>
     <div class="nav-actions">
       <a class="btn small ghost-light" href="/login/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M3 12h12m-5-5 5 5-5 5"/></svg>ورود</a>

@@ -486,8 +486,8 @@ tech company. Zero starting capital, very small team.
     - Tests: `gradle testDebugUnitTest` (Robolectric; JSON fixtures in `app/src/test/resources/api/` captured from
       the demo shop) and `gradle recordRoborazziDebug` (screenshots of every screen → `app/build/outputs/roborazzi/`).
       If an API response changes, refresh the fixtures, or `ModelsTest` will catch the mismatch.
-    - Distribution: panel ← «اپ» (`/panel/app/`) uploads the APK (zip check, ≤ 24 MB because nginx allows 25 MB,
-      versionCode must grow); stored next to `site.json` in `app/`, served at `pistonlabs.ir/app/piston.apk`;
+    - Distribution: panel ← «اپ» (`/panel/app/`) uploads the APK (≤ 24 MB because nginx allows 25 MB; package and version are
+      read from the file by `crm/apk.py`, never typed; versionCode must grow); stored next to `site.json` in `app/`, served at `pistonlabs.ir/app/piston.apk`;
       page `pistonlabs.ir/app/`. The app's menu shows «نسخه تازه» when `api/v1/app/` has a bigger version_code.
       The shop's web menu shows an «اپ اندروید» card once a file is published (hidden inside the app).
 
@@ -626,9 +626,25 @@ tech company. Zero starting capital, very small team.
     - The optional local model (`OSTA_LOCAL_MODEL`) stays off: it would need a model on the same small server. `OSTA_ENABLED=0`
       in `.env` brings the old support button back.
 
+49. **Android app 1.4.0 (Dec 2026).** Asked for by the user.
+    - Update inside the app (`util/Updater.kt`, `UpdateDialog`): at every login, every start and after 3 h in the background the app
+      compares its versionCode with `pistonlabs.ir/api/v1/app/`. A newer one opens a dialog → download → check size, sha256, package
+      and version → Android's installer. «بعداً» closes it until the next login/start; `MIN_APP_VERSION` in `crm/api/views.py` above the
+      phone's version removes «بعداً». Versions before 1.4 only show a card in their menu.
+    - Native owner screens (`MoneyScreens.kt`): cashbook + cash closing + money moves, expenses (with receipt photo), debtors (receive
+      money per unpaid job). Shared rules in `crm/money_actions.py` (web and API). `submission_id` on Expense, CashMove, CashClosing
+      (migration 0030) stops double entries when the connection drops. Money is never cached on the phone.
+    - «اعلان‌ها نمی‌آید؟» (`Notify.kt`, `NotifyHealth.kt`): notification permission, battery exemption, brand steps (Xiaomi, Samsung,
+      Huawei, Oppo, Vivo, Tecno), test notification, last background check. A closable card on home when something blocks it.
+    - NOT tried on a real phone here: the installer step, battery dialog and brand setting pages.
+50. **The app on the site (Dec 2026).** `sitecfg.app_offer(request)` (context `app_offer`) is None until an APK is published and inside the
+    app itself. When published: chip in the home hero, «اپ اندروید» in the site menu, FAQ line, structured data; on Android browsers
+    also a card on both login pages and a closable one on the shop dashboard. `/app/?get=1` starts the download and shows the
+    install steps; computers get a QR code, iPhones the add-to-home-screen note.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
-- Android: publish the first APK in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).
+- Android: the user tries 1.4.0 on a real phone and publishes it in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).
 - Confirm the install on 185.226.116.59 worked; if pip cannot reach PyPI from Iran, rerun with `PIP_INDEX_URL`.
 - **HTTPS on pistonlabs.ir (Dec 2026).** DNS `@`, `www`, `*` point to 185.226.116.59 (ArvanCloud DNS, CDN proxy OFF).
   certbot (HTTP-01) failed for every host with `Timeout during connect`: Let's Encrypt, abroad, cannot open port 80

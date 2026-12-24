@@ -48,7 +48,11 @@ import androidx.navigation.navArgument
 import ir.pistonlabs.app.Container
 import ir.pistonlabs.app.data.Account
 import ir.pistonlabs.app.ui.screens.CustomerScreen
+import ir.pistonlabs.app.ui.screens.DebtorsScreen
 import ir.pistonlabs.app.ui.screens.DevicesScreen
+import ir.pistonlabs.app.ui.screens.ExpensesScreen
+import ir.pistonlabs.app.ui.screens.MoneyScreen
+import ir.pistonlabs.app.ui.screens.NotifyScreen
 import ir.pistonlabs.app.ui.screens.DueScreen
 import ir.pistonlabs.app.ui.screens.FinderScreen
 import ir.pistonlabs.app.ui.screens.HomeScreen
@@ -104,6 +108,10 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
             override fun due() = nav.navigate("due")
             override fun web(path: String, title: String) = nav.navigate("web?path=${enc(path)}&title=${enc(title)}")
             override fun devices() = nav.navigate("devices")
+            override fun money() = nav.navigate("money")
+            override fun expenses() = nav.navigate("expenses")
+            override fun debtors() = nav.navigate("debtors")
+            override fun notifications() = nav.navigate("notifications")
             override fun tab(index: Int) = nav.navigate("home?tab=$index") { popUpTo(0) }
             override fun signOut() {
                 scope.launch {
@@ -167,6 +175,10 @@ fun MainFlow(c: Container, account: Account, link: String?, onLinkHandled: () ->
         }
         composable("search") { SearchScreen(c, actions, onBack = { nav.popBackStack() }) }
         composable("due") { DueScreen(c, actions, onBack = { nav.popBackStack() }) }
+        composable("money") { MoneyScreen(c, actions, onBack = { nav.popBackStack() }) }
+        composable("expenses") { ExpensesScreen(c, account, actions, onBack = { nav.popBackStack() }) }
+        composable("debtors") { DebtorsScreen(c, actions, onBack = { nav.popBackStack() }) }
+        composable("notifications") { NotifyScreen(c, onBack = { nav.popBackStack() }) }
         composable("devices") { DevicesScreen(c, onBack = { nav.popBackStack() }) }
         composable("web?path={path}&title={title}", listOf(
             navArgument("path") { defaultValue = "/" }, navArgument("title") { defaultValue = "پیستون" },

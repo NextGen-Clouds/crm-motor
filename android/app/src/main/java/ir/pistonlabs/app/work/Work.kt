@@ -76,6 +76,13 @@ object Work {
 
     fun isEvening(now: Calendar = Calendar.getInstance()): Boolean = now.get(Calendar.HOUR_OF_DAY) >= 19
 
+    /** اعلان آزمایشی از صفحه «اعلان‌ها نمی‌آید؟»؛ false یعنی اجازه اعلان بسته است */
+    fun showTest(context: Context): Boolean {
+        if (!mayNotify(context) || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        show(context, 3, EVENTS, "پیستون", "اعلان‌ها درست کار می‌کنند ✓", "piston://home", high = true)
+        return true
+    }
+
     /** متن اعلان صبح؛ اگر چیزی برای گفتن نیست null */
     fun morningText(d: Dashboard): String? {
         val parts = buildList {

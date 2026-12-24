@@ -74,6 +74,18 @@ body.home .nav { background: #fff; color: var(--night); border-bottom: 1px solid
 .cta .btn { font-size: 1.04rem; padding: 0 24px; min-height: 56px; gap: 11px; }
 .cta .btn.primary { gap: 22px; }
 .cta .i { width: 22px; height: 22px; stroke-width: 1.8; }
+/* اپ اندروید: وقتی در پنل منتشر شد، زیر دکمه‌های بالای صفحه و در منو دیده می‌شود */
+.app-chip { display: flex; align-items: center; gap: 13px; width: fit-content; min-width: 330px; margin-top: 16px; padding: 10px 12px; border-radius: 17px; color: #fff; background: linear-gradient(115deg, #22304a, #0f1a2c); box-shadow: 0 14px 30px -16px #0f172a99; transition: transform .2s, box-shadow .2s; }
+.app-chip:hover { transform: translateY(-2px); box-shadow: 0 18px 34px -14px #0f172aaa; }
+.app-chip-ic, .app-chip-go { display: grid; place-items: center; flex: none; border-radius: 12px; }
+.app-chip-ic { width: 42px; height: 42px; background: #ffffff1a; color: #ffa261; }
+.app-chip-go { width: 36px; height: 36px; background: var(--orange); }
+.app-chip .i { width: 21px; height: 21px; }
+.app-chip-t { flex: 1; line-height: 1.55; text-align: start; }
+.app-chip-t b, .app-chip-t small { display: block; }
+.app-chip-t small { font-size: .8rem; color: #cfd8e5; }
+.home .links .nav-app { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; color: #a83a06; background: #fff1e6; font-weight: 700; }
+.home .links .nav-app .i { width: 17px; height: 17px; }
 .assurances { margin-top: 22px; gap: 9px 23px; font-size: .88rem; color: #555e68; }
 .assurances > * { display: inline-flex; gap: 6px; align-items: center; }
 .assurances .i { width: 17px; height: 17px; color: var(--orange); stroke-width: 2.2; }
@@ -199,6 +211,8 @@ html:has(#walkthrough[open]) { overflow: hidden; }
   .cta .btn { min-width: 0; padding-inline: 8px; }
   .cta .btn.primary { gap: 6px; }
   .cta .btn.primary .i, .cta .wide { display: none; }
+  .app-chip { width: 100%; min-width: 0; margin-top: 10px; padding: 8px 10px; }
+  .home .links .nav-app { width: fit-content; margin-top: 6px; }
   .assurances { display: grid; grid-template-columns: auto auto; justify-content: center; margin-top: 12px; gap: 0 22px; font-size: .86rem; }
   .assurances > * { min-height: 34px; }
   .assurances > * { gap: 4px; }

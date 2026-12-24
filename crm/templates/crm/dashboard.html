@@ -9,6 +9,7 @@
   </div>
   {% if not first_job %}<div class="actions"><button class="btn secondary sm" type="button" data-scan="go">{% icon "scan" "sm" %}اسکن</button></div>{% endif %}
 </div>
+{% if not first_job %}{% include "crm/_app_card.html" with closable=True %}{% endif %}
 {% include "crm/_requests.html" with back=request.path %}
 {% if tonight %}<a class="card row evening-link" href="{% url 'crm:evening' %}"><span class="h-ico c-violet">{% icon "moon" %}</span><span class="grow strong">خلاصه امروز آماده است</span>{% icon "chev-left" "sm" %}</a>{% endif %}
 {% include "crm/_left_behind.html" %}

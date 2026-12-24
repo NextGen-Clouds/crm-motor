@@ -14,7 +14,7 @@ from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.utils import timezone
 
-from . import accounting, activity, services
+from . import accounting, activity, money_actions, services
 from .permissions import is_owner, owner_required, safe_next, section_required
 from .forms import (
     CashClosingForm, CashMoveForm, ExpenseForm, PurchaseForm, SaleForm, SupplierForm, SupplierPaymentForm,
@@ -62,10 +62,8 @@ def money(request):
     if request.method == "POST":
         move_form = CashMoveForm(request.POST, prefix="mv")
         if move_form.is_valid():
-            move = move_form.save()
+            money_actions.add_move(request, move_form)
             messages.success(request, "ثبت شد.")
-            activity.record(request, activity.MONEY, f"{move.get_kind_display()}" + (f" – {move.note}" if move.note else ""),
-                            amount=move.amount, url=reverse("crm:money"))
             return redirect("crm:money")
         messages.error(request, "ثبت نشد: " + _errors(move_form))
     return render(request, "crm/money.html", {
@@ -84,11 +82,8 @@ def money(request):
 @owner_required
 @require_POST
 def cashmove_delete(request, pk):
-    move = get_object_or_404(CashMove, pk=pk)
-    move.delete()
+    money_actions.delete_move(request, get_object_or_404(CashMove, pk=pk))
     messages.success(request, "حذف شد.")
-    activity.record(request, activity.MONEY, f"حذف «{move.get_kind_display()}» (تاریخ {jdate(move.date)})",
-                    amount=move.amount, url=reverse("crm:money"))
     return redirect("crm:money")
 
 
@@ -104,25 +99,13 @@ def cash_close(request):
     if request.method == "POST":
         form = CashClosingForm(request.POST)
         if form.is_valid():
-            closing = CashClosing.objects.create(
-                date=today, expected=expected, counted=form.cleaned_data["counted"],
-                note=form.cleaned_data.get("note", ""), user=request.user, username=request.user.get_username(),
-            )
-            diff = closing.difference
+            diff = money_actions.close_cash(request, form).difference
             if diff == 0:
                 messages.success(request, "صندوق بسته شد. پول صندوق با برنامه یکی است. ✔")
-                result = "درست بود"
             elif diff < 0:
                 messages.warning(request, f"صندوق بسته شد. کسری: {activity.toman(-diff)}. در دفتر صندوق ثبت شد.")
-                result = f"کسری {activity.toman(-diff)}"
             else:
                 messages.warning(request, f"صندوق بسته شد. اضافه: {activity.toman(diff)}. در دفتر صندوق ثبت شد.")
-                result = f"اضافه {activity.toman(diff)}"
-            activity.record(
-                request, activity.MONEY,
-                f"بستن صندوق: شمرده‌شده {activity.toman(closing.counted)}، طبق برنامه {activity.toman(expected)} – {result}",
-                amount=diff or None, url=reverse("crm:cash_close"),
-            )
             return redirect("crm:cash_close")
     rows = accounting.cash_day_rows(today)
     flows = [e for e in rows if e.kind != "closing"]
@@ -193,17 +176,11 @@ def expenses(request):
     if request.method == "POST":
         form = ExpenseForm(request.POST)
         if form.is_valid():
-            expense = form.save()
+            expense, _ = money_actions.add_expense(request, form)
             messages.success(request, "هزینه ثبت شد.")
             photo = request.FILES.get("photo")
             if photo and not set_photo(expense, photo):
                 messages.warning(request, "هزینه ثبت شد ولی " + ERROR_NOT_IMAGE)
-            activity.record(
-                request, activity.MONEY,
-                f"هزینه «{expense.category}»" + (f" – {expense.note}" if expense.note else "")
-                + (f" (پرداخت به {expense.technician})" if expense.technician_id else ""),
-                amount=expense.amount, url=reverse("crm:expenses"),
-            )
             return redirect("crm:expenses")
     rows = Expense.objects.filter(date__gte=month["start"], date__lte=month["end"]).select_related("category", "technician")
     by_cat = accounting.expenses_by_category(month["start"], month["end"])
@@ -218,11 +195,8 @@ def expenses(request):
 @owner_required
 @require_POST
 def expense_delete(request, pk):
-    expense = get_object_or_404(Expense.objects.select_related("category"), pk=pk)
-    expense.delete()
+    money_actions.delete_expense(request, get_object_or_404(Expense.objects.select_related("category"), pk=pk))
     messages.success(request, "هزینه حذف شد.")
-    activity.record(request, activity.MONEY, f"حذف هزینه «{expense.category}» (تاریخ {jdate(expense.date)})",
-                    amount=expense.amount, url=reverse("crm:expenses"))
     return redirect(safe_next(request, reverse("crm:expenses")))
 
 

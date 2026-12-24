@@ -88,7 +88,7 @@ fun CardBox(
         shape = shape,
         color = color,
         border = BorderStroke(1.dp, LocalExtra.current.line),
-        shadowElevation = if (LocalExtra.current.dark) 0.dp else 1.dp,
+        shadowElevation = if (LocalExtra.current.dark || color.alpha < 1f) 0.dp else 1.dp, // سایه از زیر رنگ شفاف دیده می‌شود
     ) {
         Column(Modifier.padding(padding), content = content)
     }

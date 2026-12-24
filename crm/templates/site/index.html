@@ -28,6 +28,13 @@
         </a>
         {% endif %}
       </div>
+      {% if app_offer %}
+      <a class="app-chip" href="{% if app_offer.android %}/app/?get=1{% else %}/app/{% endif %}">
+        <span class="app-chip-ic">{% icon "mobile" %}</span>
+        <span class="app-chip-t"><b>{% if app_offer.android %}دانلود {% endif %}اپ اندروید پیستون</b><small>رایگان، دانلود مستقیم{% if app_offer.size_mb %} · {{ app_offer.size_mb|fa }} مگابایت{% endif %}</small></span>
+        <span class="app-chip-go">{% icon "arrow-down" %}</span>
+      </a>
+      {% endif %}
       <div class="assurances">
         {% if demo_url %}<a href="#learn" data-watch><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>ویدیوی ۱۵ ثانیه‌ای</a>{% endif %}
         <span>{% icon "check" %}بدون نیاز به نصب</span>
@@ -186,7 +193,7 @@
   <div class="wrap">
     <div class="app-band">
       <div class="app-band-text">
-        <span class="kicker light">اپ اندروید{% if not app_published %} · به‌زودی{% endif %}</span>
+        <span class="kicker light">اپ اندروید{% if app_offer %} · نسخهٔ <bdi>{{ app_offer.version|fa }}</bdi>{% else %} · به‌زودی{% endif %}</span>
         <h2>تعمیرگاه، در جیب شما</h2>
         <ul class="bul">
           <li>{% icon "check" %}اسکن برچسب و بارکد با دوربین گوشی</li>
@@ -194,7 +201,7 @@
           <li>{% icon "check" %}خلاصهٔ صبح و شب، بدون باز کردن برنامه</li>
           <li>{% icon "check" %}قفل اثر انگشت برای حساب‌ها</li>
         </ul>
-        <a class="btn white" href="/app/">{% if app_published %}{% icon "arrow-down" %}دانلود اپ اندروید{% else %}{% icon "phone" %}آشنایی با اپ{% endif %}</a>
+        <a class="btn white" href="{% if app_offer.android %}/app/?get=1{% else %}/app/{% endif %}">{% if app_offer %}{% icon "arrow-down" %}دانلود اپ اندروید{% else %}{% icon "mobile" %}آشنایی با اپ{% endif %}</a>
         <p class="app-band-note">روی آیفون و کامپیوتر، همان پیستون در مرورگر باز می‌شود.</p>
       </div>
       <div class="app-band-shots" aria-hidden="true">

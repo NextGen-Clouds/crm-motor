@@ -85,9 +85,9 @@
   </div>
 </div>
 {% endif %}
-{% if android_app %}
-<a class="card support-in" href="{{ android_app }}" style="display:block">
-  <div class="support-in-head"><span class="bubble">{% icon "phone" %}</span>
+{% if app_offer %}
+<a class="card support-in" href="{% if app_offer.android %}{{ app_offer.get }}{% else %}{{ app_offer.url }}{% endif %}" style="display:block">
+  <div class="support-in-head"><span class="bubble">{% icon "mobile" %}</span>
     <div><b>اپ اندروید پیستون</b><small class="muted">پذیرش با دوربین، ویجت و یادآوری صبح؛ با همین حساب.</small></div></div>
 </a>
 {% endif %}

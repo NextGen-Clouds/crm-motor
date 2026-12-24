@@ -101,6 +101,10 @@ interface Nav {
     fun due()
     fun web(path: String, title: String)
     fun devices() {}
+    fun money() {}
+    fun expenses() {}
+    fun debtors() {}
+    fun notifications() {}
     fun tab(index: Int)
     fun signOut()
 }
@@ -200,6 +204,7 @@ fun DashboardScreen(c: Container, account: Account, nav: Nav, onBucket: (String)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { DashboardHeader(account, ready?.data, nav) }
             item { OutboxCard(c) }
+            item { NotifyHint(c, Modifier.padding(16.dp, 14.dp, 16.dp, 0.dp)) { nav.notifications() } }
             when (val s = state) {
                 is Load.Loading -> item { LoadingList(4) }
                 is Load.Failed -> item { ErrorState(s.error, onRetry = { state = Load.Loading; load() }) }
@@ -322,7 +327,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dashboardBody(
     }
     d.money?.let { m ->
         item {
-            SectionTitle("پول امروز", pad, action = "صندوق", onAction = { nav.web("/money/", "صندوق و بانک") })
+            SectionTitle("پول امروز", pad, action = "صندوق", onAction = { nav.money() })
             CardBox(pad) {
                 Row {
                     Column(Modifier.weight(1f)) {

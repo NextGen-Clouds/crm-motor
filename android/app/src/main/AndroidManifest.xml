@@ -7,6 +7,10 @@
     <!-- اسکن بارکد و برچسب QR؛ یادداشت صوتی کارت کار. هر دو همان لحظه اجازه می‌گیرند -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- به‌روزرسانی داخل اپ از pistonlabs.ir (اندروید باز هم خودش یک بار از کاربر اجازه می‌گیرد) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- «اعلان‌ها نمی‌آید؟»: پرسیدن از کاربر که صرفه‌جویی باتری جلوی خبرها را نگیرد -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
