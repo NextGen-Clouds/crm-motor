@@ -66,4 +66,22 @@ body:has(.osta[open]) { overflow:hidden }
 }
 @media(max-width:365px) { .osta-choice.start .osta-topic { padding:6px; gap:5px; font-size:13px } }
 @media(max-height:500px) { .osta-safe { display:none } .osta-head { padding:5px 12px } .osta-head small,.osta-head img { display:none } .osta-foot { padding:6px 10px 0 } }
+.osta-wait { display:flex; align-items:center; gap:5px; height:50px }
+.osta-wait i { width:8px; height:8px; border-radius:50%; background:#7c8aa0 }
+@media (prefers-reduced-motion:no-preference) {
+  .osta[open] { animation:osta-open .28s cubic-bezier(.2,.8,.3,1) }
+  .osta[open]::backdrop { animation:osta-fade .28s }
+  .osta-msg,.osta-actions,.osta-contacts,.osta-choice { animation:osta-in .28s ease-out backwards }
+  .osta-actions,.osta-contacts { animation-delay:.1s }
+  .osta-choice { animation-delay:.18s }
+  .osta-wait i { animation:osta-dot .9s ease-in-out infinite }
+  .osta-wait i:nth-child(2) { animation-delay:.15s }
+  .osta-wait i:nth-child(3) { animation-delay:.3s }
+  .osta:has(.osta-wait) .osta-head img { animation:osta-bob .35s ease-in-out infinite alternate }
+}
+@keyframes osta-open { from { opacity:0; transform:translateY(28px) } }
+@keyframes osta-fade { from { opacity:0 } }
+@keyframes osta-in { from { opacity:0; transform:translateY(8px) } }
+@keyframes osta-dot { 0%,60%,100% { transform:none; opacity:.45 } 30% { transform:translateY(-6px); opacity:1 } }
+@keyframes osta-bob { to { transform:translateY(-3px) } }
 @media print { .osta-launch.support-fab,.osta[open] { display:none } }

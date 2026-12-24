@@ -87,7 +87,8 @@
     unknown: ['جواب مطمئنی برای این سؤال پیدا نکردم. من فقط دربارهٔ برنامهٔ پیستون جواب می‌دهم؛ سؤال را طور دیگری بنویسید یا با پشتیبان صحبت کنید.', [], ['support', 'about', 'price']],
     maybe: ['مطمئن نیستم درست متوجه شدم. منظورتان یکی از این‌هاست؟', [], []],
   };
-  let last = '', pending;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let last = '', pending, later;
   function add(parent, tag, cls, text) {
     const n = document.createElement(tag);
     n.className = cls;
@@ -104,14 +105,34 @@
     }
     pending = null;
   }
+  // جوابی که هنوز در مکث است همین حالا نشان داده می‌شود؛ سؤال بعدی هیچ جوابی را گم نمی‌کند.
+  function settle() {
+    if (!later) return;
+    clearTimeout(later.timer);
+    const {done} = later;
+    later = null;
+    done();
+  }
   function show(topic, question = '', retry = false) {
     stop();
+    settle();
     log.querySelector('.osta-choice')?.remove();
     const near = retry ? window.PistonOsta.guess(question) : [];
     if (near.length) topic = 'maybe';
     const [answer, actions, more] = answers[topic];
     const choices = near.length ? [...near, 'support'] : more;
     if (question && topic !== 'private') add(log, 'div', 'osta-msg osta-me', question);
+    last = topic === 'maybe' ? 'unknown' : topic;
+    const done = () => reply(topic, answer, actions, choices, question, retry);
+    if (!question || calm.matches) return done();
+    // مکث کوتاه با سه نقطه، بعد جواب
+    const dots = add(log, 'div', 'osta-msg osta-wait');
+    dots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 3; i++) add(dots, 'i', '');
+    log.scrollTop = log.scrollHeight;
+    later = {timer: setTimeout(settle, 700), done: () => { dots.remove(); done(); }};
+  }
+  function reply(topic, answer, actions, choices, question, retry) {
     const msg = add(log, 'div', 'osta-msg', answer);
     if (topic === 'support') log.append(chat.querySelector('template').content.cloneNode(true));
     const visible = id => (id !== 'signup' || cfg.signup) && (id !== 'demo' || cfg.demo);
@@ -148,10 +169,9 @@
       }
       b.onclick = () => show(id, label);
     }
-    last = topic === 'maybe' ? 'unknown' : topic;
     while (log.childElementCount > 45) log.firstElementChild.remove();
     log.scrollTop = log.scrollHeight;
-    const above = msg.getBoundingClientRect().top - log.getBoundingClientRect().top;
+    const above = msg.offsetTop - log.offsetTop - log.scrollTop; // بدون اثر انیمیشن
     if (above < 0) log.scrollTop += above - 8;
   }
   async function ask(question, button) {
@@ -181,7 +201,7 @@
     } else show(id);
   }
 
-  function reset() { log.replaceChildren(); input.value = ''; show('hello'); }
+  function reset() { clearTimeout(later?.timer); later = null; log.replaceChildren(); input.value = ''; show('hello'); }
   form.addEventListener('submit', event => {
     event.preventDefault();
     const value = input.value.trim();
@@ -191,7 +211,7 @@
     show(id, value, id === 'unknown');
   });
   chat.querySelector('[data-reset]').onclick = reset;
-    chat.querySelector('[data-close]').onclick = () => chat.close();
+  chat.querySelector('[data-close]').onclick = () => chat.close();
   chat.addEventListener('click', event => {
     if (event.target !== chat) return;
     const r = chat.getBoundingClientRect();
@@ -199,6 +219,7 @@
   });
   chat.addEventListener('close', () => {
     stop();
+    clearTimeout(later?.timer); // جواب نیمه‌کاره با باز شدن دوباره نشان داده می‌شود
     input.value = '';
     launch.setAttribute('aria-expanded', 'false');
     launch.focus({preventScroll:true});
@@ -207,6 +228,6 @@
     event.preventDefault();
     chat.showModal();
     launch.setAttribute('aria-expanded', 'true');
-    if (!last) reset();
+    if (last) settle(); else reset();
   });
 })();
