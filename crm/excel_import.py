@@ -14,7 +14,7 @@
 import datetime
 import re
 from collections import Counter
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -22,7 +22,7 @@ from django.utils import timezone
 from .models import (
     BikeBrand, Customer, JobLine, Motorcycle, Part, StockMove, Supplier, Technician, Visit,
 )
-from .utils import normalize_phone, parse_int, parse_jalali, to_en_digits
+from .utils import normalize_phone, parse_decimal, parse_int, parse_jalali, to_en_digits
 from .xlsx import read_rows
 
 EMPTY = {"", "undefined", "null", "none", "-", "—", "nan"}
@@ -73,20 +73,12 @@ def val(row, key):
 
 def to_toman(text, divisor=10):
     """مبلغ فایل → تومان. divisor=10 یعنی فایل ریالی است، 1 یعنی تومانی."""
-    text = to_en_digits(text).replace(",", "").replace("٬", "").strip()
-    if not text:
-        return 0
-    try:
-        return int(Decimal(text) / divisor)
-    except (InvalidOperation, ValueError):
-        return 0
+    amount = parse_decimal(text)
+    return int(amount / divisor) if amount else 0
 
 
 def number(text):
-    try:
-        return Decimal(to_en_digits(text).replace(",", "").strip() or "0")
-    except InvalidOperation:
-        return Decimal(0)
+    return parse_decimal(text) or Decimal(0)
 
 
 def split_name(full):

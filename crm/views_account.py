@@ -161,31 +161,29 @@ def submit_purchase(request, slug, acc, choices, pending):
 def login_code(request):
     """ورود با کد پیامکی، کنار ورود با رمز در /login/ (crm/otp.py)."""
     from . import otp
-    from .auth import ShopLoginForm, fail_key
+    from .auth import ShopLoginForm, login_attempt, login_locked, login_succeeded
 
     if not sms.otp_ready():
         return redirect("/login/?by=password")
     next_url = safe_next(request, "/")
     ctx = {"otp_ready": True, "use_password": False, "next": next_url, "form": ShopLoginForm(request),
            "otp_step": "phone", "otp_phone": "", "otp_error": "", "otp_info": ""}
-    lock = fail_key(request)
     if request.POST.get("action") == "verify":
         phone = request.session.get("otp_phone", "")
         ctx.update(otp_step="code" if phone else "phone", otp_phone=phone)
         if not phone:
             ctx["otp_error"] = "اول شماره موبایل را بزنید و کد بگیرید."
-        elif (cache.get(lock) or 0) >= settings.LOGIN_MAX_FAILURES:
+        elif login_locked(request, phone) or login_attempt(request, phone) > settings.LOGIN_MAX_FAILURES:
             ctx["locked"] = True
         else:
             user, error = otp.check_code(request, phone, request.POST.get("code"))
             if user is not None:
-                cache.delete(lock)
+                login_succeeded(request, phone)
                 request.session.pop("otp_phone", None)
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
                 response = redirect(next_url)
                 remember_shop(request, response)
                 return response
-            cache.set(lock, (cache.get(lock) or 0) + 1, settings.LOGIN_LOCK_SECONDS)
             ctx["otp_error"] = error
             if "دوباره کد بگیرید" in error:
                 ctx["otp_step"] = "phone"

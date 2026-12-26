@@ -6565,3 +6565,127 @@ class PacksApiTests(PlatformBase):
         self.assertContains(Client().get("/book/", HTTP_HOST=self.HOST), "باز نیست")
         self.assertEqual(Client().get("/b/000000000000/", HTTP_HOST=self.HOST).status_code, 200)
         self.assertEqual(Client().get("/scan/", HTTP_HOST=self.HOST)["Location"], "/account/")
+
+
+class HardeningTests(RolesBase):
+    """ضعف‌هایی که در بررسی دی ۱۴۰۵ با حمله آزمایشی پیدا شد."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def sheet(self, xml, name="xl/worksheets/sheet1.xml"):
+        import io
+        import zipfile
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr(name, f"<worksheet><sheetData>{xml}</sheetData></worksheet>")
+        out.seek(0)
+        return out
+
+    def test_worker_cannot_open_customer_edit(self):
+        url = reverse("crm:customer_edit", args=[self.customer.pk])
+        self.client.force_login(self.worker_user)
+        self.assertRedirects(self.client.get(url), reverse("crm:dashboard"))
+        self.assertRedirects(self.client.post(url, {"c-phone": "09120000000", "c-first_name": "هک"}), reverse("crm:dashboard"))
+        self.customer.refresh_from_db()
+        self.assertEqual((self.customer.phone, self.customer.first_name), ("09121234567", "علی"))
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_own_login_does_not_reset_guesses_on_the_owner(self):
+        self.client.logout()
+        url = reverse("login")
+        for _ in range(4):
+            self.client.post(url, {"username": "JAVID ", "password": "wrong"})
+        self.assertRedirects(self.client.post(url, {"username": self.worker_user.username, "password": "pass-12345"}),
+                             reverse("crm:dashboard"))
+        self.client.logout()
+        self.assertContains(self.client.post(url, {"username": "javid", "password": "wrong"}), "۱۵ دقیقه")
+        self.assertContains(self.client.post(url, {"username": "javid", "password": "pass-12345"}), "۱۵ دقیقه")
+        # بقیه همان وای‌فای قفل نمی‌شوند
+        self.client.post(url, {"username": self.worker_user.username, "password": "pass-12345"})
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_counters_survive_parallel_requests_and_a_full_cache(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from django.core.cache import cache
+
+        from . import limits
+
+        gate = Barrier(8, timeout=20)
+
+        def hit(_):
+            gate.wait()
+            return [limits.bump("n", 60) for _ in range(10)], limits.once("only", 60)
+
+        with ThreadPoolExecutor(8) as pool:
+            out = list(pool.map(hit, range(8)))
+        self.assertEqual(sorted(n for counts, _first in out for n in counts), list(range(1, 81)))
+        self.assertEqual(sum(first for _counts, first in out), 1)
+        for i in range(700):
+            cache.set(f"live{i}", i, 300)
+        self.assertEqual(sum(cache.get(f"live{i}") == i for i in range(700)), 700)
+        with mock.patch.object(limits.FileCache, "SWEEP_AT", 1):
+            for i in range(120):
+                cache.set(f"old{i}", i, -1)
+            cache.set("fresh", 1, 60)
+        backend = cache._connections[cache._alias]
+        self.assertLess(len(backend._list_cache_files()), 700 + 60)
+        self.assertEqual(sum(cache.get(f"live{i}") == i for i in range(700)), 700)
+
+    def test_sms_code_has_five_tries_and_no_more(self):
+        from django.test import RequestFactory
+
+        from . import otp
+
+        request = RequestFactory().get("/", HTTP_HOST="localhost")
+        with mock.patch.object(otp.secrets, "randbelow", return_value=12345), \
+                mock.patch.object(otp.sms, "send_signup_code", return_value=(True, "")), \
+                mock.patch.object(otp.sms, "signup_code_ready", return_value=True):
+            self.assertEqual(otp.send_signup_code(request, "09121112233"), (True, ""))
+            self.assertFalse(otp.send_signup_code(request, "09121112233")[0])  # یک دقیقه صبر
+            for _ in range(5):
+                self.assertIn("درست نیست", otp.check_signup_code(request, "09121112233", "00000"))
+            self.assertIn("ارسال دوباره", otp.check_signup_code(request, "09121112233", "12345"))
+
+    def test_crafted_excel_cannot_eat_the_server(self):
+        from . import excel_import, xlsx
+
+        self.assertEqual(xlsx.read_rows(self.sheet("<row><c r='A1'><v>5</v></c><c r='ZZZZZZ1'><v>1</v></c><c r='XFD1'><v>1</v></c></row>")), [["5"]])
+        self.assertEqual(xlsx.read_rows(self.sheet("<row><c r='A1'><v>1e900000000</v></c><c r='B1'><v>Infinity</v></c><c r='C1'><v>3.0E6</v></c></row>")),
+                         [["1e900000000", "Infinity", "3000000"]])
+        # فایل واقعی: چند ردیف داده و هزاران ردیف خالیِ قالب‌بندی‌شده
+        self.assertEqual(xlsx.read_rows(self.sheet("<row><c r='A1'><v>1</v></c></row>" + "<row><c r='A2' s='1'/></row>" * 30000)), [["1"]])
+        for broken in ("<row><c>", "<row>" + "<c/>" * 60000 + "</row>"):
+            with self.assertRaises(xlsx.XlsxError):
+                xlsx.read_rows(self.sheet(broken))
+        self.assertEqual([excel_import.to_toman(v) for v in ("1e900000000", "NaN", "۳٬۰۰۰", "", "-20")], [0, 0, 300, 0, -2])
+        self.assertEqual([excel_import.number(v) for v in ("1e-900000000", "Infinity", "۲.۵")], [0, 0, Decimal("2.5")])
+
+    def test_strange_addresses_do_not_crash(self):
+        self.client.force_login(self.user)
+        done = self.job(status=Visit.STATUS_DELIVERED)
+        for path in ("/search/?q=" + "9" * 5000, "/appointments/?d=0001-01-01", "/appointments/?d=9999-12-31", "/evening/?d=0001-01-01"):
+            self.assertEqual(self.client.get(path).status_code, 200, path[:40])
+        self.assertEqual(self.client.post(reverse("crm:job_comeback", args=[done.pk]), {"km": "9" * 5000}).status_code, 302)
+        self.assertIsNone(done.comebacks.get().km)
+
+    def test_uploads_stop_before_the_disk_is_full(self):
+        import collections
+
+        from . import photos, tenancy
+
+        usage = collections.namedtuple("usage", "total used free")
+        upload = lambda: SimpleUploadedFile("a.png", PNG)
+        self.assertEqual(photos.read_image(upload())[1], "png")
+        with mock.patch.object(photos.shutil, "disk_usage", return_value=usage(10 ** 11, 10 ** 11, 10 ** 8)):
+            self.assertEqual(photos.read_image(upload()), (None, None))
+        with mock.patch.object(tenancy, "current", return_value=tenancy.DEMO), mock.patch.object(photos, "DEMO_MAX", 0):
+            self.assertEqual(photos.read_image(upload()), (None, None))

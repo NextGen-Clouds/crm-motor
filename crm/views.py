@@ -27,7 +27,7 @@ from .models import (
 )
 from .photos import ERROR_NOT_IMAGE, set_photo
 from .templatetags.crm_tags import qty
-from .utils import jalali_str, normalize_phone, to_en_digits, to_fa_digits
+from .utils import jalali_str, normalize_phone, parse_int, to_en_digits, to_fa_digits
 from .views_tools import left_behind_context
 
 
@@ -689,8 +689,9 @@ def job_comeback(request, pk):
     if root.status != Visit.STATUS_DELIVERED:
         messages.error(request, "برگشتی فقط برای کار تحویل‌شده ثبت می‌شود.")
         return redirect("crm:job_detail", pk=pk)
-    km_text = to_en_digits(request.POST.get("km", "")).replace(",", "").replace("٬", "").strip()
-    km = int(km_text) if km_text.isdigit() else None
+    km = parse_int(request.POST.get("km"))
+    if km is not None and km > 2_000_000:
+        km = None
     today = timezone.localdate()
     covered = root.in_warranty(today, km)
     tech = root.technician if root.technician and root.technician.is_active else None

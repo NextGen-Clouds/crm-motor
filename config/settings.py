@@ -197,8 +197,9 @@ SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 # کش مشترک بین workerهای gunicorn (برای قفل ورود). کنار دیتابیس نگه داشته می‌شود.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "BACKEND": "crm.limits.FileCache",
         "LOCATION": str(DATABASES["default"]["NAME"].parent / "cache"),
+        "OPTIONS": {"MAX_ENTRIES": 20000},
     }
 }
 

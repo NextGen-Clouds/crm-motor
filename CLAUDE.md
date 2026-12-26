@@ -32,5 +32,7 @@ Start by reading `docs/HANDOFF.md` (history, decisions, current state).
   from the database, the gateway is verified server-to-server, and a payment is applied once (`OnlinePayment`).
 - Server status and capacity: `crm/monitor.py`, `/panel/monitor/`. The web server runs threads, so module-level state is shared by shops:
   keep per-request data in thread-locals or context variables.
+- Abuse counters (login, SMS codes, booking) only through `crm/limits.py`; never `cache.get` + `cache.set`. A view that shows customers,
+  prices or stats needs `section_required(...)`, not just `login_required`.
 - Cloud sessions cannot reach the server (SSH/IP blocked). Never claim the server was checked;
   the installed version is shown at the bottom of the app menu.

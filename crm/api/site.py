@@ -2,11 +2,10 @@
 import re
 
 from django.conf import settings
-from django.core.cache import cache
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 
-from .. import sitecfg, tenancy
+from .. import limits, sitecfg, tenancy
 from ..auth import client_ip
 from ..utils import normalize_phone
 from .base import ApiError, body, error, ok
@@ -34,9 +33,7 @@ def find_shop(request):
     if request.method != "POST":
         return error(405, "method", "فقط POST.")
     key = f"api-find:{client_ip(request)}"
-    count = (cache.get(key) or 0) + 1
-    cache.set(key, count, 3600)
-    if count > LOOKUPS_PER_HOUR:
+    if limits.bump(key, 3600) > LOOKUPS_PER_HOUR:
         return error(429, "too_many", "تعداد جستجو زیاد شد؛ کمی بعد دوباره امتحان کنید.")
     try:
         raw = str(body(request).get("q", "")).strip().lower().translate(sitecfg.PERSIAN_DIGITS)
@@ -75,9 +72,7 @@ def crash_report(request):
     if request.method != "POST":
         return error(405, "method", "فقط POST.")
     key = f"api-crash:{client_ip(request)}"
-    count = (cache.get(key) or 0) + 1
-    cache.set(key, count, 3600)
-    if count > CRASHES_PER_HOUR:
+    if limits.bump(key, 3600) > CRASHES_PER_HOUR:
         return error(429, "too_many", "گزارش زیاد شد.")
     try:
         data = body(request)

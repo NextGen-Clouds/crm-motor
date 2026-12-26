@@ -20,6 +20,7 @@ from .photos import AUDIO_TYPES, ERROR_NOT_IMAGE, clear_photo, read_image, set_p
 from .forms import AppointmentForm, RecommendationForm
 from .models import Appointment, Expense, JobPhoto, JobVoice, Part, PurchaseInvoice, Recommendation, ShopSettings, Visit
 from .templatetags.crm_tags import jdate
+from .utils import parse_day
 
 # ---------------------------------------------------------------------------
 # عکس
@@ -120,7 +121,7 @@ def job_photo_add(request, pk):
             url=reverse("crm:job_detail", args=[pk]), visit=visit,
         )
     if rejected:
-        messages.error(request, f"{rejected} فایل عکس نبود یا خیلی بزرگ بود.")
+        messages.error(request, f"{rejected} عکس ذخیره نشد: فایل عکس نبود، خیلی بزرگ بود یا جای ذخیره پر شده است.")
     return redirect(reverse("crm:job_detail", args=[pk]) + "#photos")
 
 
@@ -291,17 +292,10 @@ def reco_update(request, pk):
 # نوبت‌دهی
 
 
-def _parse_day(value, default):
-    try:
-        return datetime.date.fromisoformat(value)
-    except (TypeError, ValueError):
-        return default
-
-
 @section_required("appointments")
 def appointments(request):
     today = timezone.localdate()
-    day = _parse_day(request.GET.get("d"), today)
+    day = parse_day(request.GET.get("d"), today)
     form = AppointmentForm(initial={"date": jdate(day)})
     if request.method == "POST":
         form = AppointmentForm(request.POST)
@@ -375,7 +369,7 @@ def appointment_status(request, pk):
 
 @login_required
 def search(request):
-    q = request.GET.get("q", "").strip()
+    q = request.GET.get("q", "").strip()[:100]
     results = services.search_all(q) if q else {}
     if results:
         user = request.user

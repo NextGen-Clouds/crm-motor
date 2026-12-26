@@ -7,12 +7,15 @@
 import io
 import re
 import zipfile
+import zlib
 from decimal import Decimal, InvalidOperation
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
 MAX_UNZIPPED = 40 * 1024 * 1024  # جلوی فایل‌های فشرده‌ی خیلی بزرگ (zip bomb)
 MAX_ROWS = 20000
+MAX_COLS = 256  # قالب‌بندی کل یک ردیف در اکسل تا ستون ۱۶۳۸۴ می‌رود؛ ستون‌های بعد از این خوانده نمی‌شوند
+MAX_LIVE = 50000  # عنصرهای یک ردیف؛ بیشتر از این فایل عادی نیست
 
 
 class XlsxError(ValueError):
@@ -27,6 +30,8 @@ def _col_index(ref):
     letters = re.match(r"[A-Z]+", ref or "")
     if not letters:
         return None
+    if len(letters.group(0)) > 3:
+        return MAX_COLS
     n = 0
     for ch in letters.group(0):
         n = n * 26 + (ord(ch) - 64)
@@ -38,6 +43,8 @@ def _number_text(value):
         number = Decimal(value)
     except (InvalidOperation, ValueError):
         return value
+    if not number.is_finite() or abs(number.adjusted()) > 30:
+        return value  # «1e900000000» اگر باز شود، حافظه سرور را پر می‌کند
     if number == number.to_integral_value():
         return str(int(number))
     return format(number.normalize(), "f")
@@ -47,29 +54,53 @@ def _texts(el):
     return "".join(t.text or "" for t in el.iter() if _local(t.tag) == "t")
 
 
+def _stream(zf, name, tag):
+    """عنصرهای tag را یکی‌یکی می‌دهد و همان‌جا رها می‌کند، تا حافظه با اندازه فایل بالا نرود."""
+    stack, inside, live = [], 0, 0
+    with zf.open(name) as handle:
+        for event, el in ET.iterparse(handle, events=("start", "end")):
+            if event == "start":
+                stack.append(el)
+                inside += _local(el.tag) == tag
+                live += bool(inside)
+                if live > MAX_LIVE:
+                    raise XlsxError("ساختار این فایل عادی نیست؛ داده‌ها را در یک فایل تازه کپی کنید.")
+                continue
+            stack.pop()
+            inside -= _local(el.tag) == tag
+            if not inside:
+                if _local(el.tag) == tag:
+                    yield el
+                    live = 0
+                if stack:
+                    stack[-1].clear()
+
+
 def read_rows(fileobj):
-    """ردیف‌های اولین شیت، هر ردیف فهرستی از متن‌ها."""
+    """ردیف‌های اولین شیت، هر ردیف فهرستی از متن‌ها. ردیف و خانه خالی کنار گذاشته می‌شود. خطا: XlsxError"""
     try:
-        zf = zipfile.ZipFile(fileobj)
-    except (zipfile.BadZipFile, OSError) as exc:
-        raise XlsxError("فایل اکسل (xlsx) نیست.") from exc
-    with zf:
-        if sum(i.file_size for i in zf.infolist()) > MAX_UNZIPPED:
-            raise XlsxError("فایل خیلی بزرگ است.")
-        names = zf.namelist()
-        sheets = sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
-        if not sheets:
-            raise XlsxError("در فایل هیچ شیتی پیدا نشد.")
-        sheet = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in sheets else sheets[0]
-        shared = []
-        if "xl/sharedStrings.xml" in names:
-            root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
-            shared = [_texts(si) for si in root if _local(si.tag) == "si"]
-        root = ET.fromstring(zf.read(sheet))
+        with zipfile.ZipFile(fileobj) as zf:
+            return _read(zf)
+    except XlsxError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, ET.ParseError, OSError, EOFError, RuntimeError, NotImplementedError,
+            ValueError) as exc:
+        raise XlsxError("فایل اکسل (xlsx) نیست یا خراب است.") from exc
+
+
+def _read(zf):
+    if sum(i.file_size for i in zf.infolist()) > MAX_UNZIPPED:
+        raise XlsxError("فایل خیلی بزرگ است.")
+    names = zf.namelist()
+    sheets = sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))
+    if not sheets:
+        raise XlsxError("در فایل هیچ شیتی پیدا نشد.")
+    sheet = "xl/worksheets/sheet1.xml" if "xl/worksheets/sheet1.xml" in sheets else sheets[0]
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        shared = [_texts(si) for si in _stream(zf, "xl/sharedStrings.xml", "si")]
     rows = []
-    for row in root.iter():
-        if _local(row.tag) != "row":
-            continue
+    for row in _stream(zf, sheet, "row"):
         cells = {}
         next_col = 0
         for c in row:
@@ -78,6 +109,8 @@ def read_rows(fileobj):
             col = _col_index(c.get("r"))
             col = next_col if col is None else col
             next_col = col + 1
+            if col >= MAX_COLS:
+                continue
             kind = c.get("t", "n")
             value = ""
             if kind == "inlineStr":
@@ -96,7 +129,9 @@ def read_rows(fileobj):
                     value = "1" if raw == "1" else "0"
                 else:
                     value = _number_text(raw) if raw else ""
-            cells[col] = value.strip()
+            value = value.strip()
+            if value:
+                cells[col] = value
         if cells:
             rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
         if len(rows) > MAX_ROWS:

@@ -15,7 +15,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from . import activity, services, sms
+from . import activity, limits, services, sms
 from .auth import client_ip
 from .models import Appointment, Customer, ServiceType, ShopSettings
 from .utils import normalize_phone, to_fa_digits
@@ -152,7 +152,7 @@ def create_request(request, form, shop=None):
             bike=d.get("bike", "").strip(), service=d.get("service", "").strip(),
             status=Appointment.STATUS_PENDING, token=secrets.token_hex(16),
         )
-    cache.set(key, (cache.get(key) or 0) + 1, 3600)
+    limits.bump(key, 3600)
     return appt
 
 

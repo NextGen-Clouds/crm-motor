@@ -1,4 +1,5 @@
 """ورود با محدودیت رمز اشتباه، تا کسی نتواند رمزها را پشت سر هم امتحان کند."""
+import hashlib
 import re
 
 from django.conf import settings
@@ -8,6 +9,7 @@ from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
+from . import limits
 from .utils import normalize_phone, to_en_digits, to_fa_digits
 
 # آخرین تعمیرگاهی که از این دستگاه وارد شده؛ صفحه ورود مرکزی (pistonlabs.ir/login) همان را پیشنهاد می‌دهد.
@@ -67,17 +69,40 @@ class ShopLoginForm(AuthenticationForm):
         return username
 
 
-def fail_key(request):
-    # برای هر تعمیرگاه جدا: قفل شدن در دمو، ورود به تعمیرگاه واقعی را نمی‌بندد. رمز و کد پیامکی یک شمارنده دارند.
-    return f"login-fail:{request.get_host()}:{client_ip(request)}"
+# ---------- قفل ورود (رمز وب، رمز اپ و کد پیامکی یک شمارنده دارند) ----------
+
+def _fail_keys(request, username=""):
+    """شمارنده این دستگاه، و شمارنده همین نام کاربری از این دستگاه.
+
+    دومی را فقط ورود موفق خود آن نام صفر می‌کند؛ وگرنه شاگرد می‌توانست رمز مدیر را چهار بار حدس بزند، با رمز خودش
+    وارد شود تا شمارنده دستگاه صفر شود، و دوباره از اول. برای هر تعمیرگاه جدا: قفل دمو، تعمیرگاه واقعی را نمی‌بندد.
+    """
+    keys = [f"login-fail:{request.get_host()}:{client_ip(request)}"]
+    name = to_en_digits(username or "").strip().lower()
+    if name:
+        name = normalize_phone(name) or name
+        keys.append(f"{keys[0]}:{hashlib.sha256(name.encode('utf-8', 'replace')).hexdigest()[:24]}")
+    return keys
+
+
+def login_locked(request, username=""):
+    return any((cache.get(key) or 0) >= settings.LOGIN_MAX_FAILURES for key in _fail_keys(request, username))
+
+
+def login_attempt(request, username=""):
+    """قبل از سنجیدن رمز یا کد صدا زده می‌شود تا درخواست‌های هم‌زمان هم شمرده شوند. خروجی: چندمین تلاش است؛
+    بیشتر از LOGIN_MAX_FAILURES یعنی رمز را اصلاً نسنج."""
+    return max(limits.bump(key, settings.LOGIN_LOCK_SECONDS) for key in _fail_keys(request, username))
+
+
+def login_succeeded(request, username=""):
+    for key in _fail_keys(request, username):
+        cache.delete(key)
 
 
 class ThrottledLoginView(LoginView):
     authentication_form = ShopLoginForm
     template_name = "crm/login.html"
-
-    def _key(self):
-        return fail_key(self.request)
 
     def get_context_data(self, **kwargs):
         from . import sms
@@ -89,23 +114,22 @@ class ThrottledLoginView(LoginView):
                                or self.request.GET.get("by") == "password")
         return ctx
 
-    def is_locked(self):
-        return cache.get(self._key(), 0) >= settings.LOGIN_MAX_FAILURES
-
     def post(self, request, *args, **kwargs):
-        if self.is_locked():
+        self.typed = request.POST.get("username") or ""
+        self.failures = 0
+        if not login_locked(request, self.typed):
+            self.failures = login_attempt(request, self.typed)
+        if not 0 < self.failures <= settings.LOGIN_MAX_FAILURES:
             form = self.get_form()
             return self.render_to_response(self.get_context_data(form=form, locked=True))
         return super().post(request, *args, **kwargs)
 
     def form_invalid(self, form):
-        key = self._key()
-        failures = cache.get(key, 0) + 1
-        cache.set(key, failures, settings.LOGIN_LOCK_SECONDS)
+        failures = self.failures
         if failures == settings.LOGIN_MAX_FAILURES:
             from . import activity
 
-            username = (self.request.POST.get("username") or "")[:40]
+            username = self.typed[:40]
             activity.record(
                 self.request, activity.LOGIN,
                 f"{failures} بار رمز اشتباه با نام کاربری «{username}»؛ ورود از این دستگاه "
@@ -115,7 +139,7 @@ class ThrottledLoginView(LoginView):
         return self.render_to_response(self.get_context_data(form=form, locked=failures >= settings.LOGIN_MAX_FAILURES))
 
     def form_valid(self, form):
-        cache.delete(self._key())
+        login_succeeded(self.request, self.typed)
         response = super().form_valid(form)
         remember_shop(self.request, response)
         return response

@@ -29,7 +29,7 @@ from .forms_settings import (
 from .models import (
     BikeBrand, BikeModel, Customer, ExpenseCategory, ServicePackage, ServiceType, ShopSettings, Technician,
 )
-from .permissions import owner_required
+from .permissions import owner_required, section_required
 from .templatetags.crm_tags import jdate
 from .version import app_version
 
@@ -346,7 +346,7 @@ def settings_backup(request):
     return FileResponse(handle, as_attachment=True, filename=f"piston-backup-{stamp}.sqlite3")
 
 
-@login_required
+@section_required("customers")
 def customer_edit(request, pk):
     customer = get_object_or_404(Customer, pk=pk)
     form = CustomerEditForm(request.POST or None, instance=customer, prefix="c")

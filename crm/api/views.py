@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from .. import accounting, activity, booking, job_actions, money_actions, rewards, scan, services, sitecfg, sms, tenancy
-from ..auth import ShopLoginForm, fail_key, remember_shop
+from ..auth import ShopLoginForm, login_attempt, login_locked, login_succeeded, remember_shop
 from ..forms import (
     CashClosingForm, CashMoveForm, ExpenseForm, JobEditForm, JobIntakeForm, JobLineForm, PaymentForm, QuickVisitForm,
 )
@@ -43,14 +43,15 @@ MIN_APP_VERSION = 1  # اپ قدیمی‌تر از این باید به‌روز
 
 # ---------- ورود ----------
 
-def _locked(request):
-    return (cache.get(fail_key(request)) or 0) >= settings.LOGIN_MAX_FAILURES
+def _attempt(request, username):
+    """این تلاش را می‌شمارد؛ اگر قفل است همان‌جا خطا می‌دهد."""
+    failures = 0 if login_locked(request, username) else login_attempt(request, username)
+    if not 0 < failures <= settings.LOGIN_MAX_FAILURES:
+        raise _locked_error()
+    return failures
 
 
-def _failed(request, username=""):
-    key = fail_key(request)
-    failures = (cache.get(key) or 0) + 1
-    cache.set(key, failures, settings.LOGIN_LOCK_SECONDS)
+def _failed(request, username, failures):
     if failures == settings.LOGIN_MAX_FAILURES:
         activity.record(
             request, activity.LOGIN,
@@ -74,14 +75,14 @@ def _signed_in(request, user, device):
 @api(methods=("POST",), auth=False)
 def login(request):
     data = body(request)
-    if _locked(request):
-        raise _locked_error()
-    form = ShopLoginForm(request, data={"username": str(data.get("username", ""))[:150],
+    username = str(data.get("username", ""))[:150]
+    failures = _attempt(request, username)
+    form = ShopLoginForm(request, data={"username": username,
                                         "password": str(data.get("password", ""))[:256]})
     if not form.is_valid():
-        _failed(request, str(data.get("username", "")))
+        _failed(request, username, failures)
         raise ApiError(400, "bad_credentials", "نام کاربری یا رمز درست نیست.")
-    cache.delete(fail_key(request))
+    login_succeeded(request, username)
     return _signed_in(request, form.get_user(), str(data.get("device", "")))
 
 
@@ -97,13 +98,12 @@ def login_code(request):
     if not phone:
         raise ApiError(400, "phone", "شماره موبایل را درست بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.")
     if data.get("action") == "verify":
-        if _locked(request):
-            raise _locked_error()
+        failures = _attempt(request, phone)
         user, message = otp.check_code(request, phone, str(data.get("code", "")))
         if user is None:
-            _failed(request, phone)
+            _failed(request, phone, failures)
             raise ApiError(400, "bad_code", message)
-        cache.delete(fail_key(request))
+        login_succeeded(request, phone)
         return _signed_in(request, user, str(data.get("device", "")))
     sent, message = otp.send_code(request, phone)
     if not sent:
@@ -529,7 +529,7 @@ def job_photos(request, pk):
     for upload in request.FILES.getlist("photos")[:10]:
         content, ext = read_image(upload)
         if content is None:
-            raise ApiError(400, "not_image", "فایل عکس نبود یا خیلی بزرگ بود.")
+            raise ApiError(400, "not_image", ERROR_NOT_IMAGE)
         photo = JobPhoto(visit=visit, stage=stage, caption=request.POST.get("caption", "")[:100])
         photo.image.save(f"photo.{ext}", content, save=True)
         saved += 1

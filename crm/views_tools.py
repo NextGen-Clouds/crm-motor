@@ -25,7 +25,7 @@ from .models import (
 from .permissions import can, job_access, owner_required, safe_next, section_required, visible_jobs
 from .photos import ERROR_NOT_AUDIO
 from .templatetags.crm_tags import jdate, qty
-from .utils import to_en_digits, to_fa_digits as fa
+from .utils import parse_day, to_en_digits, to_fa_digits as fa
 
 # ---------------------------------------------------------------------------
 # نوبت آنلاین (بدون ورود)
@@ -476,10 +476,7 @@ def stock_count(request):
 @owner_required
 def evening(request):
     today = timezone.localdate()
-    try:
-        day = min(datetime.date.fromisoformat(request.GET.get("d", "")), today)
-    except ValueError:
-        day = today
+    day = min(parse_day(request.GET.get("d"), today), today)
     s = services.evening_summary(day)
     return render(request, "crm/evening.html", {
         "s": s, "day": day, "today": today, "text": services.evening_text(s),

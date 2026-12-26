@@ -14,7 +14,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.utils.crypto import constant_time_compare, salted_hmac
 
-from . import sms
+from . import limits, sms
 from .auth import client_ip
 from .utils import normalize_phone, to_en_digits, to_fa_digits
 
@@ -43,21 +43,15 @@ def find_user(phone):
     return User.objects.filter(username__in=[phone, to_fa_digits(phone)], is_active=True).first()
 
 
-def _bump(key, ttl):
-    count = (cache.get(key) or 0) + 1
-    cache.set(key, count, ttl)
-    return count
-
-
 def send_code(request, phone):
     """(فرستاده شد؟, پیام). برای شماره بدون حساب هم «فرستاده شد» می‌گوید ولی پیامکی نمی‌رود."""
     wait_key = _key(request, "wait", phone)
-    if cache.get(wait_key):
+    if not limits.once(wait_key, RESEND_WAIT):
         return False, "کد قبلی تازه فرستاده شده. یک دقیقه صبر کنید و دوباره بزنید."
-    if _bump(_key(request, "phone", phone), 3600) > PHONE_SENDS_PER_HOUR or \
-            _bump(_key(request, "ip", client_ip(request)), 3600) > IP_SENDS_PER_HOUR:
+    if limits.bump(_key(request, "phone", phone), 3600) > PHONE_SENDS_PER_HOUR or \
+            limits.bump(_key(request, "ip", client_ip(request)), 3600) > IP_SENDS_PER_HOUR:
+        cache.delete(wait_key)
         return False, "تعداد درخواست کد زیاد شد. کمی بعد دوباره امتحان کنید یا با رمز وارد شوید."
-    cache.set(wait_key, 1, RESEND_WAIT)
     user = find_user(phone)
     if user is None:
         return True, ""
@@ -66,7 +60,8 @@ def send_code(request, phone):
     if not ok:
         cache.delete(wait_key)
         return False, "ارسال پیامک الان ممکن نشد. با رمز وارد شوید یا کمی بعد دوباره امتحان کنید."
-    cache.set(_key(request, "code", phone), {"h": _hash(phone, code), "user": user.pk, "tries": 0}, CODE_TTL)
+    cache.delete(_key(request, "code", phone) + ":tries")
+    cache.set(_key(request, "code", phone), {"h": _hash(phone, code), "user": user.pk}, CODE_TTL)
     return True, ""
 
 
@@ -77,12 +72,10 @@ def check_code(request, phone, code):
     code = to_en_digits(code or "").strip()
     if not data:
         return None, "کد منقضی شده یا درست نیست. دوباره کد بگیرید."
-    data["tries"] += 1
-    if data["tries"] > MAX_TRIES:
+    if limits.bump(key + ":tries", CODE_TTL) > MAX_TRIES:
         cache.delete(key)
         return None, "چند بار کد اشتباه زده شد. دوباره کد بگیرید."
     if not (len(code) == 5 and code.isdigit() and constant_time_compare(_hash(phone, code), data["h"])):
-        cache.set(key, data, CODE_TTL)
         return None, "کد درست نیست."
     cache.delete(key)
     # اگر نام کاربری در همین چند دقیقه عوض شده، کدی که به موبایل قبلی رفته دیگر کسی را وارد نمی‌کند
@@ -99,20 +92,22 @@ SIGNUP_PHONE_SENDS_PER_HOUR = 3
 def send_signup_code(request, phone):
     """(فرستاده شد؟, پیام). کد ۵ رقمی برای تأیید موبایل قبل از ساخت تعمیرگاه؛ هزینه با پیستون."""
     wait_key = _key(request, "signup-wait", phone)
-    if cache.get(wait_key):
+    if not limits.once(wait_key, RESEND_WAIT):
         return False, "کد تازه فرستاده شده. یک دقیقه صبر کنید و دوباره بزنید."
-    if _bump(_key(request, "signup-phone", phone), 3600) > SIGNUP_PHONE_SENDS_PER_HOUR or \
-            _bump(_key(request, "signup-ip", client_ip(request)), 3600) > IP_SENDS_PER_HOUR:
+    if limits.bump(_key(request, "signup-phone", phone), 3600) > SIGNUP_PHONE_SENDS_PER_HOUR or \
+            limits.bump(_key(request, "signup-ip", client_ip(request)), 3600) > IP_SENDS_PER_HOUR:
+        cache.delete(wait_key)
         return False, "تعداد درخواست کد زیاد شد. یک ساعت دیگر دوباره امتحان کنید یا به پشتیبانی پیام بدهید."
     if not sms.signup_code_ready():
+        cache.delete(wait_key)
         return False, "ارسال کد تأیید الان ممکن نیست. کمی بعد دوباره امتحان کنید یا به پشتیبانی پیام بدهید."
-    cache.set(wait_key, 1, RESEND_WAIT)
     code = f"{secrets.randbelow(100000):05d}"
     ok, _error = sms.send_signup_code(phone, code)
     if not ok:
         cache.delete(wait_key)
         return False, "پیامک کد تأیید نرفت. کمی بعد دوباره امتحان کنید یا به پشتیبانی پیام بدهید."
-    cache.set(_key(request, "signup-code", phone), {"h": _hash(phone, code), "tries": 0}, SIGNUP_CODE_TTL)
+    cache.delete(_key(request, "signup-code", phone) + ":tries")
+    cache.set(_key(request, "signup-code", phone), {"h": _hash(phone, code)}, SIGNUP_CODE_TTL)
     return True, ""
 
 
@@ -123,12 +118,10 @@ def check_signup_code(request, phone, code):
     code = to_en_digits(code or "").strip()
     if not data:
         return "کد منقضی شده. «ارسال دوباره کد» را بزنید."
-    data["tries"] += 1
-    if data["tries"] > MAX_TRIES:
+    if limits.bump(key + ":tries", SIGNUP_CODE_TTL) > MAX_TRIES:
         cache.delete(key)
         return "چند بار کد اشتباه زده شد. «ارسال دوباره کد» را بزنید."
     if not (len(code) == 5 and code.isdigit() and constant_time_compare(_hash(phone, code), data["h"])):
-        cache.set(key, data, SIGNUP_CODE_TTL)
         return "کد درست نیست؛ همان ۵ رقمی را که پیامک شد بنویسید."
     cache.delete(key)
     return ""

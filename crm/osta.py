@@ -7,13 +7,12 @@ import threading
 import time
 
 from django.conf import settings
-from django.core.cache import cache
 from django.http import Http404, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
-from . import sitecfg, sms, tenancy
+from . import limits, sitecfg, sms, tenancy
 from .auth import client_ip
 
 PAGES = {
@@ -132,12 +131,8 @@ def suggest(request):
     # A short global budget also limits many clients arriving at once.
     for scope, limit in ((ip, 5), ("all", 25)):
         key = f"osta:{scope}:{minute}"
-        if not cache.add(key, 1, 65):
-            try:
-                if cache.incr(key) > limit:
-                    return JsonResponse({"topic": None}, status=429)
-            except ValueError:
-                return JsonResponse({"topic": None}, status=429)
+        if limits.bump(key, 65) > limit:
+            return JsonResponse({"topic": None}, status=429)
     if not _slot.acquire(blocking=False):
         return JsonResponse({"topic": None}, status=503)
     try:

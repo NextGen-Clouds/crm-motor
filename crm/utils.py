@@ -1,6 +1,7 @@
 """ابزارهای کمکی: اعداد فارسی، شماره موبایل، تاریخ شمسی."""
 import datetime
 import re
+from decimal import Decimal, InvalidOperation
 
 import jdatetime
 
@@ -42,8 +43,17 @@ def normalize_phone(value):
 
 def parse_int(value):
     """«۱۲,۵۰۰» یا «12500» را به عدد صحیح تبدیل می‌کند؛ خالی → None."""
-    digits = re.sub(r"[^\d]", "", to_en_digits(value))
-    return int(digits) if digits else None
+    digits = re.sub(r"[^0-9]", "", to_en_digits(value))
+    return int(digits) if digits and len(digits) <= 18 else None
+
+
+def parse_decimal(value):
+    """متن فایل یا فرم → Decimal؛ نامعتبر یا بیرون از اندازه‌های واقعی (مثل 1e900000000) → None."""
+    try:
+        number = Decimal(to_en_digits(value).replace(",", "").replace("٬", "").strip())
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() and abs(number.adjusted()) <= 15 else None
 
 
 def parse_int_strict(value):
@@ -77,6 +87,15 @@ def parse_jalali(value):
         return jdatetime.date(*map(int, match.groups())).togregorian()
     except ValueError:
         return None
+
+
+def parse_day(value, default):
+    """روز میلادی از آدرس صفحه (?d=2026-01-31)؛ نامعتبر یا خیلی دور → default."""
+    try:
+        day = datetime.date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return default
+    return day if abs((day - default).days) < 3660 else default  # سال ۱ یا ۹۹۹۹ تقویم را می‌شکند
 
 
 _ONES = ["", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه"]

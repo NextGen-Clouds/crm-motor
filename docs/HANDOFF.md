@@ -669,6 +669,24 @@ tech company. Zero starting capital, very small team.
       free, and when it recovers. It cannot report a dead server; an outside check (e.g. from the user's personal server) is not built.
     - Load numbers were measured in the cloud container, not on the production server.
 
+53. **Attack-style review (25 Dec 2026).** Asked for by the user ("check everything again"). Robots opened every address with 4 roles
+    (owner, reception, technician, stranger), posted broken input to every form and endpoint, and tried cross-shop sessions and tokens.
+    Found and fixed (tests: `HardeningTests`):
+    - `/customers/<id>/edit/` only checked login, so a technician could read and change any customer's name and phone. Now needs the
+      «مشتری‌ها» section.
+    - A 200-byte crafted (or oddly formatted) xlsx could take all server memory. `crm/xlsx.py` now streams, stops at 256 columns, skips
+      empty cells and leaves absurd numbers as text; file amounts go through `utils.parse_decimal`.
+    - Login, SMS-code and booking counters were read-then-write, so parallel requests were not counted. All counters now use
+      `crm/limits.py` (`bump`, `once`). An attempt is counted before the password is checked.
+    - A technician could guess the owner's password without a lock by logging in as themselves in between. There is now a second counter
+      per username per device (`auth.login_attempt`).
+    - Django's file cache deletes a random third of its keys above 300 entries, including live SMS codes. `limits.FileCache` removes
+      expired keys first; limit 20,000.
+    - Uploads stop when less than 1 GB of disk is free, and the public demo keeps at most 40 MB of files (`photos.has_room`).
+    - Three addresses crashed on absurd dates or 5,000-digit numbers.
+    Clean: panel closed to strangers, no POST without CSRF, no cross-shop session or token, no known holes in the dependencies (pip-audit).
+    Not covered: the production server itself (firewall, SSH, OS updates) and a review by an outside person.
+
 ## Open next steps
 - Before every push: `bash deploy/verify.sh` (must end with «آماده push ✔»).
 - Android: the user tries 1.4.0 on a real phone and publishes it in panel ← «اپ»; later Cafe Bazaar / Myket listings (the user's accounts).
